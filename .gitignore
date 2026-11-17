@@ -1,0 +1,23 @@
+# Build
+bin/
+obj/
+*.user
+.vs/
+publish/
+TestResults/
+
+# Email data — never commit (customer data)
+*.pst
+*.ost
+*.eml
+*.msg
+*.db
+*.db-wal
+*.db-shm
+Output/
+workspace/
+*.xlsx
+!tests/**/Fixtures/*.xlsx
+
+# Build output
+artifacts/

@@ -1,0 +1,59 @@
+# CLAUDE.md — Mail Vault CLI
+
+Ứng dụng desktop Windows (.NET 10 / C# 14 / WPF) trích xuất, khử trùng lặp, dựng luồng hội thoại, phân loại,
+tóm tắt và chấm điểm lưu trữ email từ file Outlook `.pst`. Ngôn ngữ giao tiếp chính với người dùng: **tiếng Việt**.
+
+## ⛔ Quy tắc dữ liệu bắt buộc
+
+### Thư mục nguồn — CHỈ ĐỌC: `D:\Data\Email Archive by Year`
+- Chứa các file `.pst` gốc (2016.pst … 2025.pst, Calendar Items.pst, ~74 GB). Được phép dùng để **thử nghiệm khi dev**.
+- **CẤM sửa, xóa, đổi tên, di chuyển, ghi hoặc tạo bất kỳ file nào trong thư mục này** (kể cả file tạm, index, lock).
+- Code chỉ được mở PST với quyền **đọc**: `FileMode.Open, FileAccess.Read` (share `ReadWrite` chỉ để không xung đột khi
+  Outlook đang mount file — app không bao giờ yêu cầu quyền ghi).
+- Lưu ý: Outlook đang mount các file PST này và tự cập nhật chúng (mtime thay đổi). Nên đóng Outlook hoặc gỡ PST khỏi
+  Outlook khi quét để dữ liệu nhất quán.
+- Workspace/Output không bao giờ được trỏ vào (hoặc nằm trong) thư mục nguồn — `WorkspaceGuard` kiểm tra điều này.
+- Không chạy lệnh shell nào có thể ghi vào thư mục này (`rm`, `mv`, `Set-Content`, `scanpst`, …).
+
+### Thư mục workspace: `D:\Data\email-processing`
+- Chứa các email **đã extract từ `.pst`** (kho `.eml` khử trùng lặp, `mailvault_state.db`) phục vụ **sắp xếp, phân loại**
+  và **lọc bỏ các email không cần thiết sau khi đã hoàn thành phân loại**.
+- Là workspace mặc định của app; `Output/` và các báo cáo `.xlsx` cũng nằm ở đây.
+- Việc dọn email `DELETE` chỉ diễn ra trong workspace này, sau khi phân loại xong và người dùng xác nhận.
+
+### Bảo mật dữ liệu — chỉ commit CODE, không bao giờ commit dữ liệu thật
+- Email chứa dữ liệu khách hàng: không commit email, `.eml`, `.pst`, `.db`, Output, log, ảnh chụp màn hình hay báo cáo vào git.
+- **Không đưa dữ liệu thật vào code, test, comment, tài liệu hay commit message**: tên/tên miền/địa chỉ email khách hàng,
+  tên đồng nghiệp, tiêu đề hay nội dung email lấy từ kho thật. Test và ví dụ chỉ dùng dữ liệu giả
+  (vd. `acmefirm.com`, `abc.com.vn`, `delta.vn`, "Tran Van An").
+- Trước mỗi commit: rà `git diff --cached` để chắc chắn chỉ có code/cấu hình/tài liệu và không lẫn định danh thật.
+- Không gửi nội dung email ra dịch vụ bên ngoài trừ qua provider AI người dùng đã cấu hình.
+
+## Kiến trúc
+```
+MailVault.slnx
+src/MailVault.Core        Domain, chuẩn hóa, hash, quote-stripper, threading, classifier, SQLite repo, AI analyzer, exporter
+src/MailVault.Ingestion   XstReader (Ms-PL, vendored trong Vendor/XstReader) + PstReader adapter, MimeKit, AngleSharp
+src/MailVault.Desktop     WPF (net10.0-windows), Material Design 3 (MaterialDesignInXamlToolkit), CommunityToolkit.Mvvm, DI — 4 bước,
+                          sáng/tối, song ngữ VI/EN (Resources/Strings.*.xaml)
+src/MailVault.Cli         `mailvault.exe`: CLI (ingest/classify/domains/export/export-pst) + MCP server stdio cho Claude for Teams
+tests/MailVault.Tests     xUnit
+```
+- Pipeline: Ingest (PST → `.eml` store + DB) → Threading → Classify (CLIENT > PROJECT > INTERNAL) → AI (IChatClient hoặc MCP) → Review → Export.
+- Code vendored trong `src/MailVault.Ingestion/Vendor/XstReader` giữ header bản quyền Ms-PL; ghi chú thay đổi trong `THIRD-PARTY-NOTICES.md`.
+
+## Lệnh
+```bash
+dotnet build MailVault.slnx
+dotnet test MailVault.slnx
+dotnet run --project src/MailVault.Desktop
+build.bat                 # build + test + publish + bộ cài Inno Setup (artifacts\)
+release.bat [auto|patch|minor|major] [-DryRun]
+```
+
+## Phiên bản & commit
+- Phiên bản nằm duy nhất trong `VERSION` (SemVer). Không sửa số phiên bản trong csproj hay .iss.
+- Số build dev tự sinh từ git (`Directory.Build.targets`): `X.Y.Z-dev.<số commit từ tag>+<sha>`.
+- Commit message theo **Conventional Commits** (`feat:`, `fix:`, `refactor:`, `docs:`, `chore:`, `feat!:` khi phá vỡ
+  tương thích) để `release.bat` tự tính mức nâng phiên bản. Chỉ phát hành (`release.bat`) khi người dùng yêu cầu.
+- Integration test với PST thật chỉ chạy khi đặt biến môi trường `MAILVAULT_SAMPLE_PST` (đọc giới hạn, chỉ đọc).

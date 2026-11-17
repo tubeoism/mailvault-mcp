@@ -1,0 +1,20 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Company>Mail Vault CLI</Company>
+    <Product>Mail Vault CLI</Product>
+    <!-- Single source of truth for the product version: the VERSION file at the repository root (SemVer x.y.z).
+         Build metadata (commits since the last vX.Y.Z tag + commit hash) is added in Directory.Build.targets. -->
+    <MailVaultVersionFile>$(MSBuildThisFileDirectory)VERSION</MailVaultVersionFile>
+    <VersionPrefix>$([System.IO.File]::ReadAllText('$(MailVaultVersionFile)').Trim())</VersionPrefix>
+    <Version>$(VersionPrefix)</Version>
+    <AssemblyVersion>$(VersionPrefix).0</AssemblyVersion>
+    <FileVersion>$(VersionPrefix).0</FileVersion>
+    <InformationalVersion>$(VersionPrefix)</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+</Project>

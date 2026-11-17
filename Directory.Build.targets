@@ -1,0 +1,44 @@
+<Project>
+  <!--
+    Automatic dev build numbering from git (no external tools):
+      Height = commits since the last tag vX.Y.Z (or since the first commit when no tag exists)
+      Tagged commit (Height 0, clean tag)  -> InformationalVersion = 0.1.0            FileVersion = 0.1.0.0
+      Later dev commits                     -> InformationalVersion = 0.1.0-dev.3+a1b2c3d   FileVersion = 0.1.0.3
+    Builds without git (e.g. a source zip) simply keep the VERSION value.
+  -->
+  <Target Name="MailVaultGitVersion" BeforeTargets="GetAssemblyVersion;GenerateAssemblyInfo;GenerateNuspec;_GenerateRestoreProjectSpec"
+          Condition="'$(MailVaultSkipGitVersion)' != 'true'">
+    <Exec Command="git describe --tags --match &quot;v[0-9]*&quot; --abbrev=0" ConsoleToMSBuild="true" IgnoreExitCode="true"
+          StandardOutputImportance="low" StandardErrorImportance="low" WorkingDirectory="$(MSBuildThisFileDirectory)">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_MvLastTag" />
+      <Output TaskParameter="ExitCode" PropertyName="_MvTagExit" />
+    </Exec>
+    <PropertyGroup>
+      <_MvRange Condition="'$(_MvTagExit)' == '0' and '$(_MvLastTag)' != ''">$(_MvLastTag)..HEAD</_MvRange>
+      <_MvRange Condition="'$(_MvRange)' == ''">HEAD</_MvRange>
+    </PropertyGroup>
+    <Exec Command="git rev-list --count $(_MvRange)" ConsoleToMSBuild="true" IgnoreExitCode="true"
+          StandardOutputImportance="low" StandardErrorImportance="low" WorkingDirectory="$(MSBuildThisFileDirectory)">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_MvHeight" />
+      <Output TaskParameter="ExitCode" PropertyName="_MvHeightExit" />
+    </Exec>
+    <Exec Command="git rev-parse --short HEAD" ConsoleToMSBuild="true" IgnoreExitCode="true"
+          StandardOutputImportance="low" StandardErrorImportance="low" WorkingDirectory="$(MSBuildThisFileDirectory)">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_MvSha" />
+      <Output TaskParameter="ExitCode" PropertyName="_MvShaExit" />
+    </Exec>
+    <PropertyGroup Condition="'$(_MvHeightExit)' == '0' and '$(_MvShaExit)' == '0'">
+      <!-- Without any release tag, count all commits but treat the current state as a dev build. -->
+      <_MvIsRelease Condition="'$(_MvTagExit)' == '0' and '$(_MvHeight)' == '0'">true</_MvIsRelease>
+      <FileVersion>$(VersionPrefix).$(_MvHeight)</FileVersion>
+      <InformationalVersion Condition="'$(_MvIsRelease)' == 'true'">$(VersionPrefix)</InformationalVersion>
+      <InformationalVersion Condition="'$(_MvIsRelease)' != 'true'">$(VersionPrefix)-dev.$(_MvHeight)+$(_MvSha)</InformationalVersion>
+      <MailVaultBuildHeight>$(_MvHeight)</MailVaultBuildHeight>
+    </PropertyGroup>
+  </Target>
+
+  <!-- `dotnet msbuild -t:PrintVersion -nologo` prints the computed version (used by build.bat and release.ps1). -->
+  <Target Name="PrintVersion" DependsOnTargets="MailVaultGitVersion">
+    <Message Importance="high" Text="Version=$(VersionPrefix);FileVersion=$(FileVersion);InformationalVersion=$(InformationalVersion)" />
+  </Target>
+</Project>

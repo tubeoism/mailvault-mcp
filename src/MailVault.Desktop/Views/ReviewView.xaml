@@ -1,0 +1,239 @@
+<UserControl x:Class="MailVault.Desktop.Views.ReviewView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes">
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Padding="24,16,24,4">
+            <StackPanel>
+                <TextBlock Style="{StaticResource PageTitle}" Text="{DynamicResource Review.Title}" />
+                <TextBlock Style="{StaticResource PageSubtitle}" Text="{DynamicResource Review.Subtitle}" />
+            </StackPanel>
+        </Border>
+
+        <Grid Margin="16,0,16,16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="4*" MinWidth="300" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="5*" MinWidth="340" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="4*" MinWidth="300" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Left: thread list -->
+            <materialDesign:Card Grid.Column="0" Style="{StaticResource Card}" Padding="12">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top">
+                        <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,4"
+                                 materialDesign:HintAssist.Hint="{DynamicResource Review.Search}"
+                                 materialDesign:TextFieldAssist.LeadingIcon="Magnify" materialDesign:TextFieldAssist.HasLeadingIcon="True"
+                                 materialDesign:TextFieldAssist.HasClearButton="True">
+                            <TextBox.InputBindings>
+                                <KeyBinding Key="Enter" Command="{Binding ReloadCommand}" />
+                            </TextBox.InputBindings>
+                        </TextBox>
+                        <DockPanel Margin="0,0,0,4">
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding ListStatus}" VerticalAlignment="Center" Style="{StaticResource MaterialDesignBodySmallTextBlock}" Opacity="0.7" />
+                            <ComboBox ItemsSource="{Binding GroupFilterOptions}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedGroupFilter}" Width="200"
+                                      HorizontalAlignment="Left" materialDesign:HintAssist.Hint="{DynamicResource Ingest.GroupFilter}" />
+                        </DockPanel>
+                    </StackPanel>
+                    <ListBox ItemsSource="{Binding ThreadsView}" SelectedItem="{Binding SelectedThread}" HorizontalContentAlignment="Stretch"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True"
+                             VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                             AutomationProperties.Name="{DynamicResource Review.Threads}">
+                        <ListBox.GroupStyle>
+                            <GroupStyle>
+                                <GroupStyle.HeaderTemplate>
+                                    <DataTemplate>
+                                        <Border Padding="8,10,8,4">
+                                            <TextBlock FontWeight="Medium" Foreground="{DynamicResource MaterialDesign.Brush.Primary}">
+                                                <Run Text="{Binding Name, Mode=OneWay, Converter={StaticResource GroupText}}" />
+                                                <Run Text=" · " /><Run Text="{Binding ItemCount, Mode=OneWay}" />
+                                            </TextBlock>
+                                        </Border>
+                                    </DataTemplate>
+                                </GroupStyle.HeaderTemplate>
+                            </GroupStyle>
+                        </ListBox.GroupStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Subject}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock FontSize="12" Opacity="0.7">
+                                            <Run Text="{Binding LastSentUtc, Mode=OneWay, StringFormat=d}" /><Run Text=" · " />
+                                            <Run Text="{Binding EmailCount, Mode=OneWay}" /><Run Text=" email" />
+                                        </TextBlock>
+                                    </StackPanel>
+                                    <Border Grid.Column="1" Width="26" Height="26" CornerRadius="13" Margin="8,0,0,0" VerticalAlignment="Center"
+                                            Background="{Binding MaxScore, Converter={StaticResource ScoreBrush}}" ToolTip="{DynamicResource Review.ScoreTooltip}">
+                                        <TextBlock Text="{Binding MaxScore, TargetNullValue=–}" Foreground="White" FontSize="12" FontWeight="Bold"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </materialDesign:Card>
+
+            <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Stretch" Background="Transparent" />
+
+            <!-- Center: AI summary + per-email decisions -->
+            <materialDesign:Card Grid.Column="2" Style="{StaticResource Card}">
+                <Grid>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Visibility="{Binding HasSelection, Converter={StaticResource BoolToVis}}">
+                        <StackPanel>
+                            <TextBlock Text="{Binding Detail.Subject}" Style="{StaticResource TitleMedium}" TextWrapping="Wrap" />
+                            <WrapPanel Margin="0,6,0,0">
+                                <materialDesign:Chip Content="{Binding Detail.Group, Converter={StaticResource GroupText}}" Margin="0,0,6,0" />
+                                <materialDesign:Chip Content="{Binding Detail.EntityName}" Margin="0,0,6,0" />
+                                <materialDesign:Chip Content="{Binding Detail.AnalysisModel}" Visibility="{Binding IsAnalysed, Converter={StaticResource BoolToVis}}">
+                                    <materialDesign:Chip.Icon><materialDesign:PackIcon Kind="CreationOutline" /></materialDesign:Chip.Icon>
+                                </materialDesign:Chip>
+                            </WrapPanel>
+
+                            <Border Visibility="{Binding IsAnalysed, Converter={StaticResource InvBoolToVis}}" Margin="0,12,0,0" Padding="12" CornerRadius="8"
+                                    Background="{DynamicResource MaterialDesign.Brush.Secondary.Light}">
+                                <DockPanel>
+                                    <materialDesign:PackIcon Kind="InformationOutline" Margin="0,0,8,0" Foreground="{DynamicResource MaterialDesign.Brush.Secondary.Light.Foreground}" />
+                                    <TextBlock Text="{DynamicResource Review.NotAnalysedHint}" TextWrapping="Wrap" Foreground="{DynamicResource MaterialDesign.Brush.Secondary.Light.Foreground}" />
+                                </DockPanel>
+                            </Border>
+
+                            <StackPanel Visibility="{Binding IsAnalysed, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Style="{StaticResource TitleMedium}" FontWeight="Medium" Text="{DynamicResource Review.Context}" Margin="0,16,0,4" />
+                                <TextBlock Text="{Binding Detail.ProblemContext}" TextWrapping="Wrap" />
+                                <TextBlock Style="{StaticResource TitleMedium}" FontWeight="Medium" Text="{DynamicResource Review.Exchange}" Margin="0,16,0,4" />
+                                <ItemsControl ItemsSource="{Binding Exchange}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <DockPanel Margin="0,0,0,6">
+                                                <materialDesign:PackIcon Kind="CircleSmall" VerticalAlignment="Top" Foreground="{DynamicResource MaterialDesign.Brush.Primary}" />
+                                                <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+                                            </DockPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+
+                            <DockPanel Margin="0,16,0,6">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <Button Style="{StaticResource MaterialDesignFlatButton}" Command="{Binding KeepAllCommand}" Content="{DynamicResource Review.KeepAll}" />
+                                    <Button Style="{StaticResource MaterialDesignFlatButton}" Command="{Binding DeleteAllCommand}" Content="{DynamicResource Review.DeleteAll}" />
+                                </StackPanel>
+                                <TextBlock Style="{StaticResource TitleMedium}" FontWeight="Medium" Text="{DynamicResource Review.Emails}" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <ListBox ItemsSource="{Binding Emails}" SelectedItem="{Binding SelectedEmail}" HorizontalContentAlignment="Stretch"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{DynamicResource Review.Emails}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Width="36" Height="36" CornerRadius="18" VerticalAlignment="Top"
+                                                    Background="{Binding ScoreValue, Converter={StaticResource ScoreBrush}}" ToolTip="{DynamicResource Review.ScoreTooltip}">
+                                                <TextBlock Text="{Binding Score}" Foreground="White" FontWeight="Bold" FontSize="15"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="12,0">
+                                                <DockPanel>
+                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding SentText}" Style="{StaticResource MaterialDesignBodySmallTextBlock}" Opacity="0.7" Margin="8,0,0,0" />
+                                                    <TextBlock Text="{Binding Sender}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                                                </DockPanel>
+                                                <TextBlock Text="{Binding Rationale}" TextWrapping="Wrap" Opacity="0.8" FontSize="13" />
+                                                <StackPanel Orientation="Horizontal" Visibility="{Binding HasAttachments, Converter={StaticResource BoolToVis}}" Opacity="0.7">
+                                                    <materialDesign:PackIcon Kind="Paperclip" Width="14" Height="14" />
+                                                    <TextBlock Text="{Binding Email.AttachmentCount}" FontSize="12" Margin="2,0,0,0" />
+                                                </StackPanel>
+                                            </StackPanel>
+                                            <ToggleButton Grid.Column="2" IsChecked="{Binding IsKeep, Mode=OneWay}" Command="{Binding ToggleCommand}"
+                                                          IsEnabled="{Binding CanToggle}" VerticalAlignment="Top" MinWidth="128" Height="32"
+                                                          ToolTip="{DynamicResource Review.ToggleTooltip}" AutomationProperties.Name="{DynamicResource Review.ToggleTooltip}">
+                                                <ToggleButton.Style>
+                                                    <Style TargetType="ToggleButton" BasedOn="{StaticResource MaterialDesignFlatPrimaryToggleButton}">
+                                                        <Setter Property="Width" Value="NaN" />
+                                                        <Setter Property="Padding" Value="10,4" />
+                                                    </Style>
+                                                </ToggleButton.Style>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <materialDesign:PackIcon Kind="{Binding DispositionIcon}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                                    <TextBlock Text="{Binding DispositionText}" VerticalAlignment="Center" FontSize="12" />
+                                                </StackPanel>
+                                            </ToggleButton>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </StackPanel>
+                    </ScrollViewer>
+                    <!-- Empty state -->
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding HasSelection, Converter={StaticResource InvBoolToVis}}">
+                        <materialDesign:PackIcon Kind="EmailOpenMultipleOutline" Width="64" Height="64" HorizontalAlignment="Center" Opacity="0.35" />
+                        <TextBlock Text="{DynamicResource Review.Empty}" TextAlignment="Center" Opacity="0.7" Margin="0,8,0,0" TextWrapping="Wrap" MaxWidth="320" />
+                    </StackPanel>
+                </Grid>
+            </materialDesign:Card>
+
+            <GridSplitter Grid.Column="3" Width="6" HorizontalAlignment="Stretch" Background="Transparent" />
+
+            <!-- Right: original email -->
+            <materialDesign:Card Grid.Column="4" Style="{StaticResource Card}">
+                <Grid>
+                    <DockPanel Visibility="{Binding SelectedEmail, Converter={StaticResource EmptyToVis}, ConverterParameter=Invert}">
+                        <StackPanel DockPanel.Dock="Top">
+                            <TextBlock Text="{Binding SelectedEmail.Email.Subject}" Style="{StaticResource TitleMedium}" FontWeight="Medium" TextWrapping="Wrap" />
+                            <TextBlock TextWrapping="Wrap" Opacity="0.85" Margin="0,4,0,0" FontSize="13">
+                                <Run Text="{DynamicResource Review.From}" /><Run Text=": " /><Run Text="{Binding SelectedEmail.Email.SenderName, Mode=OneWay}" />
+                                <Run Text=" &lt;" /><Run Text="{Binding SelectedEmail.Email.SenderAddress, Mode=OneWay}" /><Run Text="&gt;" />
+                            </TextBlock>
+                            <TextBlock TextWrapping="Wrap" Opacity="0.75" FontSize="13">
+                                <Run Text="{DynamicResource Review.To}" /><Run Text=": " /><Run Text="{Binding SelectedEmail.Email.ToList, Mode=OneWay}" />
+                            </TextBlock>
+                            <TextBlock TextWrapping="Wrap" Opacity="0.75" FontSize="13">
+                                <Run Text="Cc: " /><Run Text="{Binding SelectedEmail.Email.CcList, Mode=OneWay}" />
+                            </TextBlock>
+                            <TextBlock TextWrapping="Wrap" Opacity="0.6" FontSize="12">
+                                <Run Text="{DynamicResource Review.Folder}" /><Run Text=": " /><Run Text="{Binding SelectedEmail.Email.FolderPath, Mode=OneWay}" />
+                            </TextBlock>
+                            <ItemsControl ItemsSource="{Binding SelectedEmail.Attachments}" Margin="0,8,0,0">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <materialDesign:Chip Content="{Binding}" Margin="0,0,6,6">
+                                            <materialDesign:Chip.Icon><materialDesign:PackIcon Kind="Paperclip" /></materialDesign:Chip.Icon>
+                                        </materialDesign:Chip>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Button Style="{StaticResource SecondaryButton}" Command="{Binding OpenEmlCommand}" HorizontalAlignment="Left" Margin="0,4,0,8">
+                                <StackPanel Orientation="Horizontal">
+                                    <materialDesign:PackIcon Kind="OpenInNew" Margin="0,0,8,0" />
+                                    <TextBlock Text="{DynamicResource Review.OpenEml}" />
+                                </StackPanel>
+                            </Button>
+                            <Separator Margin="0,0,0,8" />
+                        </StackPanel>
+                        <TextBox Text="{Binding SelectedEmail.Email.BodyText, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0"
+                                 Style="{StaticResource MaterialDesignTextBox}" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
+                                 AutomationProperties.Name="{DynamicResource Review.Body}" />
+                    </DockPanel>
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
+                                Visibility="{Binding SelectedEmail, Converter={StaticResource EmptyToVis}}">
+                        <materialDesign:PackIcon Kind="EmailOutline" Width="56" Height="56" HorizontalAlignment="Center" Opacity="0.35" />
+                        <TextBlock Text="{DynamicResource Review.EmptyEmail}" TextAlignment="Center" Opacity="0.7" Margin="0,8,0,0" />
+                    </StackPanel>
+                </Grid>
+            </materialDesign:Card>
+        </Grid>
+    </DockPanel>
+</UserControl>
