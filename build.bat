@@ -8,7 +8,8 @@ rem  Output:
 rem    artifacts\publish\desktop\MailVaultApp.exe (WPF app, framework-dependent single file)
 rem    artifacts\publish\cli\mailvault.exe       (CLI + MCP server, framework-dependent single file)
 rem  The .NET runtime is NOT bundled: target machines need the .NET 10 Desktop Runtime (x64),
-rem  which the installer detects and offers to download from Microsoft.
+rem  which the installer detects and offers to download from Microsoft. ReadyToRun precompiles the app and its
+rem  libraries: without it the desktop window took ~20 s to appear (JIT), with it ~2 s.
 rem    artifacts\installer\MailVault-CLI-Setup-<version>-x64.exe
 rem
 rem  Requirements: .NET 10 SDK; Inno Setup 6 or 7 for the installer (https://jrsoftware.org/isdl.php).
@@ -66,13 +67,13 @@ if "%RUN_TESTS%"=="1" (
 )
 
 echo.
-echo [3/4] Publish framework-dependent single-file executables (.NET 10 runtime not bundled)
+echo [3/4] Publish framework-dependent single-file executables (ReadyToRun; .NET 10 runtime not bundled)
 if exist "%PUBLISH%" rmdir /s /q "%PUBLISH%"
 dotnet publish "src\MailVault.Desktop\MailVault.Desktop.csproj" -c %CONFIG% -r %RID% --self-contained false ^
-    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None ^
+    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishReadyToRun=true -p:DebugType=None ^
     -o "%PUBLISH%\desktop" -nologo || goto :fail
 dotnet publish "src\MailVault.Cli\MailVault.Cli.csproj" -c %CONFIG% -r %RID% --self-contained false ^
-    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None ^
+    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishReadyToRun=true -p:DebugType=None ^
     -o "%PUBLISH%\cli" -nologo || goto :fail
 echo     %PUBLISH%\desktop\MailVaultApp.exe
 echo     %PUBLISH%\cli\mailvault.exe
