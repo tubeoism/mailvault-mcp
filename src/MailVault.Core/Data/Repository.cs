@@ -116,7 +116,7 @@ public sealed class Repository
         public string Detail { get; set; } = "";
     }
 
-    private static void Audit(IDbConnection c, IDbTransaction? tx, string action, string entity = "", string entityId = "", string detail = "") =>
+    internal static void Audit(IDbConnection c, IDbTransaction? tx, string action, string entity = "", string entityId = "", string detail = "") =>
         c.Execute("INSERT INTO audit_log(at_utc,actor,action,entity,entity_id,detail) VALUES(@now,@Actor,@action,@entity,@entityId,@detail)",
             new { now = DateTime.UtcNow, Actor, action, entity, entityId, detail }, tx);
 
@@ -226,7 +226,7 @@ public sealed class Repository
     {
         using var c = Db.Open();
         return c.Query<SourceInfo>("""
-            SELECT id, path, size_bytes, status, total_items, processed_items, skipped_items, duplicate_items, error_items, last_error
+            SELECT id, path, size_bytes, modified_utc, status, total_items, processed_items, skipped_items, duplicate_items, error_items, last_error
             FROM sources ORDER BY path
             """).ToList();
     }
@@ -985,6 +985,25 @@ public sealed class Repository
             .ToDictionary(a => a.EmailId);
         return emails.Select(e => new EmailWithAssessment(e, assess.GetValueOrDefault(e.Id))).ToList();
     }
+
+    /// <summary>
+    /// Manual KEEP/DELETE (null = back to the AI decision) for many emails in one transaction, audited with the reason.
+    /// Returns how many were updated and how many have no assessment yet (cannot be overridden before analysis).
+    /// </summary>
+    public (int Updated, int NotAssessed) SetOverrides(IReadOnlyCollection<long> emailIds, Disposition? disposition, string? reason) =>
+        SqliteBusy.Retry(() =>
+        {
+            using var c = Db.Open();
+            using var tx = c.BeginTransaction();
+            var now = disposition is null ? (DateTime?)null : DateTime.UtcNow;
+            var n = c.Execute("UPDATE assessments SET override_disposition=@d, override_utc=@now WHERE email_id=@id",
+                emailIds.Select(id => new { id, d = (int?)disposition, now }), tx);
+            Audit(c, tx, "override", "email", emailIds.Count == 1 ? emailIds.First().ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    : $"{emailIds.Count} emails",
+                $"{disposition?.ToString().ToUpperInvariant() ?? "cleared (AI decision)"}{(string.IsNullOrWhiteSpace(reason) ? "" : " — " + reason)}");
+            tx.Commit();
+            return (n, emailIds.Count - n);
+        });
 
     public void SetOverride(long emailId, Disposition? disposition) =>
         SqliteBusy.Retry(() => SetOverrideCore(emailId, disposition));

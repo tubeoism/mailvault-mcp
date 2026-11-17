@@ -1,0 +1,146 @@
+using MailVault.Core;
+using MailVault.Core.Agent;
+using MailVault.Core.Data;
+using MailVault.Core.Domain;
+using MailVault.Core.Ingestion;
+using MailVault.Tests.Analysis;
+
+namespace MailVault.Tests.Agent;
+
+public class WorkspaceOperationsTests
+{
+    private static readonly DateTime T = new(2024, 5, 6, 3, 0, 0, DateTimeKind.Utc);
+
+    private sealed record Env(TempWorkspace Ws, WorkspaceOperations Ops, IngestionPipeline Pipeline, FakeMailSourceFactory Factory, string Path) : IDisposable
+    {
+        public Repository Repo => Ws.Repo;
+        public void Dispose() => Ws.Dispose();
+        public void Reclassify() { Pipeline.BuildThreads(null); Pipeline.Classify(null, CancellationToken.None); }
+    }
+
+    private static async Task<Env> SeedAsync()
+    {
+        var ws = new TempWorkspace();
+        ws.Repo.SaveRules(new RuleSet { InternalDomains = [new() { Domain = "acmefirm.com" }] });
+        var path = Path.Combine(ws.Root, "2024.pst");
+        File.WriteAllText(path, "x");
+        var f = new FakeMailSourceFactory();
+        f.Sources[path] = new FakeMailSource(path, new()
+        {
+            ["Inbox"] =
+            [
+                Mail.Msg("1", "Project Phoenix — danh mục tài liệu DD", "cfo@delta.vn", "an@acmefirm.com", T, "Gửi danh mục tài liệu.", "<p1@d>"),
+                Mail.Msg("2", "RE: Project Phoenix — danh mục tài liệu DD", "an@acmefirm.com", "cfo@delta.vn", T.AddHours(2), "Đã nhận.", "<p2@f>", "<p1@d>"),
+                Mail.Msg("3", "Project Phoenix — Q&A", "legal@lexpartners.vn", "an@acmefirm.com", T.AddDays(5), "Câu hỏi pháp lý.", "<p3@l>"),
+                Mail.Msg("4", "Project Phoenix — báo cáo nháp", "an@acmefirm.com", "cfo@delta.vn", T.AddDays(20), "Báo cáo nháp.", "<p4@f>"),
+                Mail.Msg("5", "Báo cáo thuế quý 1", "ketoan@abc.com.vn", "an@acmefirm.com", T, "Báo cáo quý 1.", "<q1@a>"),
+                Mail.Msg("6", "Họp nội bộ", "an@acmefirm.com", "binh@acmefirm.com", T, "Họp 9h.", "<h1@f>"),
+            ],
+        });
+        var p = new IngestionPipeline(ws.Repo, ws.Workspace, f);
+        await p.IngestAsync([path], null, null, CancellationToken.None);
+        var env = new Env(ws, new WorkspaceOperations(ws.Repo, ws.Workspace), p, f, path);
+        env.Reclassify();
+        return env;
+    }
+
+    [Fact]
+    public async Task Tagging_a_client_moves_its_threads_after_reclassification()
+    {
+        using var env = await SeedAsync();
+        Assert.Contains(env.Ops.ListDomains(minEmails: 1, tag: "NONE"), d => d.Key == "abc.com.vn");
+        env.Ops.TagParticipants([new TagItem("abc.com.vn", "CLIENT", "ABC")]);
+        env.Reclassify();
+        var t = Assert.Single(env.Ops.SearchThreads(group: "CLIENT").Items);
+        Assert.Equal("ABC", t.Client);
+        Assert.Throws<ArgumentException>(() => env.Ops.TagParticipants([new TagItem("x.vn", "CLIENT")]));   // client name required
+    }
+
+    [Fact]
+    public async Task A_suggested_engagement_can_be_set_up_from_its_parties()
+    {
+        using var env = await SeedAsync();
+        var s = env.Ops.SuggestProjects(minThreads: 2);
+        var delta = Assert.Single(s, x => x.Key == "delta.vn");
+        Assert.Contains(delta.CodeNames, c => c.Contains("Phoenix", StringComparison.OrdinalIgnoreCase));
+
+        env.Ops.UpsertProject(new ProjectInput("DD - Project Phoenix", "oneoff", "Omega", "", null, "2024-05-01", "2024-07-31"));
+        env.Ops.SetProjectParties("DD - Project Phoenix",
+            [new PartyInput("delta.vn", "target", "Delta"), new PartyInput("lexpartners.vn", "advisor", "Lex")], null);
+        var ids = env.Ops.SearchThreads(domain: "delta.vn").Items.Select(x => x.Id).ToList();
+        var preview = env.Ops.PreviewClassification(ids);
+        Assert.All(preview, p => Assert.StartsWith("PROJECT/DD - Project Phoenix (KH: Omega)", p.Proposed));
+
+        env.Reclassify();
+        var dd = env.Ops.SearchThreads(group: "PROJECT").Items;
+        Assert.Equal(3, dd.Count);                                       // delta threads + the law firm's Q&A
+        Assert.All(dd, t => Assert.Equal("oneoff", t.ProjectKind));
+        Assert.Equal(3, env.Ops.ListProjects().Single().Threads);
+        Assert.Throws<ArgumentException>(() => env.Ops.UpsertProject(new ProjectInput("Kiểm toán", "recurring")));   // needs a client
+        Assert.Throws<ArgumentException>(() => env.Ops.UpsertProject(new ProjectInput("X", "internal", null, "([bad", true)));
+    }
+
+    [Fact]
+    public async Task Thread_details_are_paged_and_truncated()
+    {
+        using var env = await SeedAsync();
+        var id = env.Ops.SearchThreads(text: "danh mục").Items.Single().Id;
+        var v = env.Ops.GetThread(id, emailOffset: 1, emailLimit: 1, maxChars: 200);
+        Assert.Single(v.Emails);
+        Assert.Equal(1, v.EmailOffset);
+        Assert.Contains("cfo@delta.vn", v.Participants);
+        var hits = env.Ops.SearchEmails(text: "pháp lý");
+        Assert.Equal(1, hits.Total);
+    }
+
+    [Fact]
+    public async Task Dispositions_by_thread_are_audited_and_purge_needs_confirmation()
+    {
+        using var env = await SeedAsync();
+        var id = env.Ops.SearchThreads(text: "Họp nội bộ").Items.Single().Id;
+        env.Repo.SaveAnalysis(id, "Họp", "[]", "fake", [new EmailAssessment { EmailId = 6, RetentionScore = 4, AiDisposition = Disposition.Keep, Rationale = "r" }]);
+        env.Ops.SetDisposition(null, [id], "DELETE", "lịch họp, không cần lưu");
+        Assert.Contains(env.Ops.AuditLog(), a => a.Action == "override" && a.Detail.Contains("lịch họp", StringComparison.Ordinal));
+
+        var preview = env.Ops.Purge(confirm: false);
+        Assert.Equal(1, preview.Emails);
+        Assert.False(preview.Purged);
+        Assert.Equal(6, env.Repo.GetStats().Emails);
+        var done = env.Ops.Purge(confirm: true);
+        Assert.True(done.Purged);
+        Assert.NotNull(done.Backup);
+        Assert.Equal(5, env.Repo.GetStats().Emails);
+    }
+
+    [Fact]
+    public async Task Jobs_run_in_the_background_hold_the_lock_and_report_results()
+    {
+        using var env = await SeedAsync();
+        var jobs = new JobManager(env.Ws.Workspace);
+        var job = env.Ops.StartReclassify(jobs, dryRun: true);
+        // While it runs nothing else may write; afterwards the lock is released.
+        var done = jobs.Wait(job.Id, TimeSpan.FromSeconds(30));
+        Assert.Equal(JobStatus.Succeeded, done.Status);
+        Assert.NotNull(done.Result);
+
+        using (WorkspaceLock.Acquire(env.Ws.Workspace, "desktop"))
+            Assert.Throws<WorkspaceBusyException>(() => env.Ops.StartReclassify(jobs, dryRun: false));
+
+        var scan = env.Ops.StartScan(jobs, env.Factory, env.Ws.Root, [env.Path], null);
+        Assert.Equal(JobStatus.Succeeded, jobs.Wait(scan.Id, TimeSpan.FromSeconds(30)).Status);
+        Assert.Equal(2, jobs.List().Count(j => j.Status == JobStatus.Succeeded));
+    }
+
+    [Fact]
+    public async Task Reanalysis_and_threshold_changes_are_applied()
+    {
+        using var env = await SeedAsync();
+        var id = env.Ops.SearchThreads(text: "Họp nội bộ").Items.Single().Id;
+        env.Repo.SaveAnalysis(id, "Họp", "[]", "fake", [new EmailAssessment { EmailId = 6, RetentionScore = 3, AiDisposition = Disposition.Keep, Rationale = "r" }]);
+        env.Ops.SetThreshold(4);
+        Assert.Equal(1, env.Repo.GetStats().Delete);
+        env.Ops.ReanalyzeThreads([id]);
+        Assert.Equal(AnalysisStatus.Pending, env.Repo.GetThread(id)!.AnalysisStatus);
+        Assert.Null(env.Repo.GetThread(id)!.ProblemContext);
+    }
+}
