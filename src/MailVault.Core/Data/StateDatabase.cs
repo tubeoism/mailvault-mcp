@@ -155,5 +155,12 @@ public sealed class StateDatabase
         """
         CREATE TABLE neutral_participants (id INTEGER PRIMARY KEY, pattern TEXT NOT NULL, note TEXT);
         """,
+        // v3: statistics must not read email bodies. text_len holds LENGTH(body_delta)+LENGTH(subject); the covering index
+        // (purged, thread_id, text_len) answers email counts and the AI cost estimate without touching the 1 GB+ table.
+        """
+        ALTER TABLE emails ADD COLUMN text_len INTEGER NOT NULL DEFAULT 0;
+        UPDATE emails SET text_len = LENGTH(body_delta) + LENGTH(subject);
+        CREATE INDEX ix_emails_stats ON emails(purged, thread_id, text_len);
+        """,
     ];
 }

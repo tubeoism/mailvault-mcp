@@ -34,6 +34,7 @@ public static class EmailFactory
             AttachmentCount = m.AttachmentNames.Count,
             BodyText = body,
             BodyDelta = strip.Delta,
+            TextLen = strip.Delta.Length + (m.Subject ?? "").Length,
             EmlPath = EmlRelativePath(hash),
         };
     }

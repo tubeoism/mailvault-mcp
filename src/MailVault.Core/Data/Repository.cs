@@ -230,10 +230,10 @@ public sealed class Repository
                 id = c.ExecuteScalar<long>("""
                     INSERT INTO emails(content_hash,message_id,in_reply_to,"references",conversation_topic,conversation_root,
                       sender_name,sender_address,to_list,cc_list,bcc_list,subject,normalized_subject,sent_utc,folder_path,
-                      attachment_names,attachment_count,body_text,body_delta,eml_path)
+                      attachment_names,attachment_count,body_text,body_delta,eml_path,text_len)
                     VALUES(@ContentHash,@MessageId,@InReplyTo,@References,@ConversationTopic,@ConversationRoot,
                       @SenderName,@SenderAddress,@ToList,@CcList,@BccList,@Subject,@NormalizedSubject,@SentUtc,@FolderPath,
-                      @AttachmentNames,@AttachmentCount,@BodyText,@BodyDelta,@EmlPath)
+                      @AttachmentNames,@AttachmentCount,@BodyText,@BodyDelta,@EmlPath,@TextLen)
                     RETURNING id
                     """, e, tx);
                 added++;
@@ -561,7 +561,7 @@ public sealed class Repository
     {
         using var c = Db.Open();
         using var r = c.ExecuteReader("""
-            SELECT COUNT(DISTINCT t.id), COUNT(e.id), COALESCE(SUM(LENGTH(e.body_delta) + LENGTH(e.subject) + 80),0)
+            SELECT COUNT(DISTINCT t.id), COUNT(e.id), COALESCE(SUM(e.text_len + 80),0)
             FROM threads t JOIN emails e ON e.thread_id=t.id AND e.purged=0
             WHERE t.analysis_status IN (0,1,3) AND t."group"<>0 AND (@g IS NULL OR t."group"=@g)
             """, new { g = (int?)group });

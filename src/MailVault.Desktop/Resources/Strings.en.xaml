@@ -17,6 +17,7 @@
     <sys:String x:Key="Theme.Light">Light</sys:String>
     <sys:String x:Key="Theme.Dark">Dark</sys:String>
     <sys:String x:Key="App.ErrorTitle">Mail Vault CLI — Error</sys:String>
+    <sys:String x:Key="App.OpeningWorkspace">Opening workspace {0}… The first start after an update can take a while on a large archive.</sys:String>
     <sys:String x:Key="App.WorkspaceFallback">Cannot open workspace '{0}': {1}&#10;Using the default folder under %LOCALAPPDATA%.</sys:String>
 
     <!-- Navigation -->

@@ -17,6 +17,7 @@
     <sys:String x:Key="Theme.Light">Sáng</sys:String>
     <sys:String x:Key="Theme.Dark">Tối</sys:String>
     <sys:String x:Key="App.ErrorTitle">Mail Vault CLI — Lỗi</sys:String>
+    <sys:String x:Key="App.OpeningWorkspace">Đang mở thư mục làm việc {0}… Lần đầu sau khi cập nhật có thể mất một lúc với kho email lớn.</sys:String>
     <sys:String x:Key="App.WorkspaceFallback">Không mở được thư mục làm việc '{0}': {1}&#10;Sẽ dùng thư mục mặc định trong %LOCALAPPDATA%.</sys:String>
 
     <!-- Navigation -->
