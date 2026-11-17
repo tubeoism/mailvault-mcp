@@ -47,7 +47,7 @@ tests/MailVault.Tests     xUnit
 dotnet build MailVault.slnx
 dotnet test MailVault.slnx
 dotnet run --project src/MailVault.Desktop
-build.bat                 # build + test + publish + bộ cài Inno Setup (artifacts\)
+build.bat                 # build + test + publish (framework-dependent, cần .NET 10 Desktop Runtime) + bộ cài Inno Setup
 release.bat [auto|patch|minor|major] [-DryRun]
 ```
 
