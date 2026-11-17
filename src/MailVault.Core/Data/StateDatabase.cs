@@ -32,7 +32,9 @@ public sealed class StateDatabase
     {
         var c = new SqliteConnection(_connectionString);
         c.Open();
-        c.Execute($"PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout={_busyTimeoutMs};");
+        // journal_size_limit: after a checkpoint SQLite truncates the -wal file to at most 64 MB instead of keeping it at
+        // its high-water mark (a one-off bulk update otherwise left a ~1 GB WAL that every later open had to scan).
+        c.Execute($"PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout={_busyTimeoutMs}; PRAGMA journal_size_limit=67108864;");
         return c;
     }
 
@@ -50,6 +52,20 @@ public sealed class StateDatabase
             c.Execute("INSERT INTO schema_version(version) VALUES (@v)", new { v = v + 1 }, tx);
             tx.Commit();
         }
+        Checkpoint(c);
+    }
+
+    /// <summary>Copies the WAL into the database and truncates it (best effort: skipped while other sessions read).</summary>
+    public void Checkpoint()
+    {
+        using var c = Open();
+        Checkpoint(c);
+    }
+
+    private static void Checkpoint(SqliteConnection c)
+    {
+        try { c.Execute("PRAGMA wal_checkpoint(TRUNCATE);"); }
+        catch (SqliteException) { /* busy: another session is reading; the next open retries */ }
     }
 
     private static readonly string[] Migrations =

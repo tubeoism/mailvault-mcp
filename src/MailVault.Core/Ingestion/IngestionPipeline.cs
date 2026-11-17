@@ -206,5 +206,6 @@ public sealed class IngestionPipeline(Repository repo, Workspace workspace, IMai
         }
         repo.UpdateClassifications(results);
         progress?.Report(new PipelineProgress("classify", "Hoàn tất phân nhóm", ids.Count, ids.Count));
+        repo.Db.Checkpoint();   // threading/classification rewrite many rows; keep the WAL small for the next open
     }
 }
