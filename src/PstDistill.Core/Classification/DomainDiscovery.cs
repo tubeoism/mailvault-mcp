@@ -1,0 +1,198 @@
+using System.Text.RegularExpressions;
+using Dapper;
+using PstDistill.Core.Data;
+using PstDistill.Core.Domain;
+
+namespace PstDistill.Core.Classification;
+
+public enum ParticipantTag { None, Internal, Client, Neutral }
+
+/// <summary>A domain (or, for public mail providers, an individual address) found in the extracted emails.</summary>
+public sealed class DiscoveredParticipant
+{
+    public required string Key { get; init; }            // "delta.vn" or "lan.omega@gmail.com"
+    public bool IsAddress { get; init; }
+    public int Emails { get; init; }
+    public int Threads { get; init; }
+    public string DisplayNames { get; init; } = "";
+    public string SampleSubjects { get; init; } = "";
+    public string? SuggestedName { get; init; }
+    public ParticipantTag CurrentTag { get; init; }
+    public string? CurrentClientName { get; init; }
+    public DateTime? FirstSeenUtc { get; init; }
+    public DateTime? LastSeenUtc { get; init; }
+}
+
+/// <summary>
+/// Lists every external domain seen in the workspace (senders and recipients), with volume, sample subjects and a
+/// suggested client code taken from recurring subject prefixes (e.g. "DELTA: Review of Jul" → "DELTA").
+/// Public mail providers (gmail.com, yahoo…) are broken down per address because clients often use them.
+/// </summary>
+public static partial class DomainDiscovery
+{
+    public static readonly HashSet<string> PublicDomains = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "gmail.com", "googlemail.com", "yahoo.com", "yahoo.com.vn", "yahoo.co.jp", "ymail.com", "hotmail.com", "hotmail.com.vn",
+        "outlook.com", "outlook.com.vn", "live.com", "msn.com", "icloud.com", "me.com", "aol.com", "qq.com", "163.com", "126.com",
+        "naver.com", "zoho.com", "proton.me", "protonmail.com", "gmx.com", "mail.ru", "fpt.vn", "vnn.vn",
+    };
+
+    [GeneratedRegex(@"([^;<>]*?)\s*<([^<>\s;]+@[^<>\s;]+)>|([A-Za-z0-9._%+'\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,})")]
+    private static partial Regex NamedAddress();
+
+    // Leading client code: "[SIGMA] …", "DELTA: …", "Theta - …", "Kappa/ Oct 2016", "OMEGA_…"
+    [GeneratedRegex(@"^\s*(?:\[([^\]]{2,30})\]|([\p{L}0-9&][\p{L}0-9&\.\- ]{1,24}?)\s*[-:/_：|])")]
+    private static partial Regex LeadingCode();
+
+    private sealed class Acc
+    {
+        public int Emails;
+        public readonly HashSet<long> Threads = [];
+        public readonly Dictionary<string, int> Names = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, int> Subjects = new(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, int> Codes = new(StringComparer.OrdinalIgnoreCase);
+        public DateTime? First, Last;
+    }
+
+    private sealed class Row
+    {
+        public long? ThreadId { get; set; }
+        public string? SenderName { get; set; }
+        public string? SenderAddress { get; set; }
+        public string ToList { get; set; } = "";
+        public string CcList { get; set; } = "";
+        public string BccList { get; set; } = "";
+        public string Subject { get; set; } = "";
+        public string NormalizedSubject { get; set; } = "";
+        public DateTime? SentUtc { get; set; }
+    }
+
+    public static IReadOnlyList<DiscoveredParticipant> Discover(Repository repo, RuleSet rules, int minEmails = 1)
+    {
+        var acc = new Dictionary<string, Acc>(StringComparer.OrdinalIgnoreCase);
+        using (var c = repo.Db.Open())
+        {
+            foreach (var r in c.Query<Row>("""
+                SELECT thread_id, sender_name, sender_address, to_list, cc_list, bcc_list, subject, normalized_subject, sent_utc
+                FROM emails WHERE purged=0
+                """, buffered: false))
+            {
+                var participants = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+                if (AddressParser.IsSmtp(r.SenderAddress)) participants[r.SenderAddress!.Trim()] = r.SenderName;
+                foreach (var list in new[] { r.ToList, r.CcList, r.BccList })
+                    foreach (Match m in NamedAddress().Matches(list ?? ""))
+                    {
+                        var addr = (m.Groups[2].Success ? m.Groups[2].Value : m.Groups[3].Value).Trim();
+                        var name = m.Groups[1].Success ? m.Groups[1].Value.Trim().Trim('"', '\'') : null;
+                        participants.TryAdd(addr, name);
+                    }
+
+                var code = ExtractCode(r.NormalizedSubject);
+                var keysThisEmail = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var (addr, name) in participants)
+                {
+                    var domain = AddressParser.Domain(addr);
+                    if (domain is null) continue;
+                    var key = PublicDomains.Contains(domain) ? addr.ToLowerInvariant() : domain;
+                    if (!keysThisEmail.Add(key)) continue;
+                    if (!acc.TryGetValue(key, out var a)) acc[key] = a = new Acc();
+                    a.Emails++;
+                    if (r.ThreadId is { } t) a.Threads.Add(t);
+                    if (!string.IsNullOrWhiteSpace(name) && !name.Contains('@')) Bump(a.Names, name);
+                    if (r.Subject.Length > 0) Bump(a.Subjects, Text.TextNormalizer.Truncate(r.Subject, 70));
+                    if (code is not null) Bump(a.Codes, code);
+                    if (r.SentUtc is { } d)
+                    {
+                        a.First = a.First is null || d < a.First ? d : a.First;
+                        a.Last = a.Last is null || d > a.Last ? d : a.Last;
+                    }
+                }
+            }
+        }
+
+        return acc
+            .Where(kv => kv.Value.Emails >= minEmails)
+            .Select(kv =>
+            {
+                var (tag, client) = CurrentTag(kv.Key, rules);
+                return new DiscoveredParticipant
+                {
+                    Key = kv.Key,
+                    IsAddress = kv.Key.Contains('@'),
+                    Emails = kv.Value.Emails,
+                    Threads = kv.Value.Threads.Count,
+                    DisplayNames = string.Join("; ", Top(kv.Value.Names, 3)),
+                    SampleSubjects = string.Join(" | ", Top(kv.Value.Subjects, 3)),
+                    SuggestedName = Suggest(kv.Value),
+                    CurrentTag = tag,
+                    CurrentClientName = client,
+                    FirstSeenUtc = kv.Value.First,
+                    LastSeenUtc = kv.Value.Last,
+                };
+            })
+            .OrderBy(d => d.CurrentTag == ParticipantTag.Internal)
+            .ThenByDescending(d => d.Emails)
+            .ToList();
+    }
+
+    /// <summary>Most frequent subject code if it covers at least a quarter of the participant's emails.</summary>
+    private static string? Suggest(Acc a)
+    {
+        if (a.Codes.Count == 0) return null;
+        var (code, n) = a.Codes.OrderByDescending(kv => kv.Value).Select(kv => (kv.Key, kv.Value)).First();
+        return n * 4 >= a.Emails && n >= 2 ? code : null;
+    }
+
+    internal static string? ExtractCode(string? normalizedSubject)
+    {
+        if (string.IsNullOrWhiteSpace(normalizedSubject)) return null;
+        var m = LeadingCode().Match(normalizedSubject);
+        if (!m.Success) return null;
+        var raw = (m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value).Trim();
+        // Drop trailing year / period tokens: "sigma vietnam 2015" → "sigma vietnam"
+        raw = Regex.Replace(raw, @"[\s\-_/]*(19|20)\d{2}.*$", "").Trim();
+        if (raw.Length < 2 || raw.Any(char.IsDigit) && raw.Length < 4) return null;
+        if (raw.Split(' ').Length > 3) return null;
+        return raw.ToUpperInvariant();
+    }
+
+    public static (ParticipantTag Tag, string? ClientName) CurrentTag(string key, RuleSet rules)
+    {
+        // Evaluate the tag as if 'key' were a participant: domains are tested with a synthetic address.
+        var probe = key.Contains('@') ? key : "x@" + key;
+        var client = rules.ClientDomains
+            .Where(c => !string.IsNullOrWhiteSpace(c.Domain) && AddressParser.ParticipantMatches(probe, c.Domain))
+            .OrderByDescending(c => AddressParser.IsAddressPattern(c.Domain)).ThenByDescending(c => c.Domain.Length)
+            .FirstOrDefault();
+        if (client is not null) return (ParticipantTag.Client, client.ClientName);
+        if (rules.InternalDomains.Any(i => AddressParser.ParticipantMatches(probe, i.Domain))) return (ParticipantTag.Internal, null);
+        if (rules.Neutral.Any(n => AddressParser.ParticipantMatches(probe, n.Pattern))) return (ParticipantTag.Neutral, null);
+        return (ParticipantTag.None, null);
+    }
+
+    /// <summary>Applies a tag to a participant key by rewriting the rule lists (removes conflicting rules for the same key).</summary>
+    public static void ApplyTag(RuleSet rules, string key, ParticipantTag tag, string? clientName)
+    {
+        var k = key.Trim().ToLowerInvariant();
+        rules.ClientDomains.RemoveAll(r => string.Equals(r.Domain.Trim(), k, StringComparison.OrdinalIgnoreCase));
+        rules.InternalDomains.RemoveAll(r => string.Equals(r.Domain.Trim(), k, StringComparison.OrdinalIgnoreCase));
+        rules.Neutral.RemoveAll(r => string.Equals(r.Pattern.Trim(), k, StringComparison.OrdinalIgnoreCase));
+        switch (tag)
+        {
+            case ParticipantTag.Client when !string.IsNullOrWhiteSpace(clientName):
+                rules.ClientDomains.Add(new ClientDomainRule { Domain = k, ClientName = clientName.Trim() });
+                break;
+            case ParticipantTag.Internal:
+                rules.InternalDomains.Add(new InternalDomainRule { Domain = k });
+                break;
+            case ParticipantTag.Neutral:
+                rules.Neutral.Add(new NeutralParticipantRule { Pattern = k });
+                break;
+        }
+    }
+
+    private static void Bump(Dictionary<string, int> d, string k) => d[k] = d.TryGetValue(k, out var n) ? n + 1 : 1;
+
+    private static IEnumerable<string> Top(Dictionary<string, int> d, int n) =>
+        d.OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key, StringComparer.Ordinal).Take(n).Select(kv => kv.Key);
+}

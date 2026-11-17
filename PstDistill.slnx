@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PstDistill.Core/PstDistill.Core.csproj" />
+    <Project Path="src/PstDistill.Desktop/PstDistill.Desktop.csproj" />
+    <Project Path="src/PstDistill.Ingestion/PstDistill.Ingestion.csproj" />
+    <Project Path="src/PstDistill.Mcp/PstDistill.Mcp.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PstDistill.Tests/PstDistill.Tests.csproj" />
+  </Folder>
+</Solution>

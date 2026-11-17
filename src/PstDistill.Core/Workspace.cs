@@ -1,0 +1,60 @@
+namespace PstDistill.Core;
+
+/// <summary>Workspace layout and the guard that keeps every write away from the read-only source folder.</summary>
+public sealed class Workspace
+{
+    public const string DefaultRoot = @"D:\Data\email-processing";
+    public const string DefaultSourceFolder = @"D:\Data\Email Archive by Year";
+
+    public string Root { get; }
+    public string DatabasePath => Path.Combine(Root, Data.StateDatabase.FileName);
+    public string StoreRoot => Path.Combine(Root, "store");
+    public string OutputRoot => Path.Combine(Root, "Output");
+    public string LogsRoot => Path.Combine(Root, "logs");
+
+    public Workspace(string root, IEnumerable<string>? protectedSourceFolders = null)
+    {
+        Root = Path.GetFullPath(root);
+        foreach (var src in protectedSourceFolders ?? [])
+            WorkspaceGuard.EnsureOutsideSource(Root, src);
+    }
+
+    public void EnsureCreated()
+    {
+        Directory.CreateDirectory(Root);
+        Directory.CreateDirectory(StoreRoot);
+        Directory.CreateDirectory(LogsRoot);
+    }
+
+    public string Resolve(string relative) => Path.GetFullPath(Path.Combine(Root, relative));
+
+    public void Log(string category, string message)
+    {
+        try
+        {
+            Directory.CreateDirectory(LogsRoot);
+            File.AppendAllText(Path.Combine(LogsRoot, $"{category}_{DateTime.Now:yyyyMMdd}.log"),
+                $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {message}{Environment.NewLine}");
+        }
+        catch (IOException) { }
+    }
+}
+
+public static class WorkspaceGuard
+{
+    /// <summary>Throws when <paramref name="target"/> equals or lies inside <paramref name="sourceFolder"/>.</summary>
+    public static void EnsureOutsideSource(string target, string sourceFolder)
+    {
+        if (string.IsNullOrWhiteSpace(sourceFolder)) return;
+        if (IsInside(target, sourceFolder))
+            throw new InvalidOperationException(
+                $"Thư mục làm việc/xuất '{target}' không được nằm trong thư mục nguồn chỉ-đọc '{sourceFolder}'.");
+    }
+
+    public static bool IsInside(string path, string folder)
+    {
+        var p = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var f = Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        return p.StartsWith(f, StringComparison.OrdinalIgnoreCase);
+    }
+}

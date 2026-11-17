@@ -1,0 +1,273 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+    <!-- ======================= Tiếng Việt ======================= -->
+    <!-- Shell -->
+    <sys:String x:Key="Shell.WindowTitle">PstDistill — Chắt lọc kho email Outlook</sys:String>
+    <sys:String x:Key="Shell.Tagline">Trích xuất · Khử trùng lặp · Phân nhóm · AI chấm điểm · Đóng gói lưu trữ — file .pst gốc chỉ được đọc</sys:String>
+    <sys:String x:Key="Shell.LanguageTooltip">Đổi ngôn ngữ (Tiếng Việt / English) — ứng dụng sẽ khởi động lại</sys:String>
+    <sys:String x:Key="Shell.ThemeTooltip">Giao diện: {0} — bấm để đổi</sys:String>
+    <sys:String x:Key="Shell.ThemeChanged">Đã chuyển giao diện: {0}</sys:String>
+    <sys:String x:Key="Shell.RestartTitle">Đổi ngôn ngữ</sys:String>
+    <sys:String x:Key="Shell.RestartBody">Chuyển sang {0}? Ứng dụng sẽ tự khởi động lại để áp dụng.</sys:String>
+    <sys:String x:Key="Shell.RestartBusy">Một tác vụ đang chạy sẽ dừng lại. Tiến độ đã được lưu và có thể chạy tiếp sau khi khởi động lại.</sys:String>
+    <sys:String x:Key="Lang.English">English</sys:String>
+    <sys:String x:Key="Lang.Vietnamese">Tiếng Việt</sys:String>
+    <sys:String x:Key="Theme.System">Theo Windows</sys:String>
+    <sys:String x:Key="Theme.Light">Sáng</sys:String>
+    <sys:String x:Key="Theme.Dark">Tối</sys:String>
+    <sys:String x:Key="App.ErrorTitle">PstDistill — Lỗi</sys:String>
+    <sys:String x:Key="App.WorkspaceFallback">Không mở được thư mục làm việc '{0}': {1}&#10;Sẽ dùng thư mục mặc định trong %LOCALAPPDATA%.</sys:String>
+
+    <!-- Navigation -->
+    <sys:String x:Key="Nav.Step1">Nguồn &amp; Quy tắc</sys:String>
+    <sys:String x:Key="Nav.Step2">Quét &amp; AI</sys:String>
+    <sys:String x:Key="Nav.Step3">Kiểm duyệt</sys:String>
+    <sys:String x:Key="Nav.Step4">Xuất dữ liệu</sys:String>
+
+    <!-- Common -->
+    <sys:String x:Key="Common.Ok">OK</sys:String>
+    <sys:String x:Key="Common.Cancel">Hủy</sys:String>
+    <sys:String x:Key="Common.Refresh">Làm mới</sys:String>
+    <sys:String x:Key="Common.Progress">Tiến độ</sys:String>
+    <sys:String x:Key="Filter.AllGroups">Tất cả nhóm</sys:String>
+    <sys:String x:Key="Group.Client">Khách hàng</sys:String>
+    <sys:String x:Key="Group.Project">Dự án</sys:String>
+    <sys:String x:Key="Group.Internal">Nội bộ</sys:String>
+    <sys:String x:Key="Group.Unclassified">Chưa phân nhóm</sys:String>
+
+    <!-- Step 1 -->
+    <sys:String x:Key="Src.Title">Nguồn dữ liệu &amp; Quy tắc</sys:String>
+    <sys:String x:Key="Src.Subtitle">Chọn file .pst cần xử lý, cấu hình AI và quy tắc phân nhóm. Thay đổi chỉ có hiệu lực sau khi bấm Lưu.</sys:String>
+    <sys:String x:Key="Src.Save">Lưu cấu hình</sys:String>
+    <sys:String x:Key="Src.SaveTooltip">Lưu nguồn dữ liệu, cấu hình AI và quy tắc phân nhóm</sys:String>
+    <sys:String x:Key="Src.Saved">Đã lưu cấu hình và quy tắc. Sang bước 2 bấm “Phân nhóm lại” để áp dụng quy tắc mới.</sys:String>
+    <sys:String x:Key="Src.Unsaved">Chưa lưu</sys:String>
+    <sys:String x:Key="Src.DataCard">Dữ liệu</sys:String>
+    <sys:String x:Key="Src.SourceFolder">Thư mục chứa file .pst (chỉ đọc)</sys:String>
+    <sys:String x:Key="Src.SourceHelper">File gốc không bao giờ bị sửa, xóa hay ghi đè.</sys:String>
+    <sys:String x:Key="Src.PickSource">Chọn thư mục chứa file .pst</sys:String>
+    <sys:String x:Key="Src.OutlookWarning">Đóng Outlook (hoặc gỡ các file .pst lưu trữ khỏi Outlook) trước khi quét — Outlook khóa và tự ghi vào các file đang được mở.</sys:String>
+    <sys:String x:Key="Src.SelectAll">Chọn tất cả</sys:String>
+    <sys:String x:Key="Src.SelectNone">Bỏ chọn</sys:String>
+    <sys:String x:Key="Src.SelectedCount">Đã chọn {0} / {1} file</sys:String>
+    <sys:String x:Key="Src.Files">Danh sách file .pst</sys:String>
+    <sys:String x:Key="Src.File">File</sys:String>
+    <sys:String x:Key="Src.Size">Dung lượng</sys:String>
+    <sys:String x:Key="Src.Workspace">Thư mục làm việc (workspace)</sys:String>
+    <sys:String x:Key="Src.WorkspaceHelper">Chứa email đã trích xuất (.eml), cơ sở dữ liệu tiến độ và kết quả xuất.</sys:String>
+    <sys:String x:Key="Src.PickWorkspace">Đổi thư mục làm việc</sys:String>
+    <sys:String x:Key="Src.WorkspaceOpened">Đã mở thư mục làm việc: {0}</sys:String>
+
+    <!-- AI -->
+    <sys:String x:Key="Ai.Card">Trí tuệ nhân tạo (AI)</sys:String>
+    <sys:String x:Key="Ai.Provider">Nhà cung cấp</sys:String>
+    <sys:String x:Key="Ai.Provider.Claude">Gọi API Anthropic bằng API key — nhanh, tính phí theo token.</sys:String>
+    <sys:String x:Key="Ai.Provider.Mcp">Dùng seat Claude for Teams qua Claude Desktop/Claude Code — không cần API key, chịu hạn mức của seat.</sys:String>
+    <sys:String x:Key="Ai.Provider.OpenAI">Endpoint tương thích OpenAI (Azure OpenAI, LM Studio…).</sys:String>
+    <sys:String x:Key="Ai.Provider.Ollama">Mô hình chạy trên máy — dữ liệu không rời máy.</sys:String>
+    <sys:String x:Key="Ai.Model">Mô hình (model)</sys:String>
+    <sys:String x:Key="Ai.Endpoint">Endpoint (URL)</sys:String>
+    <sys:String x:Key="Ai.ApiKey">API key</sys:String>
+    <sys:String x:Key="Ai.ClearKey">Xóa API key đã lưu</sys:String>
+    <sys:String x:Key="Ai.KeyStored">✔ Đã lưu key (mã hóa bằng Windows DPAPI). Để trống nếu không đổi.</sys:String>
+    <sys:String x:Key="Ai.KeyMissing">Chưa có API key cho nhà cung cấp này.</sys:String>
+    <sys:String x:Key="Ai.Threshold">Ngưỡng GIỮ (điểm 1–5)</sys:String>
+    <sys:String x:Key="Ai.ThresholdHelp">Email có điểm ≥ ngưỡng được GIỮ, thấp hơn được đánh dấu XÓA. Luôn có thể ghi đè thủ công ở bước 3.</sys:String>
+    <sys:String x:Key="Ai.Parallel">Song song</sys:String>
+    <sys:String x:Key="Ai.PriceIn">Giá / 1M token vào</sys:String>
+    <sys:String x:Key="Ai.PriceOut">Giá / 1M token ra</sys:String>
+    <sys:String x:Key="Ai.McpTitle">Claude for Teams qua MCP cục bộ</sys:String>
+    <sys:String x:Key="Ai.McpHelp">Dán cấu hình dưới vào .mcp.json (Claude Code) hoặc cấu hình MCP của Claude Desktop. Nếu admin chặn MCP, dùng lệnh “PstDistill.Mcp claim / submit” trong terminal của Claude Code.</sys:String>
+    <sys:String x:Key="Ai.CopyMcp">Sao chép cấu hình MCP</sys:String>
+    <sys:String x:Key="Ai.McpCopied">Đã sao chép cấu hình MCP vào clipboard.</sys:String>
+
+    <!-- Rules -->
+    <sys:String x:Key="Rules.Card">Quy tắc phân nhóm</sys:String>
+    <sys:String x:Key="Rules.Precedence">Thứ tự ưu tiên: KHÁCH HÀNG (có người tham gia thuộc khách hàng) → DỰ ÁN (toàn bộ nội bộ + khớp từ khóa) → NỘI BỘ (còn lại, theo chủ đề).</sys:String>
+    <sys:String x:Key="Rules.Import">Nhập Excel</sys:String>
+    <sys:String x:Key="Rules.Export">Xuất mẫu Excel</sys:String>
+    <sys:String x:Key="Rules.ImportTitle">Nhập quy tắc từ Excel</sys:String>
+    <sys:String x:Key="Rules.ExportTitle">Xuất quy tắc ra Excel</sys:String>
+    <sys:String x:Key="Rules.Exported">Đã xuất quy tắc: {0}</sys:String>
+    <sys:String x:Key="Rules.Imported">Đã nhập {0} khách hàng, {1} dự án, {2} chủ đề — bấm Lưu để áp dụng.</sys:String>
+    <sys:String x:Key="Rules.Tab.Internal">Nội bộ</sys:String>
+    <sys:String x:Key="Rules.Tab.Clients">Khách hàng</sys:String>
+    <sys:String x:Key="Rules.Tab.Projects">Dự án</sys:String>
+    <sys:String x:Key="Rules.Tab.Neutral">Trung lập</sys:String>
+    <sys:String x:Key="Rules.Tab.Topics">Chủ đề nội bộ</sys:String>
+    <sys:String x:Key="Rules.InternalHelp">Tên miền email của công ty (vd: congty.com) — dùng để xác định luồng nội bộ.</sys:String>
+    <sys:String x:Key="Rules.ClientHelp">Tên miền (gồm tên miền con) hoặc địa chỉ cụ thể (vd: ketoan.abc@gmail.com). Có bất kỳ người tham gia nào khớp → cả luồng thuộc nhóm KHÁCH HÀNG.</sys:String>
+    <sys:String x:Key="Rules.ProjectHelp">Từ khóa (cách nhau bởi dấu phẩy) hoặc regex, so khớp tiêu đề và nội dung. Có thể giới hạn cho một khách hàng.</sys:String>
+    <sys:String x:Key="Rules.NeutralHelp">Bên thứ ba (kiểm toán, nhà cung cấp, máy scan, bản tin…) — không làm luồng nội bộ bị coi là có người ngoài.</sys:String>
+    <sys:String x:Key="Rules.TopicHelp">Chủ đề cho luồng nội bộ (mặc định: General Internal) — khớp từ khóa nội dung hoặc tên thư mục Outlook.</sys:String>
+    <sys:String x:Key="Rules.DomainOrAddress">Tên miền hoặc địa chỉ</sys:String>
+    <sys:String x:Key="Rules.ClientName">Tên khách hàng</sys:String>
+    <sys:String x:Key="Rules.ProjectName">Tên dự án</sys:String>
+    <sys:String x:Key="Rules.Pattern">Từ khóa hoặc regex</sys:String>
+    <sys:String x:Key="Rules.OnlyClient">Chỉ cho khách hàng</sys:String>
+    <sys:String x:Key="Rules.Note">Ghi chú</sys:String>
+    <sys:String x:Key="Rules.Topic">Chủ đề</sys:String>
+    <sys:String x:Key="Rules.Keywords">Từ khóa nội dung</sys:String>
+    <sys:String x:Key="Rules.FolderKeywords">Từ khóa thư mục</sys:String>
+
+    <!-- Domain discovery -->
+    <sys:String x:Key="Disc.Tab">Phát hiện tên miền</sys:String>
+    <sys:String x:Key="Disc.Help">Danh sách tên miền/địa chỉ thu được từ email đã trích xuất. Gắn nhãn Nội bộ / Khách hàng / Trung lập rồi bấm “Áp dụng nhãn”. Gmail, Yahoo… được tách theo từng địa chỉ.</sys:String>
+    <sys:String x:Key="Disc.Scan">Quét danh sách</sys:String>
+    <sys:String x:Key="Disc.MinEmails">Tối thiểu email</sys:String>
+    <sys:String x:Key="Disc.Filter">Lọc theo tên miền, người, tiêu đề</sys:String>
+    <sys:String x:Key="Disc.OnlyUntagged">Chỉ mục chưa gắn nhãn</sys:String>
+    <sys:String x:Key="Disc.Accept">Nhận gợi ý tên khách hàng</sys:String>
+    <sys:String x:Key="Disc.AcceptTooltip">Đánh dấu các mục có mã gợi ý (lấy từ tiêu đề email) là Khách hàng</sys:String>
+    <sys:String x:Key="Disc.Apply">Áp dụng nhãn</sys:String>
+    <sys:String x:Key="Disc.Empty">Chưa có danh sách. Hãy quét file .pst ở bước 2, sau đó bấm “Quét danh sách”.</sys:String>
+    <sys:String x:Key="Disc.Loading">Đang quét danh sách tên miền…</sys:String>
+    <sys:String x:Key="Disc.StatusInitial">Bấm “Quét danh sách” sau khi đã trích xuất email ở bước 2.</sys:String>
+    <sys:String x:Key="Disc.Status">{0:N0} tên miền/địa chỉ (≥ {1} email) · {2:N0} chưa gắn nhãn.</sys:String>
+    <sys:String x:Key="Disc.NeedClientName">Cần nhập tên khách hàng cho: {0}</sys:String>
+    <sys:String x:Key="Disc.NoChanges">Không có thay đổi nào.</sys:String>
+    <sys:String x:Key="Disc.Applied">Đã lưu {0:N0} nhãn vào quy tắc. Sang bước 2 bấm “Phân nhóm lại” để áp dụng.</sys:String>
+    <sys:String x:Key="Disc.SuggestionsAccepted">Đã đánh dấu {0} mục là Khách hàng theo gợi ý — hãy rà lại tên rồi bấm “Áp dụng nhãn”.</sys:String>
+    <sys:String x:Key="Disc.Col.Key">Tên miền / Địa chỉ</sys:String>
+    <sys:String x:Key="Disc.Col.Emails">Email</sys:String>
+    <sys:String x:Key="Disc.Col.Threads">Luồng</sys:String>
+    <sys:String x:Key="Disc.Col.Tag">Nhãn</sys:String>
+    <sys:String x:Key="Disc.Col.Client">Tên khách hàng</sys:String>
+    <sys:String x:Key="Disc.Col.Contacts">Người liên hệ</sys:String>
+    <sys:String x:Key="Disc.Col.Subjects">Tiêu đề mẫu</sys:String>
+    <sys:String x:Key="Disc.Col.Period">Thời gian</sys:String>
+    <sys:String x:Key="Disc.Tag.None">— Chưa gắn —</sys:String>
+    <sys:String x:Key="Disc.Tag.Internal">Nội bộ</sys:String>
+    <sys:String x:Key="Disc.Tag.Client">Khách hàng</sys:String>
+    <sys:String x:Key="Disc.Tag.Neutral">Trung lập (bên thứ ba)</sys:String>
+    <sys:String x:Key="Disc.Kind.Address">Địa chỉ</sys:String>
+    <sys:String x:Key="Disc.Kind.Domain">Tên miền</sys:String>
+
+    <!-- Step 2 -->
+    <sys:String x:Key="Ingest.Title">Quét &amp; Phân tích</sys:String>
+    <sys:String x:Key="Ingest.Subtitle">Trích xuất email, khử trùng lặp, dựng luồng hội thoại và phân nhóm; sau đó để AI tóm tắt và chấm điểm. Có thể tạm dừng hoặc hủy bất cứ lúc nào — tiến độ luôn được lưu.</sys:String>
+    <sys:String x:Key="Ingest.Scan">Quét &amp; phân nhóm</sys:String>
+    <sys:String x:Key="Ingest.ScanTooltip">Trích xuất các file .pst đã chọn ở bước 1 (bỏ qua phần đã xử lý)</sys:String>
+    <sys:String x:Key="Ingest.Reclassify">Phân nhóm lại</sys:String>
+    <sys:String x:Key="Ingest.ReclassifyTooltip">Áp dụng quy tắc mới mà không cần quét lại file .pst</sys:String>
+    <sys:String x:Key="Ingest.Ready">Sẵn sàng.</sys:String>
+    <sys:String x:Key="Ingest.Pause">Tạm dừng</sys:String>
+    <sys:String x:Key="Ingest.Resume">Tiếp tục</sys:String>
+    <sys:String x:Key="Ingest.Paused">Đã tạm dừng — bấm Tiếp tục.</sys:String>
+    <sys:String x:Key="Ingest.Cancelled">Đã hủy. Tiến độ đã lưu — có thể chạy tiếp bất cứ lúc nào.</sys:String>
+    <sys:String x:Key="Ingest.NoSources">Chưa chọn file .pst nào ở bước 1.</sys:String>
+    <sys:String x:Key="Ingest.SomeFailed">Một số file chưa quét được</sys:String>
+    <sys:String x:Key="Ingest.ScanDone">Hoàn tất: {0:N0} email duy nhất, {1:N0} luồng hội thoại.</sys:String>
+    <sys:String x:Key="Ingest.ReclassifyDone">Đã phân nhóm lại: {0:N0} khách hàng · {1:N0} dự án · {2:N0} nội bộ.</sys:String>
+    <sys:String x:Key="Ingest.SourcesCard">Các file nguồn</sys:String>
+    <sys:String x:Key="Ingest.EmptySources">Chưa quét file nào. Chọn file ở bước 1 rồi bấm “Quét &amp; phân nhóm”.</sys:String>
+    <sys:String x:Key="Ingest.Col.Status">Trạng thái</sys:String>
+    <sys:String x:Key="Ingest.Col.Total">Tổng mục</sys:String>
+    <sys:String x:Key="Ingest.Col.Processed">Đã xử lý</sys:String>
+    <sys:String x:Key="Ingest.Col.Duplicates">Trùng</sys:String>
+    <sys:String x:Key="Ingest.Col.Errors">Lỗi</sys:String>
+    <sys:String x:Key="Ingest.Col.Note">Ghi chú</sys:String>
+    <sys:String x:Key="Ingest.AiCard">Phân tích &amp; chấm điểm bằng AI</sys:String>
+    <sys:String x:Key="Ingest.AiHelp">AI tóm tắt từng luồng và chấm điểm lưu trữ 1–5 cho từng email. Kết quả được lưu ngay sau mỗi luồng; nếu hết hạn mức, ứng dụng dừng an toàn và lần sau chạy tiếp.</sys:String>
+    <sys:String x:Key="Ingest.GroupFilter">Nhóm</sys:String>
+    <sys:String x:Key="Ingest.Limit">Giới hạn số luồng</sys:String>
+    <sys:String x:Key="Ingest.LimitHelper">0 = tất cả</sys:String>
+    <sys:String x:Key="Ingest.Estimate">{0:N0} luồng / {1:N0} email chờ phân tích · ~{2:N0}K token vào, ~{3:N0}K token ra · chi phí ước tính ≈ ${4:N2} ({5}).</sys:String>
+    <sys:String x:Key="Ingest.EstimateMcp">{0:N0} luồng / {1:N0} email chờ phân tích · ~{2:N0}K token. Claude for Teams: không tính phí API, chịu hạn mức của seat.</sys:String>
+    <sys:String x:Key="Ingest.Analysed">Đã phân tích</sys:String>
+    <sys:String x:Key="Ingest.Pending">Đang chờ</sys:String>
+    <sys:String x:Key="Ingest.Failed">Lỗi</sys:String>
+    <sys:String x:Key="Ingest.Analyze">Chạy phân tích AI</sys:String>
+    <sys:String x:Key="Ingest.RetryFailed">Thử lại các luồng lỗi</sys:String>
+    <sys:String x:Key="Ingest.RetryQueued">Đã đưa các luồng lỗi về hàng chờ.</sys:String>
+    <sys:String x:Key="Ingest.NoThreads">Chưa có luồng nào — hãy quét trước.</sys:String>
+    <sys:String x:Key="Ingest.AnalyzeConfirmTitle">Phân tích AI</sys:String>
+    <sys:String x:Key="Ingest.AnalyzeConfirm">{0}&#10;&#10;Nội dung email sẽ được gửi tới {1}. Tiếp tục?</sys:String>
+    <sys:String x:Key="Ingest.AnalyzeDone">Hoàn tất: {0:N0} luồng thành công, {1:N0} lỗi.</sys:String>
+    <sys:String x:Key="Ingest.QuotaTitle">Đã dừng do hết hạn mức</sys:String>
+    <sys:String x:Key="Ingest.QuotaStopped">Đã dừng do hết hạn mức / bị giới hạn tốc độ. Đã lưu {0:N0} luồng; các luồng còn lại vẫn ở hàng chờ — bấm “Chạy phân tích AI” khi hạn mức được làm mới để chạy tiếp.&#10;({1})</sys:String>
+    <sys:String x:Key="Ingest.McpTitle">Claude for Teams (MCP)</sys:String>
+    <sys:String x:Key="Ingest.McpHowTo">Ở chế độ Claude for Teams, việc phân tích do Claude Desktop/Claude Code thực hiện qua PstDistill.Mcp: (1) bước 1 → “Sao chép cấu hình MCP” và dán vào .mcp.json; (2) trong Claude gõ “Dùng PstDistill phân tích 10 luồng email”; (3) nếu MCP bị chặn, dùng lệnh “PstDistill.Mcp claim / submit”. Bấm Làm mới để xem tiến độ.</sys:String>
+    <sys:String x:Key="Stage.Ingest">Trích xuất</sys:String>
+    <sys:String x:Key="Stage.Thread">Dựng luồng</sys:String>
+    <sys:String x:Key="Stage.Classify">Phân nhóm</sys:String>
+    <sys:String x:Key="Stage.Analyze">Phân tích AI</sys:String>
+
+    <!-- KPIs -->
+    <sys:String x:Key="Kpi.UniqueEmails">Email duy nhất</sys:String>
+    <sys:String x:Key="Kpi.Duplicates">Bản trùng đã loại</sys:String>
+    <sys:String x:Key="Kpi.Skipped">Không phải email</sys:String>
+    <sys:String x:Key="Kpi.Errors">Lỗi đọc</sys:String>
+    <sys:String x:Key="Kpi.Threads">Luồng hội thoại</sys:String>
+    <sys:String x:Key="Kpi.Analysed">Luồng đã phân tích</sys:String>
+    <sys:String x:Key="Kpi.Keep">Email GIỮ</sys:String>
+    <sys:String x:Key="Kpi.Delete">Email XÓA</sys:String>
+
+    <!-- Step 3 -->
+    <sys:String x:Key="Review.Title">Kiểm duyệt &amp; Ghi đè</sys:String>
+    <sys:String x:Key="Review.Subtitle">Chọn một luồng để xem tóm tắt của AI, điểm của từng email và nội dung gốc. Bấm nút GIỮ/XÓA để ghi đè quyết định của AI.</sys:String>
+    <sys:String x:Key="Review.Search">Tìm theo tiêu đề, khách hàng, dự án, tóm tắt…</sys:String>
+    <sys:String x:Key="Review.Threads">Danh sách luồng</sys:String>
+    <sys:String x:Key="Review.ThreadCount">{0:N0} luồng</sys:String>
+    <sys:String x:Key="Review.Truncated">Hiển thị 5.000 luồng đầu — hãy tìm kiếm hoặc lọc.</sys:String>
+    <sys:String x:Key="Review.Col.Date">Ngày</sys:String>
+    <sys:String x:Key="Review.Col.Subject">Tiêu đề</sys:String>
+    <sys:String x:Key="Review.Col.Score">Điểm</sys:String>
+    <sys:String x:Key="Review.Context">Bối cảnh vấn đề</sys:String>
+    <sys:String x:Key="Review.Exchange">Trao đổi chuyên môn</sys:String>
+    <sys:String x:Key="Review.Emails">Email trong luồng</sys:String>
+    <sys:String x:Key="Review.KeepAll">Giữ tất cả</sys:String>
+    <sys:String x:Key="Review.DeleteAll">Xóa tất cả</sys:String>
+    <sys:String x:Key="Review.KeptAll">Đã chuyển {0} email sang GIỮ.</sys:String>
+    <sys:String x:Key="Review.DeletedAll">Đã chuyển {0} email sang XÓA.</sys:String>
+    <sys:String x:Key="Review.ScoreTooltip">Điểm lưu trữ (1 = nhiễu … 5 = tài liệu quan trọng)</sys:String>
+    <sys:String x:Key="Review.ToggleTooltip">Bấm để chuyển GIỮ ⇄ XÓA</sys:String>
+    <sys:String x:Key="Review.NotAnalysed">Chưa phân tích</sys:String>
+    <sys:String x:Key="Review.NotAnalysedHint">Luồng này chưa được AI phân tích. Chạy phân tích ở bước 2.</sys:String>
+    <sys:String x:Key="Review.Empty">Chọn một luồng ở danh sách bên trái để xem chi tiết.</sys:String>
+    <sys:String x:Key="Review.EmptyEmail">Chọn một email để xem nội dung gốc.</sys:String>
+    <sys:String x:Key="Review.From">Từ</sys:String>
+    <sys:String x:Key="Review.To">Đến</sys:String>
+    <sys:String x:Key="Review.Folder">Thư mục</sys:String>
+    <sys:String x:Key="Review.Body">Nội dung email gốc</sys:String>
+    <sys:String x:Key="Review.OpenEml">Mở bằng Outlook (.eml)</sys:String>
+    <sys:String x:Key="Review.EmlMissing">Không tìm thấy file .eml (có thể đã được dọn): {0}</sys:String>
+    <sys:String x:Key="Disp.Keep">GIỮ</sys:String>
+    <sys:String x:Key="Disp.KeepManual">GIỮ · thủ công</sys:String>
+    <sys:String x:Key="Disp.Delete">XÓA</sys:String>
+    <sys:String x:Key="Disp.DeleteManual">XÓA · thủ công</sys:String>
+    <sys:String x:Key="Disp.Pending">CHỜ</sys:String>
+
+    <!-- Step 4 -->
+    <sys:String x:Key="Export.Title">Xuất dữ liệu</sys:String>
+    <sys:String x:Key="Export.Subtitle">Đóng gói các email GIỮ thành file PST mở được trong Outlook, hoặc xuất thư mục + báo cáo Excel. File .pst gốc không bị thay đổi.</sys:String>
+    <sys:String x:Key="Export.DestinationCard">Nơi lưu</sys:String>
+    <sys:String x:Key="Export.OutputFolder">Thư mục xuất</sys:String>
+    <sys:String x:Key="Export.PickFolder">Chọn thư mục xuất</sys:String>
+    <sys:String x:Key="Export.OpenFolder">Mở thư mục xuất</sys:String>
+    <sys:String x:Key="Export.IncludePending">Xuất cả email chưa được AI phân tích</sys:String>
+    <sys:String x:Key="Export.PstCard">Đóng gói vào file PST</sys:String>
+    <sys:String x:Key="Export.PstHelp">Mỗi nhóm một file: …_KhachHang.pst, …_DuAn.pst, …_NoiBo.pst. Mỗi khách hàng / dự án / chủ đề là một thư mục con. File vượt ~3,4 GB được tự tách thành nhiều phần.</sys:String>
+    <sys:String x:Key="Export.PstButton">Đóng gói email GIỮ…</sys:String>
+    <sys:String x:Key="Export.PstTitle">Đóng gói PST</sys:String>
+    <sys:String x:Key="Export.PstSaveTitle">Lưu file PST</sys:String>
+    <sys:String x:Key="Export.PstNothing">Chưa có email nào được đánh dấu GIỮ. Hãy chạy phân tích AI ở bước 2, hoặc bật “Xuất cả email chưa được AI phân tích”.</sys:String>
+    <sys:String x:Key="Export.PstDone">Đã đóng gói {0:N0} email vào {1:N0} thư mục, {2} file PST.</sys:String>
+    <sys:String x:Key="Export.PstSkipped">Bỏ qua {0:N0} email thiếu file .eml.</sys:String>
+    <sys:String x:Key="Export.FoldersCard">Thư mục &amp; báo cáo Excel</sys:String>
+    <sys:String x:Key="Export.FoldersHelp">Output\&lt;NHÓM&gt;\&lt;Tên&gt;\&lt;Ngày&gt;_&lt;Tiêu đề&gt;\ gồm Thread_Digest.md, file .eml và tệp đính kèm; kèm Email_Catalog.xlsx và Disposition_Audit_Log.xlsx.</sys:String>
+    <sys:String x:Key="Export.ExtractAttachments">Tách tệp đính kèm ra thư mục riêng</sys:String>
+    <sys:String x:Key="Export.FoldersButton">Xuất thư mục &amp; báo cáo</sys:String>
+    <sys:String x:Key="Export.FoldersTitle">Xuất dữ liệu</sys:String>
+    <sys:String x:Key="Export.FoldersDone">Đã xuất {0:N0} luồng · {1:N0} email GIỮ · {2:N0} email XÓA (trong nhật ký) · {3:N0} chưa phân tích.</sys:String>
+    <sys:String x:Key="Export.PurgeCard">Dọn workspace</sys:String>
+    <sys:String x:Key="Export.PurgeHelp">Xóa bản sao .eml của các email đã đánh dấu XÓA khỏi thư mục làm việc để giải phóng dung lượng. File .pst gốc không bị thay đổi. Hãy xuất báo cáo trước.</sys:String>
+    <sys:String x:Key="Export.PurgeButton">Dọn email XÓA…</sys:String>
+    <sys:String x:Key="Export.PurgeTitle">Dọn workspace</sys:String>
+    <sys:String x:Key="Export.PurgeNothing">Không có email nào được đánh dấu XÓA.</sys:String>
+    <sys:String x:Key="Export.PurgePending">Vẫn còn {0:N0} luồng chưa phân tích. Vẫn tiếp tục dọn các email đã đánh dấu XÓA?</sys:String>
+    <sys:String x:Key="Export.PurgeConfirmTitle">Xác nhận dọn workspace</sys:String>
+    <sys:String x:Key="Export.PurgeConfirm">Sẽ xóa vĩnh viễn {0:N0} file .eml đã đánh dấu XÓA khỏi:&#10;{1}&#10;&#10;File .pst gốc KHÔNG bị thay đổi. Nên xuất báo cáo (Disposition_Audit_Log.xlsx) trước. Không thể hoàn tác. Tiếp tục?</sys:String>
+    <sys:String x:Key="Export.Purged">Đã dọn {0:N0} email khỏi workspace.</sys:String>
+</ResourceDictionary>

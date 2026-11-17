@@ -1,0 +1,101 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using PstDistill.Core.Data;
+using PstDistill.Core.Domain;
+
+namespace PstDistill.Core.Analysis;
+
+/// <summary>
+/// Claim/submit protocol that lets an external agent (Claude Desktop/Code on a Claude for Teams seat) perform
+/// Stage 3, either through the MCP server or through plain CLI commands. Same schema and validation as the
+/// in-app IChatClient analyzer.
+/// </summary>
+public sealed class AgentBridge(Repository repo)
+{
+    public const string ModelLabel = "claude-for-teams";
+    private readonly AnalysisService _analysis = new(repo);
+
+    public static readonly JsonSerializerOptions Json = new()
+    {
+        WriteIndented = true,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    public sealed record ClaimedThread(long ThreadId, string Group, string Entity, int EmailCount, IReadOnlyList<long> EmailIds, string Prompt);
+    public sealed record ClaimResult(string Instructions, IReadOnlyList<ClaimedThread> Threads, int RemainingPending);
+
+    public string Instructions => AnalysisPrompt.BuildSystemPrompt(_analysis.Threshold) + """
+
+        Workflow: for EACH thread below, read its Prompt, then call submit_analysis (MCP) or
+        `PstDistill.Mcp submit --thread <ThreadId>` (CLI, JSON on stdin) with a JSON object:
+        {"ProblemContext": "...", "ProfessionalExchange": ["..."], "EmailAssessments":
+          [{"EmailId": 123, "RetentionScore": 1-5, "Disposition": "KEEP|DELETE", "Rationale": "..."}]}
+        Include every EmailId listed for the thread. If you cannot finish a thread, call release_threads for it.
+        """;
+
+    public ClaimResult Claim(int count, string? group, string owner)
+    {
+        count = Math.Clamp(count, 1, 20);
+        var g = ParseGroup(group);
+        var ids = repo.ClaimThreads(count, owner, AnalysisService.DefaultLease, g, maxEmails: 150);
+        var threads = new List<ClaimedThread>();
+        foreach (var id in ids)
+        {
+            var built = _analysis.BuildPrompt(id);
+            if (built is null) continue;
+            var (t, emails, prompt) = built.Value;
+            threads.Add(new ClaimedThread(id, t.Group.ToString().ToUpperInvariant(), t.EntityName, emails.Count,
+                emails.Select(e => e.Id).ToList(), prompt));
+        }
+        var remaining = (int)repo.GetPendingVolume(g).Threads - threads.Count;
+        return new ClaimResult(Instructions, threads, Math.Max(0, remaining));
+    }
+
+    public string Submit(long threadId, string analysisJson)
+    {
+        ThreadAnalysis? a;
+        try { a = JsonSerializer.Deserialize<ThreadAnalysis>(analysisJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }); }
+        catch (JsonException ex) { return $"ERROR: invalid JSON — {ex.Message}"; }
+        if (a is null) return "ERROR: empty analysis.";
+        return Submit(threadId, a);
+    }
+
+    public string Submit(long threadId, ThreadAnalysis analysis)
+    {
+        try
+        {
+            var missing = _analysis.Submit(threadId, analysis, ModelLabel);
+            return missing.Count == 0
+                ? $"OK: thread {threadId} saved ({analysis.EmailAssessments.Count} assessments)."
+                : $"OK with warnings: thread {threadId} saved; EmailId(s) {string.Join(", ", missing)} were not assessed and were kept by default.";
+        }
+        catch (AnalysisValidationException ex) { return "ERROR: " + ex.Message; }
+    }
+
+    public string Release(IEnumerable<long> threadIds)
+    {
+        var list = threadIds.ToList();
+        repo.ReleaseThreads(list);
+        return $"Released {list.Count} thread(s).";
+    }
+
+    public object Progress()
+    {
+        var s = repo.GetStats();
+        return new
+        {
+            s.Emails, s.Threads, s.ThreadsAnalyzed, s.ThreadsPending, s.ThreadsFailed,
+            Groups = new { s.Client, s.Project, s.Internal },
+            Dispositions = new { s.Keep, s.Delete },
+        };
+    }
+
+    public static ThreadGroup? ParseGroup(string? g) => g?.Trim().ToUpperInvariant() switch
+    {
+        "CLIENT" => ThreadGroup.Client,
+        "PROJECT" => ThreadGroup.Project,
+        "INTERNAL" => ThreadGroup.Internal,
+        _ => null,
+    };
+}
