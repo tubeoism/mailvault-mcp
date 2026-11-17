@@ -2,6 +2,11 @@
 
 All notable changes to Mail Vault CLI. Versions follow SemVer; this file is updated by release.bat.
 
+## v0.1.1 — 2026-11-17
+
+### Fixes
+- find Inno Setup 7 and stop the CLI overwriting the desktop app (25c363d)
+
 ## v0.1.0 — 2026-11-17
 
 ### Features
