@@ -75,7 +75,7 @@ public class PstExportTests
 
         // Read back with the independent XstReader-based reader.
         using var reader = new PstMailSource(r.Files[0]);
-        var client = reader.GetFolders().Single(x => x.Path.EndsWith(@"\DELTA", StringComparison.Ordinal));
+        var client = reader.GetFolders().Single(x => x.Path.EndsWith(@"\DELTA\Chung", StringComparison.Ordinal));
         using var projectReader = new PstMailSource(r.Files[1]);
         var project = projectReader.GetFolders().Single(x => x.Path.EndsWith(@"\Chuyển giá", StringComparison.Ordinal));
         var m = reader.ReadFolder(client, new HashSet<string>(), CancellationToken.None).Single().Envelope!.Message;
@@ -94,7 +94,7 @@ public class PstExportTests
     public void Folder_names_cannot_contain_separators()
     {
         var t = new ThreadRecord { Group = ThreadGroup.Client, ClientName = "A/B\\C" };
-        Assert.Equal("A-B-C", PstExportService.FolderPath(t));
+        Assert.Equal("A-B-C/Chung", PstExportService.FolderPath(t));
         Assert.Equal("A-B-C/Thuế", PstExportService.FolderPath(new ThreadRecord { Group = ThreadGroup.Client, ClientName = "A/B\\C", ProjectName = "Thuế" }));
         Assert.Equal(Path.Combine("D:\\out", "Keep_NoiBo.pst"), PstExportService.GroupFilePath(Path.Combine("D:\\out", "Keep.pst"), ThreadGroup.Internal));
     }

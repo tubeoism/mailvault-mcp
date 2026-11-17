@@ -285,5 +285,31 @@ public sealed class StateDatabase
         CREATE UNIQUE INDEX ux_project_rules ON project_rules(LOWER(TRIM(project_name)), pattern);
         CREATE UNIQUE INDEX ux_internal_topics ON internal_topics(LOWER(TRIM(topic)));
         """,
+        // v7: engagements. Projects have a kind (internal / recurring client work / one-off engagement), a period and
+        // parties that count only for that project; threads can be classified by hand (the rules never override it).
+        """
+        ALTER TABLE project_rules ADD COLUMN kind TEXT NOT NULL DEFAULT 'internal';
+        ALTER TABLE project_rules ADD COLUMN start_utc TEXT;
+        ALTER TABLE project_rules ADD COLUMN end_utc TEXT;
+        ALTER TABLE project_rules ADD COLUMN note TEXT;
+        UPDATE project_rules SET kind='recurring' WHERE client_name IS NOT NULL AND TRIM(client_name) <> '';
+        CREATE TABLE project_parties (
+            id INTEGER PRIMARY KEY,
+            project_id INTEGER NOT NULL REFERENCES project_rules(id) ON DELETE CASCADE,
+            pattern TEXT NOT NULL,
+            role TEXT NOT NULL DEFAULT 'other',
+            name TEXT
+        );
+        CREATE UNIQUE INDEX ux_project_parties ON project_parties(project_id, LOWER(TRIM(pattern)));
+        ALTER TABLE threads ADD COLUMN project_kind TEXT;
+        ALTER TABLE threads ADD COLUMN class_override_group INTEGER;
+        ALTER TABLE threads ADD COLUMN class_override_client TEXT;
+        ALTER TABLE threads ADD COLUMN class_override_project TEXT;
+        ALTER TABLE threads ADD COLUMN class_override_topic TEXT;
+        ALTER TABLE threads ADD COLUMN class_override_note TEXT;
+        ALTER TABLE threads ADD COLUMN class_override_utc TEXT;
+        UPDATE threads SET project_kind = CASE WHEN "group"=1 AND project_name IS NOT NULL THEN 'recurring'
+                                               WHEN "group"=2 THEN 'internal' END;
+        """,
     ];
 }

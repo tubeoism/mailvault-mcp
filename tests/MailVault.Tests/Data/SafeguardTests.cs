@@ -38,15 +38,11 @@ public class SafeguardTests
     public void Existing_database_is_backed_up_before_a_schema_upgrade()
     {
         using var ws = new TempWorkspace();
+        // Pretend the last migration has not run yet: the copy is taken before it is attempted (here it then fails,
+        // because its objects already exist — the backup is exactly what makes such a failure recoverable).
         using (var c = ws.Repo.Db.Open())
             c.Execute("DELETE FROM schema_version WHERE version = (SELECT MAX(version) FROM schema_version)");
-        // Re-running the last migration needs its objects gone.
-        using (var c = ws.Repo.Db.Open())
-            c.Execute("""
-                DROP TABLE audit_log; DROP INDEX ux_internal_domains; DROP INDEX ux_client_domains; DROP INDEX ux_neutral;
-                DROP INDEX ux_project_rules; DROP INDEX ux_internal_topics;
-                """);
-        ws.Repo.Db.Migrate();
+        Assert.ThrowsAny<Microsoft.Data.Sqlite.SqliteException>(() => ws.Repo.Db.Migrate());
         var backups = Directory.GetFiles(Path.Combine(ws.Root, StateDatabase.BackupFolder), "mailvault_state_*.db");
         Assert.Single(backups);
     }

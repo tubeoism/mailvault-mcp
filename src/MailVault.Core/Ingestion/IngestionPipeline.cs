@@ -199,9 +199,20 @@ public sealed class IngestionPipeline(Repository repo, Workspace workspace, IMai
         progress?.Report(new PipelineProgress("thread", $"{map.Values.Distinct().Count():N0} luồng", inputs.Count, inputs.Count));
     }
 
+    /// <summary>Classifier input for a thread: participants, subjects, bodies (capped), folders and its period.</summary>
+    public static ClassificationInput BuildInput(IReadOnlyList<EmailRecord> emails) => new(
+        emails.SelectMany(e => e.ParticipantAddresses()).ToHashSet(StringComparer.OrdinalIgnoreCase),
+        string.Join("\n", emails.Select(e => e.Subject).Distinct()),
+        Text.TextNormalizer.Truncate(string.Join("\n", emails.Select(e => e.BodyDelta)), 20_000),
+        emails.Select(e => e.FolderPath).ToHashSet(),
+        emails.Min(e => e.SentUtc),
+        emails.Max(e => e.SentUtc));
+
     public void Classify(IProgress<PipelineProgress>? progress, CancellationToken ct)
     {
-        var classifier = new ThreadClassifier(repo.LoadRules());
+        var rules = repo.LoadRules();
+        var classifier = new ThreadClassifier(rules);
+        var overrides = repo.GetClassificationOverrides();
         var ids = repo.GetThreadIds();
         var results = new List<(long, ClassificationResult)>(1000);
         int n = 0;
@@ -209,13 +220,15 @@ public sealed class IngestionPipeline(Repository repo, Workspace workspace, IMai
         foreach (var id in ids)
         {
             ct.ThrowIfCancellationRequested();
-            var emails = repo.GetThreadEmails(id, c);
-            var input = new ClassificationInput(
-                emails.SelectMany(e => e.ParticipantAddresses()).ToHashSet(StringComparer.OrdinalIgnoreCase),
-                string.Join("\n", emails.Select(e => e.Subject).Distinct()),
-                Text.TextNormalizer.Truncate(string.Join("\n", emails.Select(e => e.BodyDelta)), 20_000),
-                emails.Select(e => e.FolderPath).ToHashSet());
-            results.Add((id, classifier.Classify(input)));
+            if (overrides.TryGetValue(id, out var manual))
+            {
+                results.Add((id, Repository.ResolveOverride(rules, manual)));   // a manual classification always wins
+            }
+            else
+            {
+                var emails = repo.GetThreadEmails(id, c);
+                results.Add((id, classifier.Classify(BuildInput(emails))));
+            }
             if (results.Count >= 1000)
             {
                 repo.UpdateClassifications(results);

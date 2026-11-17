@@ -7,9 +7,12 @@ public sealed record ClassificationInput(
     IReadOnlyCollection<string> ParticipantAddresses,
     string SubjectText,     // all subjects of the thread
     string BodyText,        // concatenated delta bodies (may be truncated)
-    IReadOnlyCollection<string> FolderPaths);
+    IReadOnlyCollection<string> FolderPaths,
+    DateTime? FirstSentUtc = null,
+    DateTime? LastSentUtc = null);
 
-public sealed record ClassificationResult(ThreadGroup Group, string? ClientName, string? ProjectName, string? InternalTopic)
+public sealed record ClassificationResult(ThreadGroup Group, string? ClientName, string? ProjectName, string? InternalTopic,
+    ProjectKind? ProjectKind = null)
 {
     public string EntityName => Group switch
     {
@@ -21,11 +24,13 @@ public sealed record ClassificationResult(ThreadGroup Group, string? ClientName,
 
 /// <summary>
 /// Thread-level precedence decision tree:
-/// 1. CLIENT  — any participant matches a client domain (also tags ProjectName if a project rule matches);
-/// 2. PROJECT — all participants internal and subject/body matches a project rule;
-/// 3. INTERNAL — everything else (topic by keyword/folder rules, default "General Internal").
-/// Threads with external participants that match no client domain fall through to PROJECT/INTERNAL rules
-/// as well, so every thread receives exactly one group.
+/// 1. one-off engagement (M&amp;A, DD…) — the thread names the project (keywords) or involves one of its parties during its
+///    period → PROJECT, whatever the other participants (the engagement client is recorded);
+/// 2. CLIENT — any participant matches a client domain; a recurring project of that client (keywords or parties in
+///    period) gives the sub-folder, otherwise the thread goes to the client's general folder;
+/// 3. internal PROJECT — all participants internal and subject/body matches an internal project;
+/// 4. INTERNAL — everything else (topic by keyword/folder rules, default "General Internal").
+/// Manual classifications are applied by the pipeline before the rules (see <c>IngestionPipeline.Classify</c>).
 /// </summary>
 public sealed class ThreadClassifier
 {
@@ -39,7 +44,7 @@ public sealed class ThreadClassifier
     {
         _rules = rules;
         _projects = rules.Projects
-            .Where(p => !string.IsNullOrWhiteSpace(p.ProjectName) && !string.IsNullOrWhiteSpace(p.Pattern))
+            .Where(p => !string.IsNullOrWhiteSpace(p.ProjectName) && (!string.IsNullOrWhiteSpace(p.Pattern) || p.Parties.Count > 0))
             .Select(p => (p, BuildMatcher(p)))
             .ToList();
         _topics = rules.InternalTopics
@@ -58,7 +63,12 @@ public sealed class ThreadClassifier
 
         var text = input.SubjectText + '\n' + input.BodyText;
 
-        // 1. CLIENT — exact-address rules beat domain rules; then the longest (most specific) domain; ties by rule order.
+        // 1. ONE-OFF ENGAGEMENT — its own parties and code name beat the global client tags.
+        var oneOff = BestProject(ProjectKind.OneOff, text, addresses, input, clientName: null);
+        if (oneOff is not null)
+            return new ClassificationResult(ThreadGroup.Project, NullIfEmpty(oneOff.ClientName), oneOff.ProjectName, null, ProjectKind.OneOff);
+
+        // 2. CLIENT — exact-address rules beat domain rules; then the longest (most specific) domain; ties by rule order.
         var client = _rules.ClientDomains
             .Where(c => !string.IsNullOrWhiteSpace(c.Domain) && !string.IsNullOrWhiteSpace(c.ClientName))
             .Select((c, idx) => (c, idx))
@@ -69,35 +79,58 @@ public sealed class ThreadClassifier
             .FirstOrDefault();
         if (client is not null)
         {
-            var proj = MatchProject(text, client.ClientName);
-            return new ClassificationResult(ThreadGroup.Client, client.ClientName, proj, null);
+            var proj = BestProject(ProjectKind.Recurring, text, addresses, input, client.ClientName);
+            return new ClassificationResult(ThreadGroup.Client, client.ClientName, proj?.ProjectName, null,
+                proj is null ? null : ProjectKind.Recurring);
         }
 
-        // 2. PROJECT — all (non-neutral) participants internal (when internal domains are configured).
+        // 3. internal PROJECT — all (non-neutral) participants internal (when internal domains are configured).
         var relevant = addresses.Where(a => !_rules.Neutral.Any(n => AddressParser.ParticipantMatches(a, n.Pattern))).ToList();
         bool allInternal = _rules.InternalDomains.Count == 0 || relevant.Count == 0 ||
                            relevant.All(a => _rules.InternalDomains.Any(i => AddressParser.ParticipantMatches(a, i.Domain)));
         if (allInternal)
         {
-            var proj = MatchProject(text, null);
-            if (proj is not null) return new ClassificationResult(ThreadGroup.Project, null, proj, null);
+            var proj = BestProject(ProjectKind.Internal, text, addresses, input, clientName: null);
+            if (proj is not null) return new ClassificationResult(ThreadGroup.Project, null, proj.ProjectName, null, ProjectKind.Internal);
         }
 
-        // 3. INTERNAL
+        // 4. INTERNAL
         return new ClassificationResult(ThreadGroup.Internal, null, null, MatchTopic(text, input.FolderPaths));
     }
 
-    private string? MatchProject(string text, string? clientName)
+    /// <summary>
+    /// The best matching project of a kind. A project matches by its keywords or by one of its parties taking part; when
+    /// the project has a period, the thread must also fall within it. More matching parties/keywords win, then the
+    /// project whose period is closest, then rule order. Recurring projects are limited to their client.
+    /// </summary>
+    private ProjectRule? BestProject(ProjectKind kind, string text, IReadOnlyList<string> addresses, ClassificationInput input, string? clientName)
     {
+        ProjectRule? best = null;
+        int bestScore = 0;
+        double bestDistance = double.MaxValue;
         foreach (var (rule, match) in _projects)
         {
-            if (!string.IsNullOrWhiteSpace(rule.ClientName) &&
-                !string.Equals(rule.ClientName, clientName, StringComparison.OrdinalIgnoreCase))
+            if (rule.EffectiveKind != kind) continue;
+            if (kind == ProjectKind.Recurring && !string.IsNullOrWhiteSpace(rule.ClientName) &&
+                !string.Equals(rule.ClientName.Trim(), clientName?.Trim(), StringComparison.OrdinalIgnoreCase))
                 continue;
-            if (match(text)) return rule.ProjectName;
+            if (!rule.InPeriod(input.FirstSentUtc, input.LastSentUtc)) continue;
+            int score = 0;
+            if (!string.IsNullOrWhiteSpace(rule.Pattern) && match(text)) score += 2;
+            if (kind != ProjectKind.Internal)
+                score += rule.Parties.Count(p => !string.IsNullOrWhiteSpace(p.Pattern) &&
+                                                 addresses.Any(a => AddressParser.ParticipantMatches(a, p.Pattern)));
+            if (score == 0) continue;
+            var distance = rule.Distance(input.FirstSentUtc, input.LastSentUtc);
+            if (score > bestScore || (score == bestScore && distance < bestDistance))
+            {
+                best = rule; bestScore = score; bestDistance = distance;
+            }
         }
-        return null;
+        return best;
     }
+
+    private static string? NullIfEmpty(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 
     private string MatchTopic(string text, IReadOnlyCollection<string> folders)
     {
@@ -113,6 +146,7 @@ public sealed class ThreadClassifier
 
     private static Func<string, bool> BuildMatcher(ProjectRule p)
     {
+        if (string.IsNullOrWhiteSpace(p.Pattern)) return _ => false;
         if (p.IsRegex)
         {
             try

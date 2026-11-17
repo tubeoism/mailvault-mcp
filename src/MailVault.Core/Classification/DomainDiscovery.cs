@@ -5,7 +5,8 @@ using MailVault.Core.Domain;
 
 namespace MailVault.Core.Classification;
 
-public enum ParticipantTag { None, Internal, Client, Neutral }
+/// <summary>ProjectParty = an external party of one project only (target, advisor…); it does not change the global tags.</summary>
+public enum ParticipantTag { None, Internal, Client, Neutral, ProjectParty }
 
 /// <summary>A domain (or, for public mail providers, an individual address) found in the extracted emails.</summary>
 public sealed class DiscoveredParticipant
@@ -167,13 +168,31 @@ public static partial class DomainDiscovery
         if (client is not null) return (ParticipantTag.Client, client.ClientName);
         if (rules.InternalDomains.Any(i => AddressParser.ParticipantMatches(probe, i.Domain))) return (ParticipantTag.Internal, null);
         if (rules.Neutral.Any(n => AddressParser.ParticipantMatches(probe, n.Pattern))) return (ParticipantTag.Neutral, null);
+        var party = rules.Projects
+            .SelectMany(p => p.Parties.Select(x => (p, x)))
+            .FirstOrDefault(px => AddressParser.ParticipantMatches(probe, px.x.Pattern));
+        if (party.p is not null) return (ParticipantTag.ProjectParty, $"{party.p.ProjectName} ({party.x.Role})");
         return (ParticipantTag.None, null);
     }
 
-    /// <summary>Applies a tag to a participant key by rewriting the rule lists (removes conflicting rules for the same key).</summary>
-    public static void ApplyTag(RuleSet rules, string key, ParticipantTag tag, string? clientName)
+    /// <summary>
+    /// Applies a tag to a participant key by rewriting the rule lists (removes conflicting global rules for the same key).
+    /// <see cref="ParticipantTag.ProjectParty"/> adds the key to <paramref name="project"/>'s parties with <paramref name="role"/>
+    /// (the key may stay a party of other projects); <see cref="ParticipantTag.None"/> also removes it from every project.
+    /// </summary>
+    public static void ApplyTag(RuleSet rules, string key, ParticipantTag tag, string? clientName, string? project = null, string? role = null)
     {
         var k = key.Trim().ToLowerInvariant();
+        if (tag == ParticipantTag.ProjectParty)
+        {
+            var p = rules.Projects.FirstOrDefault(x => string.Equals(x.ProjectName.Trim(), project?.Trim(), StringComparison.OrdinalIgnoreCase))
+                    ?? throw new ArgumentException($"Project '{project}' not found.");
+            p.Parties.RemoveAll(x => string.Equals(x.Pattern.Trim(), k, StringComparison.OrdinalIgnoreCase));
+            p.Parties.Add(new ProjectParty { Pattern = k, Role = PartyRoles.Normalize(role), Name = string.IsNullOrWhiteSpace(clientName) ? null : clientName.Trim() });
+            return;
+        }
+        if (tag == ParticipantTag.None)
+            foreach (var p in rules.Projects) p.Parties.RemoveAll(x => string.Equals(x.Pattern.Trim(), k, StringComparison.OrdinalIgnoreCase));
         rules.ClientDomains.RemoveAll(r => string.Equals(r.Domain.Trim(), k, StringComparison.OrdinalIgnoreCase));
         rules.InternalDomains.RemoveAll(r => string.Equals(r.Domain.Trim(), k, StringComparison.OrdinalIgnoreCase));
         rules.Neutral.RemoveAll(r => string.Equals(r.Pattern.Trim(), k, StringComparison.OrdinalIgnoreCase));

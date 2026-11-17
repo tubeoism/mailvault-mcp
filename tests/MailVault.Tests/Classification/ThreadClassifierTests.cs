@@ -37,7 +37,7 @@ public class ThreadClassifierTests
         var r = Classify(["me@acmefirm.com", "cfo@xyz.com"], "Transfer pricing documentation");
         Assert.Equal(ThreadGroup.Client, r.Group);
         Assert.Equal("XYZ Ltd", r.ClientName);
-        Assert.Equal("Chuyển giá 2024", r.ProjectName);   // project tag is still attached
+        Assert.Null(r.ProjectName);   // an internal project never labels client work (→ the client's general folder)
     }
 
     [Fact]

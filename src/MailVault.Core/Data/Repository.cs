@@ -134,11 +134,34 @@ public sealed class Repository
         {
             InternalDomains = c.Query<InternalDomainRule>("SELECT * FROM internal_domains ORDER BY id").ToList(),
             ClientDomains = c.Query<ClientDomainRule>("SELECT * FROM client_domains ORDER BY id").ToList(),
-            Projects = c.Query<ProjectRule>("SELECT * FROM project_rules ORDER BY id").ToList(),
+            Projects = LoadProjects(c),
             InternalTopics = c.Query<InternalTopicRule>("SELECT * FROM internal_topics ORDER BY id").ToList(),
             Neutral = c.Query<NeutralParticipantRule>("SELECT * FROM neutral_participants ORDER BY id").ToList(),
         };
     }
+
+    private static List<ProjectRule> LoadProjects(IDbConnection c)
+    {
+        var projects = c.Query<ProjectRule>("SELECT * FROM project_rules ORDER BY id").ToList();
+        var parties = c.Query<ProjectParty>("SELECT * FROM project_parties ORDER BY id").ToLookup(p => p.ProjectId);
+        foreach (var p in projects) p.Parties = parties[p.Id].ToList();
+        return projects;
+    }
+
+    public static string KindText(ProjectKind k) => k switch
+    {
+        ProjectKind.Recurring => "recurring",
+        ProjectKind.OneOff => "oneoff",
+        _ => "internal",
+    };
+
+    public static ProjectKind? ParseKind(string? s) => s?.Trim().ToLowerInvariant() switch
+    {
+        "recurring" => ProjectKind.Recurring,
+        "oneoff" or "one-off" or "one_off" => ProjectKind.OneOff,
+        "internal" => ProjectKind.Internal,
+        _ => null,
+    };
 
     public void SaveRules(RuleSet rules)
     {
@@ -152,8 +175,18 @@ public sealed class Repository
             rules.InternalDomains.Where(r => !string.IsNullOrWhiteSpace(r.Domain)), tx);
         c.Execute("INSERT OR IGNORE INTO client_domains(domain,client_name) VALUES(@Domain,@ClientName)",
             rules.ClientDomains.Where(r => !string.IsNullOrWhiteSpace(r.Domain)), tx);
-        c.Execute("INSERT OR IGNORE INTO project_rules(project_name,pattern,is_regex,client_name) VALUES(@ProjectName,@Pattern,@IsRegex,@ClientName)",
-            rules.Projects.Where(r => !string.IsNullOrWhiteSpace(r.ProjectName)), tx);
+        foreach (var pr in rules.Projects.Where(r => !string.IsNullOrWhiteSpace(r.ProjectName)))
+        {
+            var pid = c.ExecuteScalar<long?>("""
+                INSERT OR IGNORE INTO project_rules(project_name,pattern,is_regex,client_name,kind,start_utc,end_utc,note)
+                VALUES(@ProjectName,@Pattern,@IsRegex,@ClientName,@kind,@StartUtc,@EndUtc,@Note) RETURNING id
+                """, new { pr.ProjectName, Pattern = pr.Pattern ?? "", pr.IsRegex, pr.ClientName, kind = KindText(pr.EffectiveKind),
+                    pr.StartUtc, pr.EndUtc, pr.Note }, tx);
+            if (pid is not { } id) continue;                         // duplicate of an earlier entry
+            c.Execute("INSERT OR IGNORE INTO project_parties(project_id,pattern,role,name) VALUES(@id,@Pattern,@role,@Name)",
+                pr.Parties.Where(x => !string.IsNullOrWhiteSpace(x.Pattern))
+                    .Select(x => new { id, Pattern = x.Pattern.Trim().ToLowerInvariant(), role = PartyRoles.Normalize(x.Role), x.Name }), tx);
+        }
         c.Execute("INSERT OR IGNORE INTO internal_topics(topic,keywords,folder_keywords) VALUES(@Topic,@Keywords,@FolderKeywords)",
             rules.InternalTopics.Where(r => !string.IsNullOrWhiteSpace(r.Topic)), tx);
         Audit(c, tx, "rules.save", "rules", "",
@@ -647,9 +680,116 @@ public sealed class Repository
     {
         using var c = Db.Open();
         using var tx = c.BeginTransaction();
-        c.Execute("""UPDATE threads SET "group"=@Group, client_name=@ClientName, project_name=@ProjectName, internal_topic=@InternalTopic WHERE id=@ThreadId""",
-            results.Select(x => new { x.ThreadId, Group = (int)x.R.Group, x.R.ClientName, x.R.ProjectName, x.R.InternalTopic }), tx);
+        c.Execute("""
+            UPDATE threads SET "group"=@Group, client_name=@ClientName, project_name=@ProjectName, internal_topic=@InternalTopic,
+              project_kind=@ProjectKind WHERE id=@ThreadId
+            """,
+            results.Select(x => new
+            {
+                x.ThreadId, Group = (int)x.R.Group, x.R.ClientName, x.R.ProjectName, x.R.InternalTopic,
+                ProjectKind = x.R.ProjectKind is { } k ? KindText(k) : null,
+            }), tx);
         tx.Commit();
+    }
+
+    // ------------------------------------------------------------------ manual classification
+    /// <summary>A thread's manual classification: it wins over the rules on every reclassification until cleared.</summary>
+    public sealed class ClassificationOverride
+    {
+        public long Id { get; set; }
+        public ThreadGroup ClassOverrideGroup { get; set; }
+        public string? ClassOverrideClient { get; set; }
+        public string? ClassOverrideProject { get; set; }
+        public string? ClassOverrideTopic { get; set; }
+        public string? ClassOverrideNote { get; set; }
+    }
+
+    public Dictionary<long, ClassificationOverride> GetClassificationOverrides()
+    {
+        using var c = Db.Open();
+        return c.Query<ClassificationOverride>("""
+            SELECT id, class_override_group, class_override_client, class_override_project, class_override_topic, class_override_note
+            FROM threads WHERE class_override_group IS NOT NULL
+            """).ToDictionary(o => o.Id);
+    }
+
+    /// <summary>
+    /// Classifies threads by hand and applies it at once. CLIENT needs a client (project optional → sub-folder); PROJECT needs a
+    /// project (client optional — the kind is taken from the project rule of that name, one-off when a client is given);
+    /// INTERNAL takes an optional topic.
+    /// </summary>
+    public int SetThreadClassification(IReadOnlyCollection<long> threadIds, ThreadGroup group, string? client, string? project,
+        string? topic, string? note)
+    {
+        client = string.IsNullOrWhiteSpace(client) ? null : client.Trim();
+        project = string.IsNullOrWhiteSpace(project) ? null : project.Trim();
+        topic = string.IsNullOrWhiteSpace(topic) ? null : topic.Trim();
+        switch (group)
+        {
+            case ThreadGroup.Client when client is null: throw new ArgumentException("CLIENT needs a client name.");
+            case ThreadGroup.Project when project is null: throw new ArgumentException("PROJECT needs a project name.");
+            case ThreadGroup.Unclassified: throw new ArgumentException("Use clear to remove a manual classification.");
+        }
+        var rules = LoadRules();
+        var result = ResolveOverride(rules, new ClassificationOverride
+        {
+            ClassOverrideGroup = group, ClassOverrideClient = client, ClassOverrideProject = project, ClassOverrideTopic = topic,
+        });
+        return SqliteBusy.Retry(() =>
+        {
+            using var c = Db.Open();
+            using var tx = c.BeginTransaction();
+            var n = c.Execute("""
+                UPDATE threads SET class_override_group=@g, class_override_client=@client, class_override_project=@project,
+                  class_override_topic=@topic, class_override_note=@note, class_override_utc=@now,
+                  "group"=@g, client_name=@rc, project_name=@rp, internal_topic=@rt, project_kind=@kind
+                WHERE id=@id
+                """, threadIds.Select(id => new
+                {
+                    id, g = (int)group, client, project, topic, note, now = DateTime.UtcNow,
+                    rc = result.ClientName, rp = result.ProjectName, rt = result.InternalTopic,
+                    kind = result.ProjectKind is { } k ? KindText(k) : null,
+                }), tx);
+            Audit(c, tx, "classify.manual", "threads", string.Join(",", threadIds.Take(50)),
+                $"{group.ToString().ToUpperInvariant()} client={client} project={project} topic={topic} note={note}");
+            tx.Commit();
+            return n;
+        });
+    }
+
+    /// <summary>Removes manual classifications; the next reclassification applies the rules again.</summary>
+    public int ClearThreadClassification(IReadOnlyCollection<long> threadIds) => SqliteBusy.Retry(() =>
+    {
+        using var c = Db.Open();
+        using var tx = c.BeginTransaction();
+        var n = c.Execute("""
+            UPDATE threads SET class_override_group=NULL, class_override_client=NULL, class_override_project=NULL,
+              class_override_topic=NULL, class_override_note=NULL, class_override_utc=NULL
+            WHERE id=@id AND class_override_group IS NOT NULL
+            """, threadIds.Select(id => new { id }), tx);
+        Audit(c, tx, "classify.manual_clear", "threads", string.Join(",", threadIds.Take(50)), $"{n} thread(s)");
+        tx.Commit();
+        return n;
+    });
+
+    /// <summary>The classification a manual override stands for (project kind taken from the matching project rule).</summary>
+    public static Classification.ClassificationResult ResolveOverride(RuleSet rules, ClassificationOverride o)
+    {
+        switch (o.ClassOverrideGroup)
+        {
+            case ThreadGroup.Client:
+                return new(ThreadGroup.Client, o.ClassOverrideClient, o.ClassOverrideProject, null,
+                    o.ClassOverrideProject is null ? null : ProjectKind.Recurring);
+            case ThreadGroup.Project:
+            {
+                var rule = rules.Projects.FirstOrDefault(p => string.Equals(p.ProjectName.Trim(), o.ClassOverrideProject, StringComparison.OrdinalIgnoreCase));
+                var kind = rule?.EffectiveKind ?? (o.ClassOverrideClient is null ? ProjectKind.Internal : ProjectKind.OneOff);
+                var client = o.ClassOverrideClient ?? (kind == ProjectKind.OneOff ? rule?.ClientName : null);
+                return new(ThreadGroup.Project, client, o.ClassOverrideProject, null, kind);
+            }
+            default:
+                return new(ThreadGroup.Internal, null, null, o.ClassOverrideTopic ?? Classification.ThreadClassifier.DefaultInternalTopic);
+        }
     }
 
     // ------------------------------------------------------------------ analysis
