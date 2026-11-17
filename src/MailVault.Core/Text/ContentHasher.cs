@@ -21,4 +21,15 @@ public static class ContentHasher
         sb.Append(TextNormalizer.ForHash(body));
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString())));
     }
+
+    /// <summary>Attachment lists ("a.pdf; b.xlsx") compared as sets of names, ignoring case and order.</summary>
+    public static bool SameAttachments(string? a, string? b) => NormalizeAttachments(a) == NormalizeAttachments(b);
+
+    /// <summary>Variant of a content hash for a message that differs from an earlier one only by its attachments.</summary>
+    public static string WithAttachments(string hash, string? attachmentNames) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(hash + "\u001fatt:" + NormalizeAttachments(attachmentNames))));
+
+    private static string NormalizeAttachments(string? names) =>
+        string.Join("\u001f", (names ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(n => n.ToLowerInvariant()).Order(StringComparer.Ordinal));
 }

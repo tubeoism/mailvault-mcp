@@ -45,6 +45,8 @@ public sealed class StateDatabase
         using var c = Open();
         c.Execute("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)");
         var current = c.ExecuteScalar<long?>("SELECT MAX(version) FROM schema_version") ?? 0;
+        // An existing database is copied before its schema changes, so a failed or unwanted upgrade can be undone.
+        if (current > 0 && current < Migrations.Length) Backup(c, $"before-v{Migrations.Length}");
         for (int v = (int)current; v < Migrations.Length; v++)
         {
             using var tx = c.BeginTransaction();
@@ -53,6 +55,33 @@ public sealed class StateDatabase
             tx.Commit();
         }
         Checkpoint(c);
+    }
+
+    public const string BackupFolder = "backups";
+    public const int BackupsKept = 3;
+
+    /// <summary>
+    /// Consistent copy of the database (<c>VACUUM INTO</c>, safe while other sessions read) into
+    /// <c>backups/mailvault_state_&lt;reason&gt;_&lt;time&gt;.db</c> next to it. Only the newest <see cref="BackupsKept"/> are kept.
+    /// </summary>
+    public string Backup(string reason)
+    {
+        using var c = Open();
+        return Backup(c, reason);
+    }
+
+    private string Backup(SqliteConnection c, string reason)
+    {
+        var dir = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(Path))!, BackupFolder);
+        Directory.CreateDirectory(dir);
+        var safe = string.Concat(reason.Select(ch => char.IsLetterOrDigit(ch) || ch is '-' or '_' ? ch : '-'));
+        var target = System.IO.Path.Combine(dir, $"mailvault_state_{safe}_{DateTime.Now:yyyyMMdd_HHmmss}.db");
+        c.Execute("VACUUM INTO @target", new { target });
+        foreach (var old in new DirectoryInfo(dir).GetFiles("mailvault_state_*.db").OrderByDescending(f => f.CreationTimeUtc).Skip(BackupsKept))
+        {
+            try { old.Delete(); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+        return target;
     }
 
     /// <summary>Copies the WAL into the database and truncates it (best effort: skipped while other sessions read).</summary>
@@ -232,6 +261,29 @@ public sealed class StateDatabase
             merged_utc TEXT NOT NULL
         );
         CREATE INDEX ix_threads_group_status ON threads("group", analysis_status);
+        """,
+        // v6: audit trail of decisions (manual overrides, purge, rule changes…) and no duplicate rules.
+        """
+        CREATE TABLE audit_log (
+            id INTEGER PRIMARY KEY,
+            at_utc TEXT NOT NULL,
+            actor TEXT NOT NULL,
+            action TEXT NOT NULL,
+            entity TEXT NOT NULL DEFAULT '',
+            entity_id TEXT NOT NULL DEFAULT '',
+            detail TEXT NOT NULL DEFAULT ''
+        );
+        CREATE INDEX ix_audit_at ON audit_log(at_utc);
+        DELETE FROM internal_domains WHERE id NOT IN (SELECT MIN(id) FROM internal_domains GROUP BY LOWER(TRIM(domain)));
+        DELETE FROM client_domains WHERE id NOT IN (SELECT MIN(id) FROM client_domains GROUP BY LOWER(TRIM(domain)));
+        DELETE FROM neutral_participants WHERE id NOT IN (SELECT MIN(id) FROM neutral_participants GROUP BY LOWER(TRIM(pattern)));
+        DELETE FROM project_rules WHERE id NOT IN (SELECT MIN(id) FROM project_rules GROUP BY LOWER(TRIM(project_name)), pattern);
+        DELETE FROM internal_topics WHERE id NOT IN (SELECT MIN(id) FROM internal_topics GROUP BY LOWER(TRIM(topic)));
+        CREATE UNIQUE INDEX ux_internal_domains ON internal_domains(LOWER(TRIM(domain)));
+        CREATE UNIQUE INDEX ux_client_domains ON client_domains(LOWER(TRIM(domain)));
+        CREATE UNIQUE INDEX ux_neutral ON neutral_participants(LOWER(TRIM(pattern)));
+        CREATE UNIQUE INDEX ux_project_rules ON project_rules(LOWER(TRIM(project_name)), pattern);
+        CREATE UNIQUE INDEX ux_internal_topics ON internal_topics(LOWER(TRIM(topic)));
         """,
     ];
 }

@@ -85,6 +85,14 @@ mailvault.exe verify                     # kiểm tra toàn vẹn, xuất Output
   - email nào trong luồng đã phân tích mà chưa có điểm.
 
   Mã thoát `0` nghĩa là không có vấn đề, `4` nghĩa là có điểm cần xử lý. Nếu .pst đang được Outlook mở và khóa, file đó được ghi là `source_unreadable`.
+- **Luồng hội thoại ổn định:** dựng lại luồng không làm đổi thread id. Luồng giữ id của luồng cũ chứa nhiều email nhất; id bị gộp vào luồng khác được ghi trong `thread_merges`. Email đã dọn vẫn tham gia nối luồng.
+- **AI chỉ xử lý phần mới:** luồng đã phân tích mà có thêm email sẽ chuyển sang trạng thái *Cần cập nhật*. Khi đó chỉ các email mới, kèm tóm tắt cũ và 2 email ngữ cảnh, được gửi cho AI; điểm cũ và quyết định duyệt tay được giữ nguyên.
+  - Mỗi điểm số ghi nguồn gốc: `ai` hoặc `default_missing` (AI bỏ sót, đang giữ mặc định, cần duyệt tay), kèm model, phiên bản prompt và thời điểm.
+- **Khử trùng lặp có xét đính kèm:** hai email trùng người gửi, thời điểm, tiêu đề và nội dung nhưng khác file đính kèm được lưu riêng.
+- **An toàn khi dọn:**
+  - Chỉ dọn email XÓA thuộc luồng đã chấm xong, hoặc email người dùng tự đánh dấu XÓA.
+  - Trước khi dọn và trước khi nâng cấp schema, app tự sao lưu DB vào `backups\` trong workspace (giữ 3 bản mới nhất).
+  - Duyệt tay, dọn, đổi quy tắc, đổi ngưỡng và chạy lại luồng lỗi đều được ghi vào `audit_log`.
 
 ## Build & bộ cài (build.bat)
 ```bash

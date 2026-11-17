@@ -101,6 +101,31 @@ public sealed class Repository
             new { key, value });
     }
 
+    // ------------------------------------------------------------------ audit
+    /// <summary>Who made a change: the running program (desktop app, CLI, MCP server) and the Windows account.</summary>
+    public static string Actor { get; set; } = $"{System.Diagnostics.Process.GetCurrentProcess().ProcessName}/{Environment.UserName}";
+
+    public sealed class AuditEntry
+    {
+        public long Id { get; set; }
+        public DateTime AtUtc { get; set; }
+        public string Actor { get; set; } = "";
+        public string Action { get; set; } = "";
+        public string Entity { get; set; } = "";
+        public string EntityId { get; set; } = "";
+        public string Detail { get; set; } = "";
+    }
+
+    private static void Audit(IDbConnection c, IDbTransaction? tx, string action, string entity = "", string entityId = "", string detail = "") =>
+        c.Execute("INSERT INTO audit_log(at_utc,actor,action,entity,entity_id,detail) VALUES(@now,@Actor,@action,@entity,@entityId,@detail)",
+            new { now = DateTime.UtcNow, Actor, action, entity, entityId, detail }, tx);
+
+    public IReadOnlyList<AuditEntry> GetAuditLog(int limit = 1000)
+    {
+        using var c = Db.Open();
+        return c.Query<AuditEntry>("SELECT * FROM audit_log ORDER BY id DESC LIMIT @limit", new { limit }).ToList();
+    }
+
     // ------------------------------------------------------------------ rules
     public RuleSet LoadRules()
     {
@@ -120,16 +145,19 @@ public sealed class Repository
         using var c = Db.Open();
         using var tx = c.BeginTransaction();
         c.Execute("DELETE FROM internal_domains; DELETE FROM client_domains; DELETE FROM project_rules; DELETE FROM internal_topics; DELETE FROM neutral_participants;", transaction: tx);
-        c.Execute("INSERT INTO neutral_participants(pattern,note) VALUES(@Pattern,@Note)",
+        // Duplicates (same domain/pattern, any case) keep the first entry.
+        c.Execute("INSERT OR IGNORE INTO neutral_participants(pattern,note) VALUES(@Pattern,@Note)",
             rules.Neutral.Where(r => !string.IsNullOrWhiteSpace(r.Pattern)), tx);
-        c.Execute("INSERT INTO internal_domains(domain) VALUES(@Domain)",
+        c.Execute("INSERT OR IGNORE INTO internal_domains(domain) VALUES(@Domain)",
             rules.InternalDomains.Where(r => !string.IsNullOrWhiteSpace(r.Domain)), tx);
-        c.Execute("INSERT INTO client_domains(domain,client_name) VALUES(@Domain,@ClientName)",
+        c.Execute("INSERT OR IGNORE INTO client_domains(domain,client_name) VALUES(@Domain,@ClientName)",
             rules.ClientDomains.Where(r => !string.IsNullOrWhiteSpace(r.Domain)), tx);
-        c.Execute("INSERT INTO project_rules(project_name,pattern,is_regex,client_name) VALUES(@ProjectName,@Pattern,@IsRegex,@ClientName)",
+        c.Execute("INSERT OR IGNORE INTO project_rules(project_name,pattern,is_regex,client_name) VALUES(@ProjectName,@Pattern,@IsRegex,@ClientName)",
             rules.Projects.Where(r => !string.IsNullOrWhiteSpace(r.ProjectName)), tx);
-        c.Execute("INSERT INTO internal_topics(topic,keywords,folder_keywords) VALUES(@Topic,@Keywords,@FolderKeywords)",
+        c.Execute("INSERT OR IGNORE INTO internal_topics(topic,keywords,folder_keywords) VALUES(@Topic,@Keywords,@FolderKeywords)",
             rules.InternalTopics.Where(r => !string.IsNullOrWhiteSpace(r.Topic)), tx);
+        Audit(c, tx, "rules.save", "rules", "",
+            $"internal={rules.InternalDomains.Count} client={rules.ClientDomains.Count} project={rules.Projects.Count} topics={rules.InternalTopics.Count} neutral={rules.Neutral.Count}");
         tx.Commit();
     }
 
@@ -324,6 +352,22 @@ public sealed class Repository
         public long Id { get; set; }
         public string? EmlPath { get; set; }
         public long Purged { get; set; }
+        public string AttachmentNames { get; set; } = "";
+    }
+
+    /// <summary>
+    /// The existing email with the same content hash. Same sender, second, subject and body but different attachments
+    /// (e.g. sent twice with another file) is a different email: it is stored under a variant hash instead of being merged.
+    /// </summary>
+    private static ExistingEmail? FindDuplicate(IDbConnection c, IDbTransaction tx, EmailRecord e)
+    {
+        const string sql = "SELECT id, eml_path, purged, attachment_names FROM emails WHERE content_hash=@h";
+        var existing = c.QuerySingleOrDefault<ExistingEmail>(sql, new { h = e.ContentHash }, tx);
+        if (existing is null || Text.ContentHasher.SameAttachments(existing.AttachmentNames, e.AttachmentNames)) return existing;
+        var variant = Text.ContentHasher.WithAttachments(e.ContentHash, e.AttachmentNames);
+        e.ContentHash = variant;
+        e.EmlPath = Ingestion.EmailFactory.EmlRelativePath(variant);
+        return c.QuerySingleOrDefault<ExistingEmail>(sql, new { h = variant }, tx);
     }
 
     private BatchResult IngestBatchCore(long sourceId, string folderPath, IReadOnlyList<IngestItem> items,
@@ -336,8 +380,7 @@ public sealed class Repository
         foreach (var it in items)
         {
             var e = it.Email;
-            var existing = c.QuerySingleOrDefault<ExistingEmail>(
-                "SELECT id, eml_path, purged FROM emails WHERE content_hash=@ContentHash", e, tx);
+            var existing = FindDuplicate(c, tx, e);
             long id;
             bool emlOk = true;
             if (existing is not null)
@@ -751,14 +794,18 @@ public sealed class Repository
     public void ResetFailed()
     {
         using var c = Db.Open();
-        c.Execute($"UPDATE threads SET analysis_status={IdleStatusSql}, analysis_error=NULL WHERE analysis_status=3");
+        var n = c.Execute($"UPDATE threads SET analysis_status={IdleStatusSql}, analysis_error=NULL WHERE analysis_status=3");
+        Audit(c, null, "analysis.retry_failed", "threads", "", $"{n} thread(s)");
     }
 
     /// <summary>Recomputes AI dispositions from scores for a new threshold (overrides untouched).</summary>
     public void ApplyThreshold(int threshold)
     {
         using var c = Db.Open();
-        c.Execute("UPDATE assessments SET ai_disposition = CASE WHEN retention_score >= @threshold THEN 0 ELSE 1 END", new { threshold });
+        using var tx = c.BeginTransaction();
+        c.Execute("UPDATE assessments SET ai_disposition = CASE WHEN retention_score >= @threshold THEN 0 ELSE 1 END", new { threshold }, tx);
+        Audit(c, tx, "threshold", "settings", "ai.threshold", threshold.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        tx.Commit();
     }
 
     // ------------------------------------------------------------------ review
@@ -803,8 +850,12 @@ public sealed class Repository
     private void SetOverrideCore(long emailId, Disposition? disposition)
     {
         using var c = Db.Open();
+        using var tx = c.BeginTransaction();
         c.Execute("UPDATE assessments SET override_disposition=@d, override_utc=@now WHERE email_id=@emailId",
-            new { emailId, d = (int?)disposition, now = disposition is null ? (DateTime?)null : DateTime.UtcNow });
+            new { emailId, d = (int?)disposition, now = disposition is null ? (DateTime?)null : DateTime.UtcNow }, tx);
+        Audit(c, tx, "override", "email", emailId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            disposition?.ToString().ToUpperInvariant() ?? "cleared (AI decision)");
+        tx.Commit();
     }
 
     public PipelineStats GetStats()
@@ -855,12 +906,17 @@ public sealed class Repository
     public IEnumerable<ThreadRecord> StreamThreads(IDbConnection c) =>
         c.Query<ThreadRecord>("SELECT * FROM threads ORDER BY \"group\", id", buffered: false);
 
+    /// <summary>
+    /// Emails that may be purged: effective disposition DELETE, and either a manual DELETE or a thread whose analysis is
+    /// complete (an email of a thread still waiting for new emails to be scored is not purged yet).
+    /// </summary>
     public IReadOnlyList<(long Id, string? EmlPath)> GetDeletedEmails()
     {
         using var c = Db.Open();
         return c.Query<EmailRecord>("""
-            SELECT e.id, e.eml_path FROM emails e JOIN assessments a ON a.email_id=e.id
+            SELECT e.id, e.eml_path FROM emails e JOIN assessments a ON a.email_id=e.id JOIN threads t ON t.id=e.thread_id
             WHERE e.purged=0 AND COALESCE(a.override_disposition,a.ai_disposition)=1
+              AND (a.override_disposition=1 OR t.analysis_status=2)
             """).Select(x => (x.Id, x.EmlPath)).ToList();
     }
 
@@ -871,7 +927,10 @@ public sealed class Repository
     {
         using var c = Db.Open();
         using var tx = c.BeginTransaction();
-        c.Execute("UPDATE emails SET purged=1, body_text='', eml_path=NULL WHERE id=@id", emailIds.Select(id => new { id }), tx);
+        var ids = emailIds.ToList();
+        c.Execute("UPDATE emails SET purged=1, body_text='', eml_path=NULL WHERE id=@id", ids.Select(id => new { id }), tx);
+        if (ids.Count > 0)
+            Audit(c, tx, "purge", "emails", $"{ids.Min()}..{ids.Max()}", $"{ids.Count} email(s): .eml removed from the workspace store");
         tx.Commit();
     }
 

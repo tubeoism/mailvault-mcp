@@ -275,6 +275,8 @@ public sealed partial class ExportService(Repository repo, Workspace workspace)
     public int PurgeDeleted()
     {
         var items = repo.GetDeletedEmails();
+        if (items.Count == 0) return 0;
+        repo.Db.Backup("before-purge");          // the decisions behind a purge can always be restored
         var store = workspace.StoreRoot;
         foreach (var (_, path) in items)
         {
