@@ -163,6 +163,12 @@
     <sys:String x:Key="Ingest.ScanDone">Done: {0:N0} unique emails, {1:N0} conversation threads.</sys:String>
     <sys:String x:Key="Ingest.ReclassifyDone">Reclassified: {0:N0} client · {1:N0} project · {2:N0} internal.</sys:String>
     <sys:String x:Key="Ingest.SourcesCard">Source files</sys:String>
+    <sys:String x:Key="Ingest.Verify">Check integrity</sys:String>
+    <sys:String x:Key="Ingest.VerifyTooltip">Reconcile every folder of the .pst files (read-only) with the store, check .eml files, threads and AI coverage; writes Reconciliation_Report.xlsx</sys:String>
+    <sys:String x:Key="Ingest.Verifying">Checking data integrity…</sys:String>
+    <sys:String x:Key="Ingest.VerifyClean">Everything reconciles: every item of the .pst files is accounted for.</sys:String>
+    <sys:String x:Key="Ingest.VerifyProblems">Some items need attention — see the report:</sys:String>
+    <sys:String x:Key="Ingest.OpenReport">Open report</sys:String>
     <sys:String x:Key="Ingest.EmptySources">No files scanned yet. Select files in step 1, then click “Scan &amp; classify”.</sys:String>
     <sys:String x:Key="Ingest.Col.Status">Status</sys:String>
     <sys:String x:Key="Ingest.Col.Total">Items</sys:String>

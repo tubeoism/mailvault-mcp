@@ -69,7 +69,22 @@ mailvault.exe classify
 mailvault.exe export --out "D:\Data\email-processing\Output"
 mailvault.exe export-pst --out "D:\Data\email-processing\Output\Keep.pst"
 mailvault.exe domains --min 2
+mailvault.exe verify                     # kiểm tra toàn vẹn, xuất Output\Reconciliation_Report_*.xlsx
 ```
+
+## Toàn vẹn dữ liệu
+- **Không bỏ sót item nào của .pst:** mỗi item trong một folder PST phải được ghi nhận là một trong ba loại: email (`email_occurrences`), item không phải email như lịch hay contact (`source_skips`), hoặc lỗi chưa xử lý (`ingest_issues`).
+  - Folder chỉ được đánh dấu `done` khi không còn lỗi nào.
+  - Folder hoặc email đọc lỗi sẽ được thử lại ở lần quét sau.
+- **Quét bổ sung:** khi file .pst thay đổi, app đọc lại mọi folder nhưng bỏ qua các item đã có, nên chỉ email mới được nạp. File .pst mới được nhận là nguồn mới.
+- **`verify` (hoặc nút "Kiểm tra toàn vẹn" ở bước 2)** kiểm tra:
+  - mở từng .pst ở chế độ chỉ đọc và đối chiếu số item của từng folder;
+  - file .eml trong kho còn đủ;
+  - email nào chưa thuộc luồng;
+  - luồng nào chưa phân nhóm hoặc chưa được AI phân tích;
+  - email nào trong luồng đã phân tích mà chưa có điểm.
+
+  Mã thoát `0` nghĩa là không có vấn đề, `4` nghĩa là có điểm cần xử lý. Nếu .pst đang được Outlook mở và khóa, file đó được ghi là `source_unreadable`.
 
 ## Build & bộ cài (build.bat)
 ```bash

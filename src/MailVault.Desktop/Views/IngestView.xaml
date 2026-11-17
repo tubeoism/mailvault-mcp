@@ -126,6 +126,22 @@
                                 <TextBlock Text="{DynamicResource Ingest.EmptySources}" TextAlignment="Center" Opacity="0.7" Margin="0,8,0,0" TextWrapping="Wrap" MaxWidth="480" />
                             </StackPanel>
                         </Grid>
+                        <WrapPanel Margin="0,12,0,0">
+                            <Button Style="{StaticResource SecondaryButton}" Command="{Binding VerifyCommand}" ToolTip="{DynamicResource Ingest.VerifyTooltip}">
+                                <StackPanel Orientation="Horizontal">
+                                    <materialDesign:PackIcon Kind="ShieldCheckOutline" Margin="0,0,8,0" />
+                                    <TextBlock Text="{DynamicResource Ingest.Verify}" />
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource TextButton}" Command="{Binding OpenVerifyReportCommand}"
+                                    Visibility="{Binding VerifyReportPath, Converter={StaticResource EmptyToVis}, ConverterParameter=Invert}">
+                                <StackPanel Orientation="Horizontal">
+                                    <materialDesign:PackIcon Kind="MicrosoftExcel" Margin="0,0,8,0" />
+                                    <TextBlock Text="{DynamicResource Ingest.OpenReport}" />
+                                </StackPanel>
+                            </Button>
+                        </WrapPanel>
+                        <TextBlock Text="{Binding VerifyText}" TextWrapping="Wrap" Margin="0,8,0,0" />
                     </StackPanel>
                 </materialDesign:Card>
 

@@ -32,7 +32,7 @@ public sealed partial class IngestViewModel : ObservableObject
         new(ThreadGroup.Internal, Loc.T("Group.Internal")),
     ];
 
-    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(ScanCommand), nameof(ReclassifyCommand), nameof(AnalyzeCommand), nameof(CancelCommand), nameof(PauseCommand))]
+    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(ScanCommand), nameof(ReclassifyCommand), nameof(AnalyzeCommand), nameof(VerifyCommand), nameof(CancelCommand), nameof(PauseCommand))]
     public partial bool IsBusy { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(PauseLabel), nameof(PauseIcon))] public partial bool IsPaused { get; set; }
     [ObservableProperty] public partial double ProgressValue { get; set; }
@@ -146,6 +146,51 @@ public sealed partial class IngestViewModel : ObservableObject
             ProgressText = Loc.F("Ingest.AnalyzeDone", result.Succeeded, result.Failed);
             _ui.Info("", ProgressText);
         }
+    }
+
+    [ObservableProperty] public partial string VerifyText { get; set; } = "";
+    [ObservableProperty] public partial string? VerifyReportPath { get; set; }
+
+    /// <summary>Integrity check (read-only): reconciles every PST folder with the store and checks threads/AI coverage.</summary>
+    [RelayCommand(CanExecute = nameof(CanStart))]
+    private async Task VerifyAsync()
+    {
+        IsBusy = true;
+        ProgressIndeterminate = true;
+        ProgressText = Loc.T("Ingest.Verifying");
+        try
+        {
+            var path = System.IO.Path.Combine(_state.Workspace.OutputRoot, $"Reconciliation_Report_{DateTime.Now:yyyyMMdd_HHmm}.xlsx");
+            var report = await Task.Run(() =>
+            {
+                var r = new MailVault.Core.Integrity.IntegrityService(_state.Repo, _state.Workspace, new PstMailSourceFactory())
+                    .Run(new MailVault.Core.Integrity.IntegrityOptions(LiveSources: true));
+                MailVault.Core.Integrity.IntegrityService.WriteWorkbook(r, path);
+                return r;
+            });
+            var lines = report.Checks.Where(c => c.Count > 0)
+                .Select(c => $"{(c.Severity == MailVault.Core.Integrity.CheckSeverity.Info ? "•" : "⚠")} {c.Description}: {c.Count:N0}");
+            VerifyText = (report.IsClean ? Loc.T("Ingest.VerifyClean") : Loc.T("Ingest.VerifyProblems")) + "\n" + string.Join("\n", lines);
+            VerifyReportPath = path;
+            ProgressText = report.IsClean ? Loc.T("Ingest.VerifyClean") : Loc.T("Ingest.VerifyProblems");
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException or Microsoft.Data.Sqlite.SqliteException)
+        {
+            _state.Workspace.Log("app", ex.ToString());
+            _ui.Error(Loc.T("App.ErrorTitle"), ex.Message);
+        }
+        finally
+        {
+            IsBusy = false;
+            ProgressIndeterminate = false;
+            Refresh();
+        }
+    }
+
+    [RelayCommand]
+    private void OpenVerifyReport()
+    {
+        if (VerifyReportPath is { } p && System.IO.File.Exists(p)) _ui.OpenPath(p);
     }
 
     [RelayCommand]
