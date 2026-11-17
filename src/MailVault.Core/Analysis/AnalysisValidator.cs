@@ -43,7 +43,7 @@ public static class AnalysisValidator
             result.AddRange(missing.Select(id => new EmailAssessment
             {
                 EmailId = id, RetentionScore = 3, AiDisposition = Disposition.Keep, // never auto-delete an email the model did not assess
-                Rationale = NotAssessedRationale,
+                Rationale = NotAssessedRationale, Source = EmailAssessment.SourceDefaultMissing,
             }));
         }
         var bullets = a.ProfessionalExchange.Where(b => !string.IsNullOrWhiteSpace(b)).Select(b => b.Trim().TrimStart('-', '•', '*', ' ')).ToList();

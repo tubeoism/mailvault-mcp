@@ -105,6 +105,14 @@
                                 </DockPanel>
                             </Border>
 
+                            <Border Visibility="{Binding NeedsUpdate, Converter={StaticResource BoolToVis}}" Margin="0,12,0,0" Padding="12" CornerRadius="8"
+                                    Background="{DynamicResource MaterialDesign.Brush.Secondary.Light}">
+                                <DockPanel>
+                                    <materialDesign:PackIcon Kind="EmailPlusOutline" Margin="0,0,8,0" Foreground="{DynamicResource MaterialDesign.Brush.Secondary.Light.Foreground}" />
+                                    <TextBlock Text="{DynamicResource Review.NeedsUpdateHint}" TextWrapping="Wrap" Foreground="{DynamicResource MaterialDesign.Brush.Secondary.Light.Foreground}" />
+                                </DockPanel>
+                            </Border>
+
                             <StackPanel Visibility="{Binding IsAnalysed, Converter={StaticResource BoolToVis}}">
                                 <TextBlock Style="{StaticResource TitleMedium}" FontWeight="Medium" Text="{DynamicResource Review.Context}" Margin="0,16,0,4" />
                                 <TextBlock Text="{Binding Detail.ProblemContext}" TextWrapping="Wrap" />
@@ -149,6 +157,10 @@
                                                     <TextBlock Text="{Binding Sender}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
                                                 </DockPanel>
                                                 <TextBlock Text="{Binding Rationale}" TextWrapping="Wrap" Opacity="0.8" FontSize="13" />
+                                                <StackPanel Orientation="Horizontal" Visibility="{Binding IsDefaultKeep, Converter={StaticResource BoolToVis}}" Margin="0,2,0,0">
+                                                    <materialDesign:PackIcon Kind="AlertOutline" Width="14" Height="14" Foreground="{DynamicResource MaterialDesign.Brush.Secondary}" />
+                                                    <TextBlock Text="{DynamicResource Review.DefaultKeep}" FontSize="12" Margin="4,0,0,0" Foreground="{DynamicResource MaterialDesign.Brush.Secondary}" />
+                                                </StackPanel>
                                                 <StackPanel Orientation="Horizontal" Visibility="{Binding HasAttachments, Converter={StaticResource BoolToVis}}" Opacity="0.7">
                                                     <materialDesign:PackIcon Kind="Paperclip" Width="14" Height="14" />
                                                     <TextBlock Text="{Binding Email.AttachmentCount}" FontSize="12" Margin="2,0,0,0" />

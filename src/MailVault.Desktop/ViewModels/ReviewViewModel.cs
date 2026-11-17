@@ -34,6 +34,8 @@ public sealed partial class EmailItemViewModel : ObservableObject
     public IReadOnlyList<string> Attachments =>
         Email.AttachmentNames.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     public bool HasAttachments => Email.AttachmentCount > 0;
+    /// <summary>The AI skipped this email; it was kept by default and should be reviewed by hand.</summary>
+    public bool IsDefaultKeep => Assessment?.IsDefaultKeep == true;
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(DispositionText), nameof(IsKeep), nameof(DispositionIcon))]
     public partial Disposition? Disposition { get; set; }
@@ -86,11 +88,14 @@ public sealed partial class ReviewViewModel : ObservableObject
     [ObservableProperty] public partial GroupFilterOption SelectedGroupFilter { get; set; } = IngestViewModel.GroupFilterOptions[0];
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSelection))] public partial ThreadListItem? SelectedThread { get; set; }
     [ObservableProperty] public partial EmailItemViewModel? SelectedEmail { get; set; }
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsAnalysed))] public partial ThreadRecord? Detail { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsAnalysed), nameof(NeedsUpdate))] public partial ThreadRecord? Detail { get; set; }
     [ObservableProperty] public partial string ListStatus { get; set; } = "";
 
     public bool HasSelection => SelectedThread is not null;
-    public bool IsAnalysed => Detail?.AnalysisStatus == AnalysisStatus.Done;
+    public bool IsAnalysed => Detail?.ProblemContext is not null;
+    /// <summary>Analysed before, then new emails joined the thread: they are not scored yet.</summary>
+    public bool NeedsUpdate => Detail?.AnalysisStatus == AnalysisStatus.NeedsUpdate
+                               || (Detail?.ProblemContext is not null && Detail.AnalysisStatus is AnalysisStatus.Pending or AnalysisStatus.Failed);
 
     public ReviewViewModel(AppState state, IUiDialogs ui)
     {

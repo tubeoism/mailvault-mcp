@@ -129,10 +129,10 @@ public sealed class IntegrityService(Repository repo, Workspace workspace, IMail
         Add("thread_failed", CheckSeverity.Warning, "Luồng AI phân tích lỗi / Threads whose analysis failed",
             Query(c, "thread_failed", "SELECT id AS ref, COALESCE(analysis_error,'') AS detail FROM threads WHERE analysis_status=3"));
         Add("thread_not_analysed", CheckSeverity.Info, "Luồng chưa được AI phân tích / Threads not analysed yet",
-            Query(c, "thread_not_analysed", "SELECT id AS ref, subject AS detail FROM threads WHERE \"group\"<>0 AND analysis_status IN (0,1)"));
+            Query(c, "thread_not_analysed", "SELECT id AS ref, subject AS detail FROM threads WHERE \"group\"<>0 AND analysis_status IN (0,1,5)"));
         Add("thread_too_large_for_mcp", CheckSeverity.Info,
             "Luồng > 150 email: chế độ MCP không nhận, cần dùng provider API / Threads too large for MCP mode",
-            Query(c, "thread_too_large_for_mcp", "SELECT id AS ref, email_count || ' emails: ' || subject AS detail FROM threads WHERE \"group\"<>0 AND analysis_status IN (0,1,3) AND email_count > 150"));
+            Query(c, "thread_too_large_for_mcp", "SELECT id AS ref, email_count || ' emails: ' || subject AS detail FROM threads WHERE \"group\"<>0 AND analysis_status IN (0,1,3,5) AND email_count > 150"));
         Add("email_not_assessed", CheckSeverity.Error,
             "Email trong luồng đã phân tích nhưng chưa có điểm / Email in an analysed thread without assessment",
             Query(c, "email_not_assessed", """
@@ -140,6 +140,18 @@ public sealed class IntegrityService(Repository repo, Workspace workspace, IMail
                 FROM emails e JOIN threads t ON t.id=e.thread_id
                 WHERE e.purged=0 AND t.analysis_status=2 AND NOT EXISTS (SELECT 1 FROM assessments a WHERE a.email_id=e.id)
                 """));
+        Add("assessment_default_kept", CheckSeverity.Warning,
+            "AI bỏ sót email — đang GIỮ mặc định, cần duyệt tay / Not scored by the AI, kept by default",
+            Query(c, "assessment_default_kept", """
+                SELECT a.email_id AS ref, 'thread ' || a.thread_id AS detail FROM assessments a JOIN emails e ON e.id=a.email_id
+                WHERE e.purged=0 AND a.source='default_missing' AND a.override_disposition IS NULL
+                """));
+        Add("thread_truncated", CheckSeverity.Info,
+            "Luồng quá dài, nội dung gửi AI đã bị cắt bớt / Thread content was truncated for the AI",
+            Query(c, "thread_truncated", "SELECT id AS ref, subject AS detail FROM threads WHERE truncated=1"));
+        Add("thread_old_prompt", CheckSeverity.Info,
+            "Luồng được chấm bằng phiên bản rubric cũ / Analysed with an older prompt version",
+            Query(c, "thread_old_prompt", $"SELECT id AS ref, COALESCE(prompt_version,'(none)') AS detail FROM threads WHERE analysis_status=2 AND COALESCE(prompt_version,'') <> '{Analysis.AnalysisPrompt.Version}'"));
         Add("assessment_thread_mismatch", CheckSeverity.Warning,
             "Đánh giá gắn với luồng khác luồng hiện tại của email / Assessment points at another thread",
             Query(c, "assessment_thread_mismatch", """

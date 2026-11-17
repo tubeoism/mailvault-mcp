@@ -233,6 +233,8 @@
     <sys:String x:Key="Review.ToggleTooltip">Bấm để chuyển GIỮ ⇄ XÓA</sys:String>
     <sys:String x:Key="Review.NotAnalysed">Chưa phân tích</sys:String>
     <sys:String x:Key="Review.NotAnalysedHint">Luồng này chưa được AI phân tích. Chạy phân tích ở bước 2.</sys:String>
+    <sys:String x:Key="Review.NeedsUpdateHint">Luồng có email mới chưa được AI chấm. Chạy phân tích ở bước 2 — chỉ các email mới (kèm tóm tắt cũ) được gửi cho AI.</sys:String>
+    <sys:String x:Key="Review.DefaultKeep">AI bỏ sót email này — đang giữ mặc định, nên duyệt tay</sys:String>
     <sys:String x:Key="Review.Empty">Chọn một luồng ở danh sách bên trái để xem chi tiết.</sys:String>
     <sys:String x:Key="Review.EmptyEmail">Chọn một email để xem nội dung gốc.</sys:String>
     <sys:String x:Key="Review.From">Từ</sys:String>

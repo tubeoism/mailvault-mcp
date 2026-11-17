@@ -211,5 +211,27 @@ public sealed class StateDatabase
           WHERE source_id IN (SELECT id FROM sources WHERE error_items > 0 OR status <> 'done');
         UPDATE sources SET status='pending' WHERE status='done' AND error_items > 0;
         """,
+        // v5: incremental analysis and provenance. Thread ids stay stable across rebuilds (thread_merges records ids that
+        // were folded into another thread); assessments record where they came from (AI or kept-by-default) and with
+        // which model/prompt; threads record the prompt version, whether content was truncated and how many emails the
+        // last analysis covered.
+        """
+        ALTER TABLE threads ADD COLUMN prompt_version TEXT;
+        ALTER TABLE threads ADD COLUMN truncated INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE threads ADD COLUMN analyzed_email_count INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE assessments ADD COLUMN source TEXT NOT NULL DEFAULT 'ai';
+        ALTER TABLE assessments ADD COLUMN model TEXT;
+        ALTER TABLE assessments ADD COLUMN prompt_version TEXT;
+        ALTER TABLE assessments ADD COLUMN assessed_utc TEXT;
+        UPDATE assessments SET source='default_missing'
+          WHERE rationale LIKE 'Không được AI đánh giá%';
+        UPDATE threads SET analyzed_email_count=email_count WHERE analysis_status=2;
+        CREATE TABLE thread_merges (
+            old_id INTEGER PRIMARY KEY,
+            new_id INTEGER NOT NULL,
+            merged_utc TEXT NOT NULL
+        );
+        CREATE INDEX ix_threads_group_status ON threads("group", analysis_status);
+        """,
     ];
 }

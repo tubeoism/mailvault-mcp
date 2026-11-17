@@ -233,6 +233,8 @@
     <sys:String x:Key="Review.ToggleTooltip">Click to switch KEEP ⇄ DELETE</sys:String>
     <sys:String x:Key="Review.NotAnalysed">Not analysed</sys:String>
     <sys:String x:Key="Review.NotAnalysedHint">This thread hasn't been analysed by AI yet. Run the analysis in step 2.</sys:String>
+    <sys:String x:Key="Review.NeedsUpdateHint">New emails joined this thread and are not scored yet. Run the analysis in step 2 — only the new emails (with the earlier summary) are sent to the AI.</sys:String>
+    <sys:String x:Key="Review.DefaultKeep">The AI skipped this email — kept by default, please review</sys:String>
     <sys:String x:Key="Review.Empty">Select a thread on the left to see its details.</sys:String>
     <sys:String x:Key="Review.EmptyEmail">Select an email to see its original content.</sys:String>
     <sys:String x:Key="Review.From">From</sys:String>

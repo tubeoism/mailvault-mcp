@@ -5,6 +5,9 @@ using MailVault.Core.Text;
 
 namespace MailVault.Core.Analysis;
 
+/// <param name="EmailIds">The emails the model must assess with this prompt.</param>
+public sealed record PromptBuild(string Text, IReadOnlyList<long> EmailIds, bool Incremental, bool Truncated);
+
 public static class AnalysisPrompt
 {
     public const string SystemPrompt = """
@@ -37,25 +40,87 @@ public static class AnalysisPrompt
 
     public static string BuildSystemPrompt(int threshold) => SystemPrompt.Replace("{threshold}", threshold.ToString(CultureInfo.InvariantCulture));
 
+    /// <summary>
+    /// Version of the rubric/prompt. Stored with every analysis so threads scored under an older rubric can be found.
+    /// Bump it whenever <see cref="SystemPrompt"/> or the prompt layout changes meaningfully.
+    /// </summary>
+    public const string Version = "2026.11-1";
+
     /// <summary>Max characters per thread prompt (~100k tokens). Longer threads are truncated per email, with a marker.</summary>
     public const int DefaultMaxChars = 400_000;
 
-    public static string BuildUserPrompt(ThreadRecord thread, IReadOnlyList<EmailRecord> emails, int maxChars = DefaultMaxChars)
+    /// <summary>Emails before the first new one shown (shortened) as context in an incremental update.</summary>
+    public const int ContextEmails = 2;
+    private const int ContextBodyChars = 1_500;
+
+    public static string BuildUserPrompt(ThreadRecord thread, IReadOnlyList<EmailRecord> emails, int maxChars = DefaultMaxChars) =>
+        Build(thread, emails, null, maxChars).Text;
+
+    /// <summary>
+    /// Builds the user prompt. With <paramref name="targetIds"/> covering only part of the thread (the thread was analysed
+    /// before and gained emails), the prompt carries the previous summary, a little context and the new emails only;
+    /// the model is asked to assess exactly those and to update the summary for the whole thread.
+    /// </summary>
+    public static PromptBuild Build(ThreadRecord thread, IReadOnlyList<EmailRecord> emails, IReadOnlyCollection<long>? targetIds,
+        int maxChars = DefaultMaxChars)
     {
-        var bodies = emails.Select((e, i) => BodyFor(e, i == 0)).ToList();
+        var targets = targetIds is null ? null : targetIds.ToHashSet();
+        bool incremental = targets is not null && targets.Count < emails.Count && thread.ProblemContext is not null;
+        var toAssess = incremental ? emails.Where(e => targets!.Contains(e.Id)).ToList() : emails.ToList();
+
+        var bodies = toAssess.Select(e => BodyFor(e, e.Id == emails[0].Id)).ToList();
         int total = bodies.Sum(b => b.Length);
-        int perEmailCap = total > maxChars ? Math.Max(1_000, maxChars / Math.Max(1, emails.Count)) : int.MaxValue;
+        int perEmailCap = total > maxChars ? Math.Max(1_000, maxChars / Math.Max(1, toAssess.Count)) : int.MaxValue;
+        bool truncated = false;
 
         var sb = new StringBuilder();
         sb.Append("Thread subject: ").AppendLine(thread.Subject);
         sb.Append("Classification: ").Append(thread.Group.ToString().ToUpperInvariant()).Append(" / ").AppendLine(thread.EntityName);
         sb.Append("Email count: ").AppendLine(emails.Count.ToString(CultureInfo.InvariantCulture));
         sb.AppendLine();
-        for (int i = 0; i < emails.Count; i++)
+
+        if (incremental)
         {
-            var e = emails[i];
+            sb.AppendLine("INCREMENTAL UPDATE: this thread was analysed before and new emails have been added since.");
+            sb.Append("Assess ONLY these EmailIds (exactly one entry each): ")
+              .AppendLine(string.Join(", ", toAssess.Select(e => e.Id.ToString(CultureInfo.InvariantCulture))));
+            sb.AppendLine("Then return ProblemContext and ProfessionalExchange updated to cover the WHOLE thread (previous summary + new emails).");
+            sb.AppendLine();
+            sb.AppendLine("--- Previous ProblemContext ---");
+            sb.AppendLine(thread.ProblemContext);
+            var bullets = AnalysisValidator.ParseExchange(thread.ProfessionalExchangeJson);
+            if (bullets.Count > 0)
+            {
+                sb.AppendLine("--- Previous ProfessionalExchange ---");
+                foreach (var b in bullets) sb.Append("- ").AppendLine(b);
+            }
+            sb.AppendLine();
+            var firstNew = emails.ToList().FindIndex(e => targets!.Contains(e.Id));
+            var context = emails.Take(Math.Max(0, firstNew)).Where(e => !targets!.Contains(e.Id)).TakeLast(ContextEmails).ToList();
+            if (context.Count > 0)
+            {
+                sb.AppendLine("--- Earlier emails, for context only (already assessed — do NOT include them in EmailAssessments) ---");
+                foreach (var e in context)
+                {
+                    sb.Append("[context] ").Append(e.SentUtc?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "unknown")
+                      .Append(" — ").AppendLine(FormatSender(e));
+                    sb.AppendLine(TextNormalizer.Truncate(e.BodyDelta ?? "", ContextBodyChars));
+                    sb.AppendLine();
+                }
+            }
+            sb.AppendLine("--- New emails to assess ---");
+            sb.AppendLine();
+        }
+
+        for (int i = 0; i < toAssess.Count; i++)
+        {
+            var e = toAssess[i];
             var body = bodies[i];
-            if (body.Length > perEmailCap) body = body[..perEmailCap] + "\n[… nội dung bị cắt bớt / truncated …]";
+            if (body.Length > perEmailCap)
+            {
+                body = body[..perEmailCap] + "\n[… nội dung bị cắt bớt / truncated …]";
+                truncated = true;
+            }
             sb.Append("=== EmailId: ").Append(e.Id).AppendLine(" ===");
             sb.Append("Date (UTC): ").AppendLine(e.SentUtc?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "unknown");
             sb.Append("From: ").AppendLine(FormatSender(e));
@@ -67,7 +132,7 @@ public static class AnalysisPrompt
             sb.AppendLine(body.Length == 0 ? "(no new content)" : body);
             sb.AppendLine();
         }
-        return sb.ToString();
+        return new PromptBuild(sb.ToString(), toAssess.Select(e => e.Id).ToList(), incremental, truncated);
     }
 
     /// <summary>

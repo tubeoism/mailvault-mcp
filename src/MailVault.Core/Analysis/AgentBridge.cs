@@ -22,6 +22,7 @@ public sealed class AgentBridge(Repository repo)
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
+    /// <param name="EmailIds">The emails to assess (only the new ones when the thread is an incremental update).</param>
     public sealed record ClaimedThread(long ThreadId, string Group, string Entity, int EmailCount, IReadOnlyList<long> EmailIds, string Prompt);
     public sealed record ClaimResult(string Instructions, IReadOnlyList<ClaimedThread> Threads, int RemainingPending);
 
@@ -31,7 +32,8 @@ public sealed class AgentBridge(Repository repo)
         `mailvault submit --thread <ThreadId>` (CLI, JSON on stdin) with a JSON object:
         {"ProblemContext": "...", "ProfessionalExchange": ["..."], "EmailAssessments":
           [{"EmailId": 123, "RetentionScore": 1-5, "Disposition": "KEEP|DELETE", "Rationale": "..."}]}
-        Include every EmailId listed for the thread. If you cannot finish a thread, call release_threads for it.
+        Include every EmailId listed in the thread's EmailIds (for an INCREMENTAL UPDATE these are only the new emails;
+        the earlier ones are already scored). If you cannot finish a thread, call release_threads for it.
         """;
 
     public ClaimResult Claim(int count, string? group, string owner)
@@ -42,11 +44,11 @@ public sealed class AgentBridge(Repository repo)
         var threads = new List<ClaimedThread>();
         foreach (var id in ids)
         {
-            var built = _analysis.BuildPrompt(id);
-            if (built is null) continue;
-            var (t, emails, prompt) = built.Value;
-            threads.Add(new ClaimedThread(id, t.Group.ToString().ToUpperInvariant(), t.EntityName, emails.Count,
-                emails.Select(e => e.Id).ToList(), prompt));
+            if (_analysis.BuildPrompt(id) is not { } built) continue;
+            if (built.EmailIds.Count == 0) { repo.MarkAnalysisDone(id); continue; }   // nothing new to assess
+            var t = built.Thread;
+            threads.Add(new ClaimedThread(id, t.Group.ToString().ToUpperInvariant(), t.EntityName, built.Emails.Count,
+                built.EmailIds, built.UserPrompt));
         }
         var remaining = (int)repo.GetPendingVolume(g).Threads - threads.Count;
         return new ClaimResult(Instructions, threads, Math.Max(0, remaining));

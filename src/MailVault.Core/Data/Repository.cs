@@ -47,6 +47,8 @@ public sealed class PipelineStats
     public long Threads { get; set; }
     public long ThreadsAnalyzed { get; set; }
     public long ThreadsPending { get; set; }
+    /// <summary>Analysed threads that gained emails; only the new emails are sent to the AI.</summary>
+    public long ThreadsNeedingUpdate { get; set; }
     public long ThreadsFailed { get; set; }
     public long Keep { get; set; }
     public long Delete { get; set; }
@@ -443,44 +445,105 @@ public sealed class Repository
     }
 
     // ------------------------------------------------------------------ threading
+    /// <summary>
+    /// Headers of every email, purged ones included: a purged email still links its conversation together, so purging
+    /// never splits a thread or changes its id.
+    /// </summary>
     public IEnumerable<EmailRecord> StreamEmailHeaders(IDbConnection c) =>
         c.Query<EmailRecord>("""
             SELECT id, message_id, in_reply_to, "references", conversation_root, subject, normalized_subject, sent_utc,
                    sender_address, to_list, cc_list, bcc_list, thread_id
-            FROM emails WHERE purged=0
+            FROM emails
             """, buffered: false);
 
     /// <summary>
-    /// Persists thread assignment. Threads whose membership is unchanged keep their classification and analysis;
-    /// changed threads are reset to Pending so they are re-analysed.
+    /// Persists a thread rebuild with minimal invalidation:
+    /// <list type="bullet">
+    /// <item>thread ids are stable — a conversation keeps the id of the old thread holding most of its emails;</item>
+    /// <item>assessments are never discarded — they follow their email;</item>
+    /// <item>an analysed thread that gained emails becomes <see cref="AnalysisStatus.NeedsUpdate"/>: only the new
+    /// emails are sent to the AI, together with the previous summary.</item>
+    /// </list>
     /// </summary>
-    public void ApplyThreads(IReadOnlyDictionary<long, long> emailToThread) =>
-        SqliteBusy.Retry(() => ApplyThreadsCore(emailToThread));
+    /// <param name="emailToComponent">email id → component key (any id unique per conversation, e.g. smallest email id).</param>
+    public void ApplyThreads(IReadOnlyDictionary<long, long> emailToComponent) =>
+        SqliteBusy.Retry(() => ApplyThreadsCore(emailToComponent));
 
-    private void ApplyThreadsCore(IReadOnlyDictionary<long, long> emailToThread)
+    private sealed class OldThread
+    {
+        public long Id { get; set; }
+        public int AnalysisStatus { get; set; }
+        public string? ProblemContext { get; set; }
+    }
+
+    private void ApplyThreadsCore(IReadOnlyDictionary<long, long> emailToComponent)
     {
         using var c = Db.Open();
         using var tx = c.BeginTransaction();
+        var now = DateTime.UtcNow;
         var old = new Dictionary<long, long?>();
-        using (var r = c.ExecuteReader("SELECT id, thread_id FROM emails WHERE purged=0", transaction: tx))
+        using (var r = c.ExecuteReader("SELECT id, thread_id FROM emails", transaction: tx))
             while (r.Read()) old[r.GetInt64(0)] = r.IsDBNull(1) ? null : r.GetInt64(1);
+        var oldThreads = c.Query<OldThread>("SELECT id, analysis_status, problem_context FROM threads", transaction: tx)
+            .ToDictionary(t => t.Id);
+        var retired = c.Query<long>("SELECT old_id FROM thread_merges", transaction: tx).ToHashSet();
+        var usedIds = new HashSet<long>(oldThreads.Keys);
+        foreach (var v in old.Values) if (v is { } t) usedIds.Add(t);
+        usedIds.UnionWith(retired);
+        long seq = Math.Max(usedIds.Count == 0 ? 0 : usedIds.Max(),
+                            long.TryParse(c.ExecuteScalar<string?>("SELECT value FROM settings WHERE key='thread_seq'", transaction: tx), out var s) ? s : 0);
+
+        // Largest conversations choose first, so a split leaves the old id with the bigger part.
+        var components = emailToComponent.GroupBy(kv => kv.Value, kv => kv.Key)
+            .Select(g => (Key: g.Key, Members: g.ToList()))
+            .OrderByDescending(x => x.Members.Count).ThenBy(x => x.Key)
+            .ToList();
+        var taken = new HashSet<long>();
+        var assigned = new Dictionary<long, long>();          // email → final thread id
+        var merges = new List<(long OldId, long NewId)>();
         var changedThreads = new HashSet<long>();
+        foreach (var (key, members) in components)
+        {
+            var candidates = members.Select(m => old.GetValueOrDefault(m)).OfType<long>()
+                .GroupBy(t => t).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).Select(g => g.Key).ToList();
+            long id;
+            var inherit = candidates.Where(t => !taken.Contains(t)).Cast<long?>().FirstOrDefault();
+            if (inherit is { } inh) id = inh;
+            else if (!usedIds.Contains(key) && !taken.Contains(key)) id = key;
+            else id = ++seq;
+            taken.Add(id);
+            usedIds.Add(id);
+            seq = Math.Max(seq, id);
+            foreach (var m in members)
+            {
+                assigned[m] = id;
+                if (old.GetValueOrDefault(m) != id) changedThreads.Add(id);
+            }
+            foreach (var t in candidates.Where(t => t != id)) merges.Add((t, id));
+        }
+        // Old ids that no conversation kept were merged into another thread: remember where they went.
+        merges = merges.Where(m => !taken.Contains(m.OldId)).DistinctBy(m => m.OldId).ToList();
+        foreach (var (oldId, _) in merges) changedThreads.Add(oldId);
+
         using (var cmd = c.CreateCommand())
         {
             cmd.Transaction = (SqliteTransaction)tx;
             cmd.CommandText = "UPDATE emails SET thread_id=$t WHERE id=$id";
             var pt = cmd.Parameters.Add("$t", SqliteType.Integer);
             var pid = cmd.Parameters.Add("$id", SqliteType.Integer);
-            foreach (var (emailId, threadId) in emailToThread)
+            foreach (var (emailId, threadId) in assigned)
             {
-                if (old.TryGetValue(emailId, out var prev) && prev == threadId) continue;
-                if (prev is { } p) changedThreads.Add(p);
-                changedThreads.Add(threadId);
+                if (old.GetValueOrDefault(emailId) == threadId) continue;
                 pt.Value = threadId; pid.Value = emailId;
                 cmd.ExecuteNonQuery();
             }
         }
-        // Rebuild aggregates
+        c.Execute("INSERT OR REPLACE INTO thread_merges(old_id,new_id,merged_utc) VALUES(@OldId,@NewId,@now)",
+            merges.Select(m => new { m.OldId, m.NewId, now }), tx);
+        c.Execute("INSERT INTO settings(key,value) VALUES('thread_seq',@seq) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            new { seq = seq.ToString(System.Globalization.CultureInfo.InvariantCulture) }, tx);
+
+        // Aggregates count live (not purged) emails; threads with none left are dropped.
         c.Execute("""
             INSERT INTO threads(id, subject, first_sent_utc, last_sent_utc, email_count)
             SELECT thread_id, (SELECT e2.subject FROM emails e2 WHERE e2.thread_id=e.thread_id AND e2.purged=0
@@ -492,15 +555,23 @@ public sealed class Repository
             """, transaction: tx);
         c.Execute("DELETE FROM threads WHERE id NOT IN (SELECT DISTINCT thread_id FROM emails WHERE thread_id IS NOT NULL AND purged=0)",
             transaction: tx);
-        if (changedThreads.Count > 0)
+        c.Execute("UPDATE assessments SET thread_id=(SELECT thread_id FROM emails WHERE emails.id=assessments.email_id)", transaction: tx);
+
+        foreach (var id in changedThreads)
         {
-            c.Execute("""
-                UPDATE threads SET analysis_status=0, problem_context=NULL, professional_exchange_json=NULL,
-                  analysis_model=NULL, analysis_error=NULL, lease_until_utc=NULL, lease_owner=NULL WHERE id=@id
-                """, changedThreads.Select(id => new { id }), tx);
-            c.Execute("DELETE FROM assessments WHERE thread_id=@id AND override_disposition IS NULL",
-                changedThreads.Select(id => new { id }), tx);
-            c.Execute("UPDATE assessments SET thread_id=(SELECT thread_id FROM emails WHERE emails.id=assessments.email_id)", transaction: tx);
+            var unassessed = c.ExecuteScalar<long>("""
+                SELECT COUNT(*) FROM emails e WHERE e.thread_id=@id AND e.purged=0
+                  AND NOT EXISTS (SELECT 1 FROM assessments a WHERE a.email_id=e.id)
+                """, new { id }, tx);
+            var prev = oldThreads.GetValueOrDefault(id);
+            var hasSummary = prev?.ProblemContext is not null;
+            if (prev?.AnalysisStatus == (int)AnalysisStatus.Leased) continue;   // SaveAnalysis re-checks coverage
+            int? status =
+                unassessed == 0 ? (hasSummary ? null : (int)AnalysisStatus.Pending)   // nothing new: keep the analysis
+                : hasSummary ? (int)AnalysisStatus.NeedsUpdate                         // analyse only the new emails
+                : (int)AnalysisStatus.Pending;
+            if (status is { } st)
+                c.Execute("UPDATE threads SET analysis_status=@st, analysis_error=NULL WHERE id=@id", new { st, id }, tx);
         }
         tx.Commit();
     }
@@ -546,7 +617,22 @@ public sealed class Repository
         finally { if (conn is null) c.Dispose(); }
     }
 
-    /// <summary>Atomically leases up to <paramref name="count"/> pending threads (expired leases are reclaimed).</summary>
+    public HashSet<long> GetAssessedEmailIds(long threadId, IDbConnection? conn = null)
+    {
+        var c = conn ?? Db.Open();
+        try
+        {
+            return c.Query<long>("""
+                SELECT a.email_id FROM assessments a JOIN emails e ON e.id=a.email_id WHERE e.thread_id=@threadId
+                """, new { threadId }).ToHashSet();
+        }
+        finally { if (conn is null) c.Dispose(); }
+    }
+
+    /// <summary>Status a thread returns to when its lease is released: NeedsUpdate if it already has a summary.</summary>
+    private const string IdleStatusSql = "CASE WHEN problem_context IS NOT NULL THEN 5 ELSE 0 END";
+
+    /// <summary>Atomically leases up to <paramref name="count"/> threads to analyse (expired leases are reclaimed).</summary>
     public IReadOnlyList<long> ClaimThreads(int count, string owner, TimeSpan lease, ThreadGroup? group = null, int maxEmails = int.MaxValue) =>
         SqliteBusy.Retry(() => ClaimThreadsCore(count, owner, lease, group, maxEmails));
 
@@ -555,10 +641,14 @@ public sealed class Repository
         using var c = Db.Open();
         using var tx = c.BeginTransaction(deferred: false);
         var now = DateTime.UtcNow;
+        // A thread that only needs an update sends its new emails, so the size limit applies to those.
         var ids = c.Query<long>("""
-            SELECT id FROM threads
-            WHERE (analysis_status=0 OR (analysis_status=1 AND lease_until_utc < @now))
-              AND "group" <> 0 AND (@g IS NULL OR "group"=@g) AND email_count <= @maxEmails
+            SELECT id FROM threads t
+            WHERE (analysis_status IN (0,5) OR (analysis_status=1 AND lease_until_utc < @now))
+              AND "group" <> 0 AND (@g IS NULL OR "group"=@g)
+              AND (CASE WHEN problem_context IS NULL THEN email_count
+                        ELSE (SELECT COUNT(*) FROM emails e WHERE e.thread_id=t.id AND e.purged=0
+                              AND NOT EXISTS (SELECT 1 FROM assessments a WHERE a.email_id=e.id)) END) <= @maxEmails
             ORDER BY "group", last_sent_utc DESC, id LIMIT @count
             """, new { now, g = (int?)group, count, maxEmails }, tx).ToList();
         c.Execute("UPDATE threads SET analysis_status=1, lease_until_utc=@until, lease_owner=@owner WHERE id=@id",
@@ -573,39 +663,80 @@ public sealed class Repository
     private void ReleaseThreadsCore(IEnumerable<long> ids)
     {
         using var c = Db.Open();
-        c.Execute("UPDATE threads SET analysis_status=0, lease_until_utc=NULL, lease_owner=NULL WHERE id=@id AND analysis_status=1",
+        c.Execute($"UPDATE threads SET analysis_status={IdleStatusSql}, lease_until_utc=NULL, lease_owner=NULL WHERE id=@id AND analysis_status=1",
             ids.Select(id => new { id }));
     }
 
     public void ReleaseAllLeases()
     {
         using var c = Db.Open();
-        c.Execute("UPDATE threads SET analysis_status=0, lease_until_utc=NULL, lease_owner=NULL WHERE analysis_status=1");
+        c.Execute($"UPDATE threads SET analysis_status={IdleStatusSql}, lease_until_utc=NULL, lease_owner=NULL WHERE analysis_status=1");
     }
+
+    /// <summary>Provenance of a saved analysis.</summary>
+    public sealed record AnalysisMeta(string Model, string PromptVersion, bool Truncated, bool Incremental,
+        long? InputTokens = null, long? OutputTokens = null);
 
     public void SaveAnalysis(long threadId, string problemContext, string professionalExchangeJson, string model,
         IEnumerable<EmailAssessment> assessments, long? inputTokens = null, long? outputTokens = null) =>
-        SqliteBusy.Retry(() => SaveAnalysisCore(threadId, problemContext, professionalExchangeJson, model, assessments, inputTokens, outputTokens));
+        SaveAnalysis(threadId, problemContext, professionalExchangeJson, assessments,
+            new AnalysisMeta(model, Analysis.AnalysisPrompt.Version, false, false, inputTokens, outputTokens));
 
-    private void SaveAnalysisCore(long threadId, string problemContext, string professionalExchangeJson, string model,
-        IEnumerable<EmailAssessment> assessments, long? inputTokens, long? outputTokens)
+    /// <summary>
+    /// Stores an analysis. Only the given emails' assessments are written (an incremental update leaves earlier ones as they
+    /// are; manual overrides are always kept). The thread ends Done only if every live email has an assessment — emails
+    /// added while it was being analysed keep it at NeedsUpdate. Token counts accumulate across runs.
+    /// </summary>
+    public void SaveAnalysis(long threadId, string problemContext, string professionalExchangeJson,
+        IEnumerable<EmailAssessment> assessments, AnalysisMeta meta) =>
+        SqliteBusy.Retry(() => SaveAnalysisCore(threadId, problemContext, professionalExchangeJson, assessments.ToList(), meta));
+
+    private void SaveAnalysisCore(long threadId, string problemContext, string professionalExchangeJson,
+        IReadOnlyList<EmailAssessment> assessments, AnalysisMeta meta)
     {
         using var c = Db.Open();
         using var tx = c.BeginTransaction();
+        var now = DateTime.UtcNow;
         c.Execute("""
-            UPDATE threads SET analysis_status=2, problem_context=@problemContext, professional_exchange_json=@professionalExchangeJson,
-              analysis_model=@model, analysis_error=NULL, lease_until_utc=NULL, lease_owner=NULL,
-              input_tokens=@inputTokens, output_tokens=@outputTokens, analyzed_utc=@now
-            WHERE id=@threadId
-            """, new { threadId, problemContext, professionalExchangeJson, model, inputTokens, outputTokens, now = DateTime.UtcNow }, tx);
-        c.Execute("""
-            INSERT INTO assessments(email_id,thread_id,retention_score,ai_disposition,rationale)
-            VALUES(@EmailId,@threadId,@RetentionScore,@AiDisposition,@Rationale)
+            INSERT INTO assessments(email_id,thread_id,retention_score,ai_disposition,rationale,source,model,prompt_version,assessed_utc)
+            VALUES(@EmailId,@threadId,@RetentionScore,@AiDisposition,@Rationale,@Source,@model,@promptVersion,@now)
             ON CONFLICT(email_id) DO UPDATE SET thread_id=excluded.thread_id, retention_score=excluded.retention_score,
-              ai_disposition=excluded.ai_disposition, rationale=excluded.rationale
-            """, assessments.Select(a => new { a.EmailId, threadId, a.RetentionScore, AiDisposition = (int)a.AiDisposition, a.Rationale }), tx);
+              ai_disposition=excluded.ai_disposition, rationale=excluded.rationale, source=excluded.source,
+              model=excluded.model, prompt_version=excluded.prompt_version, assessed_utc=excluded.assessed_utc
+            """, assessments.Select(a => new
+            {
+                a.EmailId, threadId, a.RetentionScore, AiDisposition = (int)a.AiDisposition, a.Rationale,
+                Source = string.IsNullOrEmpty(a.Source) ? EmailAssessment.SourceAi : a.Source,
+                model = meta.Model, promptVersion = meta.PromptVersion, now,
+            }), tx);
+        var unassessed = c.ExecuteScalar<long>("""
+            SELECT COUNT(*) FROM emails e WHERE e.thread_id=@threadId AND e.purged=0
+              AND NOT EXISTS (SELECT 1 FROM assessments a WHERE a.email_id=e.id)
+            """, new { threadId }, tx);
+        c.Execute("""
+            UPDATE threads SET analysis_status=@status, problem_context=@problemContext, professional_exchange_json=@professionalExchangeJson,
+              analysis_model=@model, analysis_error=NULL, lease_until_utc=NULL, lease_owner=NULL,
+              input_tokens=COALESCE(input_tokens,0)+COALESCE(@inputTokens,0), output_tokens=COALESCE(output_tokens,0)+COALESCE(@outputTokens,0),
+              analyzed_utc=@now, prompt_version=@promptVersion,
+              truncated=CASE WHEN @incremental THEN MAX(truncated,@truncated) ELSE @truncated END,
+              analyzed_email_count=(SELECT COUNT(*) FROM emails e WHERE e.thread_id=@threadId AND e.purged=0)
+            WHERE id=@threadId
+            """, new
+            {
+                threadId, problemContext, professionalExchangeJson, model = meta.Model,
+                inputTokens = meta.InputTokens, outputTokens = meta.OutputTokens, now,
+                promptVersion = meta.PromptVersion, truncated = meta.Truncated ? 1 : 0, incremental = meta.Incremental ? 1 : 0,
+                status = unassessed == 0 ? (int)AnalysisStatus.Done : (int)AnalysisStatus.NeedsUpdate,
+            }, tx);
         tx.Commit();
     }
+
+    /// <summary>Closes a thread whose emails are all assessed already (nothing left to send to the AI).</summary>
+    public void MarkAnalysisDone(long threadId) => SqliteBusy.Retry(() =>
+    {
+        using var c = Db.Open();
+        c.Execute("UPDATE threads SET analysis_status=2, lease_until_utc=NULL, lease_owner=NULL WHERE id=@threadId", new { threadId });
+    });
 
     public void MarkAnalysisFailed(long threadId, string error) =>
         SqliteBusy.Retry(() => MarkAnalysisFailedCore(threadId, error));
@@ -620,7 +751,7 @@ public sealed class Repository
     public void ResetFailed()
     {
         using var c = Db.Open();
-        c.Execute("UPDATE threads SET analysis_status=0, analysis_error=NULL WHERE analysis_status=3");
+        c.Execute($"UPDATE threads SET analysis_status={IdleStatusSql}, analysis_error=NULL WHERE analysis_status=3");
     }
 
     /// <summary>Recomputes AI dispositions from scores for a new threshold (overrides untouched).</summary>
@@ -690,7 +821,8 @@ public sealed class Repository
               (SELECT COALESCE(SUM(error_items),0) FROM sources) AS errors,
               (SELECT COUNT(*) FROM threads) AS threads,
               (SELECT COUNT(*) FROM threads WHERE analysis_status=2) AS threads_analyzed,
-              (SELECT COUNT(*) FROM threads WHERE analysis_status IN (0,1)) AS threads_pending,
+              (SELECT COUNT(*) FROM threads WHERE analysis_status IN (0,1,5)) AS threads_pending,
+              (SELECT COUNT(*) FROM threads WHERE analysis_status=5) AS threads_needing_update,
               (SELECT COUNT(*) FROM threads WHERE analysis_status=3) AS threads_failed,
               (SELECT COUNT(*) FROM assessments WHERE COALESCE(override_disposition,ai_disposition)=0) AS keep,
               (SELECT COUNT(*) FROM assessments WHERE COALESCE(override_disposition,ai_disposition)=1) AS "delete",
@@ -700,14 +832,20 @@ public sealed class Repository
             """);
     }
 
-    /// <summary>Aggregate character counts of pending threads (for token/cost estimation).</summary>
+    /// <summary>
+    /// What is left to send to the AI (for token/cost estimation): every email of a thread never analysed, only the
+    /// unassessed emails of a thread that needs an update.
+    /// </summary>
     public (long Threads, long Emails, long Chars) GetPendingVolume(ThreadGroup? group = null)
     {
         using var c = Db.Open();
         using var r = c.ExecuteReader("""
-            SELECT COUNT(DISTINCT t.id), COUNT(e.id), COALESCE(SUM(e.text_len + 80),0)
+            SELECT COUNT(DISTINCT t.id),
+                   COALESCE(SUM(CASE WHEN t.problem_context IS NULL OR a.email_id IS NULL THEN 1 ELSE 0 END),0),
+                   COALESCE(SUM(CASE WHEN t.problem_context IS NULL OR a.email_id IS NULL THEN e.text_len + 80 ELSE 0 END),0)
             FROM threads t JOIN emails e ON e.thread_id=t.id AND e.purged=0
-            WHERE t.analysis_status IN (0,1,3) AND t."group"<>0 AND (@g IS NULL OR t."group"=@g)
+            LEFT JOIN assessments a ON a.email_id=e.id
+            WHERE t.analysis_status IN (0,1,3,5) AND t."group"<>0 AND (@g IS NULL OR t."group"=@g)
             """, new { g = (int?)group });
         r.Read();
         return (r.GetInt64(0), r.GetInt64(1), r.GetInt64(2));
