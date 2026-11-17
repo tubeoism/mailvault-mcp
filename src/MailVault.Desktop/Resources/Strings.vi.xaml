@@ -29,6 +29,7 @@
     <sys:String x:Key="Common.Ok">OK</sys:String>
     <sys:String x:Key="Common.Cancel">Hủy</sys:String>
     <sys:String x:Key="Common.Refresh">Làm mới</sys:String>
+    <sys:String x:Key="Common.WorkspaceBusy">Workspace đang được một phiên khác sử dụng ({0}). Hãy chờ phiên đó chạy xong hoặc đóng nó, rồi thử lại — tránh chạy hai lần quét cùng lúc trên một workspace.</sys:String>
     <sys:String x:Key="Common.Progress">Tiến độ</sys:String>
     <sys:String x:Key="Filter.AllGroups">Tất cả nhóm</sys:String>
     <sys:String x:Key="Group.Client">Khách hàng</sys:String>

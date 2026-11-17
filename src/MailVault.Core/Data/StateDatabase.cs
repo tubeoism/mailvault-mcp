@@ -9,17 +9,19 @@ public sealed class StateDatabase
     public const string FileName = "mailvault_state.db";
     public string Path { get; }
     private readonly string _connectionString;
+    private readonly int _busyTimeoutMs;
 
-    public StateDatabase(string path)
+    public StateDatabase(string path, int busyTimeoutSeconds = 60)
     {
         Path = path;
+        _busyTimeoutMs = busyTimeoutSeconds * 1000;
         _connectionString = new SqliteConnectionStringBuilder
         {
             DataSource = path,
             Mode = SqliteOpenMode.ReadWriteCreate,
             Cache = SqliteCacheMode.Private,
             Pooling = true,
-            DefaultTimeout = 60,
+            DefaultTimeout = busyTimeoutSeconds,
         }.ToString();
     }
 
@@ -30,7 +32,7 @@ public sealed class StateDatabase
     {
         var c = new SqliteConnection(_connectionString);
         c.Open();
-        c.Execute("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=60000;");
+        c.Execute($"PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout={_busyTimeoutMs};");
         return c;
     }
 

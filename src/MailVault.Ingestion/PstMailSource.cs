@@ -76,10 +76,15 @@ public sealed class PstMailSource : IMailSource
             yield break;
         }
 
+        // Memory: the folder object and our list would otherwise keep every message (bodies, properties) of a
+        // 10k-item folder alive until the folder is finished. Drop each reference as soon as it has been handed out.
+        f.Messages.Clear();
         try
         {
-            foreach (var m in messages)
+            for (int i = 0; i < messages.Count; i++)
             {
+                var m = messages[i];
+                messages[i] = null!;
                 ct.ThrowIfCancellationRequested();
                 var key = m.NodeId.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 if (skipKeys.Contains(key)) continue;
@@ -101,8 +106,13 @@ public sealed class PstMailSource : IMailSource
                     else
                     {
                         var sm = Map(m, folder.Path, key);
+                        ReleaseMappedContent(m);
                         var captured = m;
-                        result = new SourceReadResult(new SourceEnvelope(sm, s => WriteEml(captured, sm, s)), false, null, key);
+                        result = new SourceReadResult(new SourceEnvelope(sm, s =>
+                        {
+                            try { WriteEml(captured, sm, s); }
+                            finally { captured.SaveAttachments([]); }
+                        }), false, null, key);
                     }
                 }
                 catch (Exception ex)
@@ -240,6 +250,20 @@ public sealed class PstMailSource : IMailSource
     }
 
     // ------------------------------------------------------------------ .eml
+    /// <summary>
+    /// Everything needed later is now in the <see cref="SourceMessage"/>; only the attachment table (read lazily from the
+    /// PST when the .eml is written) must stay on the XstReader message.
+    /// </summary>
+    internal static void ReleaseMappedContent(Message m)
+    {
+        m.Body = null;
+        m.BodyHtml = null;
+        m.Html = null;
+        m.RtfCompressed = null;
+        m.Properties.Clear();
+        m.Recipients.Clear();
+    }
+
     private void WriteEml(Message m, SourceMessage sm, Stream output)
     {
         var mime = BuildMime(m, sm, depth: 0);

@@ -29,6 +29,7 @@
     <sys:String x:Key="Common.Ok">OK</sys:String>
     <sys:String x:Key="Common.Cancel">Cancel</sys:String>
     <sys:String x:Key="Common.Refresh">Refresh</sys:String>
+    <sys:String x:Key="Common.WorkspaceBusy">The workspace is in use by another session ({0}). Wait for it to finish or close it, then try again — don't run two scans on one workspace at once.</sys:String>
     <sys:String x:Key="Common.Progress">Progress</sys:String>
     <sys:String x:Key="Filter.AllGroups">All groups</sys:String>
     <sys:String x:Key="Group.Client">Client</sys:String>

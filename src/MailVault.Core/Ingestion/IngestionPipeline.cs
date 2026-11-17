@@ -35,6 +35,7 @@ public sealed class IngestionPipeline(Repository repo, Workspace workspace, IMai
         PauseToken? pause, CancellationToken ct)
     {
         workspace.EnsureCreated();
+        repo.ResetInterruptedSources();   // callers hold the WorkspaceLock, so nothing else is ingesting
         long total = 0, done = 0;
         var paths = sourcePaths.Where(factory.CanOpen).ToList();
         var ids = paths.ToDictionary(p => p, p =>

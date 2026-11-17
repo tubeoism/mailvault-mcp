@@ -45,6 +45,18 @@ db.Migrate();
 var repo = new Repository(db);
 var bridge = new AgentBridge(repo);
 
+WorkspaceLock? jobLock = null;
+if (command is "ingest" or "classify" or "export" or "export-pst")
+{
+    try { jobLock = WorkspaceLock.Acquire(workspace, "cli: " + command); }
+    catch (WorkspaceBusyException ex)
+    {
+        Console.Error.WriteLine(ex.Message);
+        return 3;
+    }
+}
+using var _ = jobLock;
+
 switch (command)
 {
     case "mcp":
