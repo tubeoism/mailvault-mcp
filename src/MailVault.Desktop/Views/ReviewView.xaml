@@ -92,6 +92,16 @@
                             <WrapPanel Margin="0,6,0,0">
                                 <materialDesign:Chip Content="{Binding Detail.Group, Converter={StaticResource GroupText}}" Margin="0,0,6,0" />
                                 <materialDesign:Chip Content="{Binding Detail.EntityName}" Margin="0,0,6,0" />
+                                <materialDesign:Chip Content="{Binding ClientProject}" Margin="0,0,6,0"
+                                                     Visibility="{Binding ClientProject, Converter={StaticResource EmptyToVis}, ConverterParameter=Invert}">
+                                    <materialDesign:Chip.Icon><materialDesign:PackIcon Kind="BriefcaseOutline" /></materialDesign:Chip.Icon>
+                                </materialDesign:Chip>
+                                <materialDesign:Chip Content="{DynamicResource Review.Manual}" Margin="0,0,6,0" ToolTip="{Binding Detail.ClassOverrideNote}"
+                                                     IsDeletable="True" DeleteCommand="{Binding ClearManualCommand}"
+                                                     DeleteToolTip="{DynamicResource Review.ClearManual}"
+                                                     Visibility="{Binding IsManual, Converter={StaticResource BoolToVis}}">
+                                    <materialDesign:Chip.Icon><materialDesign:PackIcon Kind="HandBackRightOutline" /></materialDesign:Chip.Icon>
+                                </materialDesign:Chip>
                                 <materialDesign:Chip Content="{Binding Detail.AnalysisModel}" Visibility="{Binding IsAnalysed, Converter={StaticResource BoolToVis}}">
                                     <materialDesign:Chip.Icon><materialDesign:PackIcon Kind="CreationOutline" /></materialDesign:Chip.Icon>
                                 </materialDesign:Chip>

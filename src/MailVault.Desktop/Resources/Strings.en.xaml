@@ -100,7 +100,23 @@
     <sys:String x:Key="Rules.Tab.Topics">Internal topics</sys:String>
     <sys:String x:Key="Rules.InternalHelp">Your company's email domains (e.g. company.com) — used to recognise internal threads.</sys:String>
     <sys:String x:Key="Rules.ClientHelp">A domain (sub-domains included) or a specific address (e.g. accounting.abc@gmail.com). Any matching participant puts the whole thread in CLIENT.</sys:String>
-    <sys:String x:Key="Rules.ProjectHelp">Comma-separated keywords or a regex, matched against subject and body. Optionally limited to one client.</sys:String>
+    <sys:String x:Key="Rules.Kind">Kind</sys:String>
+    <sys:String x:Key="Rules.Kind.Recurring">Recurring client</sys:String>
+    <sys:String x:Key="Rules.Kind.OneOff">One-off engagement (M&amp;A, DD…)</sys:String>
+    <sys:String x:Key="Rules.Kind.Internal">Internal</sys:String>
+    <sys:String x:Key="Rules.ProjectClient">Client</sys:String>
+    <sys:String x:Key="Rules.Start">From</sys:String>
+    <sys:String x:Key="Rules.End">To</sys:String>
+    <sys:String x:Key="Rules.Parties">Parties</sys:String>
+    <sys:String x:Key="Rules.PartiesHelp">Select a project above, then enter the domains or addresses of the client, target, lawyers, banks… They count for that project only, during its period (±30/90 days), and do not change the global tags.</sys:String>
+    <sys:String x:Key="Rules.Role">Role</sys:String>
+    <sys:String x:Key="Rules.Role.client">Client</sys:String>
+    <sys:String x:Key="Rules.Role.target">Target company</sys:String>
+    <sys:String x:Key="Rules.Role.advisor">Advisor (legal, bank…)</sys:String>
+    <sys:String x:Key="Rules.Role.counterparty">Counterparty</sys:String>
+    <sys:String x:Key="Rules.Role.other">Other</sys:String>
+    <sys:String x:Key="Rules.PartyName">Name</sys:String>
+    <sys:String x:Key="Rules.ProjectHelp">Kind: "Recurring client" → CLIENT/&lt;client&gt;/&lt;project&gt;; "One-off engagement" (M&amp;A, DD…) → PROJECT/&lt;project&gt; (KH: …) even with external participants; "Internal" → all-internal threads only. Keywords (comma separated) or a regex matched against subjects and bodies; may be empty when parties identify the project. From/To limit the project period.</sys:String>
     <sys:String x:Key="Rules.NeutralHelp">Third parties (auditors, vendors, scanners, newsletters…) — they don't make an internal thread “external”.</sys:String>
     <sys:String x:Key="Rules.TopicHelp">Topics for internal threads (default: General Internal) — matched by body keywords or Outlook folder names.</sys:String>
     <sys:String x:Key="Rules.DomainOrAddress">Domain or address</sys:String>
@@ -143,6 +159,9 @@
     <sys:String x:Key="Disc.Tag.Internal">Internal</sys:String>
     <sys:String x:Key="Disc.Tag.Client">Client</sys:String>
     <sys:String x:Key="Disc.Tag.Neutral">Neutral (third party)</sys:String>
+    <sys:String x:Key="Disc.Tag.ProjectParty">Party of a project</sys:String>
+    <sys:String x:Key="Disc.Col.Project">Project</sys:String>
+    <sys:String x:Key="Disc.NeedProject">Choose the project for: {0}</sys:String>
     <sys:String x:Key="Disc.Kind.Address">Address</sys:String>
     <sys:String x:Key="Disc.Kind.Domain">Domain</sys:String>
 
@@ -235,6 +254,8 @@
     <sys:String x:Key="Review.NotAnalysedHint">This thread hasn't been analysed by AI yet. Run the analysis in step 2.</sys:String>
     <sys:String x:Key="Review.NeedsUpdateHint">New emails joined this thread and are not scored yet. Run the analysis in step 2 — only the new emails (with the earlier summary) are sent to the AI.</sys:String>
     <sys:String x:Key="Review.DefaultKeep">The AI skipped this email — kept by default, please review</sys:String>
+    <sys:String x:Key="Review.Manual">Manually classified</sys:String>
+    <sys:String x:Key="Review.ClearManual">Remove the manual classification and apply the rules again</sys:String>
     <sys:String x:Key="Review.Empty">Select a thread on the left to see its details.</sys:String>
     <sys:String x:Key="Review.EmptyEmail">Select an email to see its original content.</sys:String>
     <sys:String x:Key="Review.From">From</sys:String>

@@ -29,6 +29,34 @@ public sealed partial class SourceRulesViewModel : ObservableObject
     public ObservableCollection<InternalDomainRule> InternalDomains { get; } = [];
     public ObservableCollection<ClientDomainRule> ClientDomains { get; } = [];
     public ObservableCollection<ProjectRule> ProjectRules { get; } = [];
+
+    public sealed record KindOption(ProjectKind Value, string Label);
+    public sealed record RoleOption(string Value, string Label);
+
+    public static IReadOnlyList<KindOption> ProjectKindOptions { get; } =
+    [
+        new(ProjectKind.Recurring, Loc.T("Rules.Kind.Recurring")),
+        new(ProjectKind.OneOff, Loc.T("Rules.Kind.OneOff")),
+        new(ProjectKind.Internal, Loc.T("Rules.Kind.Internal")),
+    ];
+
+    public static IReadOnlyList<RoleOption> PartyRoleOptions { get; } =
+        PartyRoles.All.Select(r => new RoleOption(r, Loc.T("Rules.Role." + r))).ToList();
+
+    /// <summary>Parties of the selected project (edited in the grid below the projects).</summary>
+    public ObservableCollection<ProjectParty> SelectedProjectParties { get; } = [];
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSelectedProject))] public partial ProjectRule? SelectedProject { get; set; }
+    public bool HasSelectedProject => SelectedProject is not null;
+    private bool _syncingParties;
+
+    partial void OnSelectedProjectChanged(ProjectRule? value)
+    {
+        _syncingParties = true;
+        SelectedProjectParties.Clear();
+        if (value is not null) foreach (var x in value.Parties) SelectedProjectParties.Add(x);
+        _syncingParties = false;
+    }
     public ObservableCollection<InternalTopicRule> InternalTopics { get; } = [];
     public ObservableCollection<NeutralParticipantRule> Neutral { get; } = [];
     public DomainDiscoveryViewModel Discovery { get; }
@@ -96,6 +124,12 @@ public sealed partial class SourceRulesViewModel : ObservableObject
         state.WorkspaceChanged += LoadRules;
         foreach (var c in new System.Collections.Specialized.INotifyCollectionChanged[] { InternalDomains, ClientDomains, ProjectRules, InternalTopics, Neutral })
             c.CollectionChanged += (_, _) => IsDirty = true;
+        SelectedProjectParties.CollectionChanged += (_, _) =>
+        {
+            if (_syncingParties || SelectedProject is null) return;
+            SelectedProject.Parties = [.. SelectedProjectParties];
+            IsDirty = true;
+        };
     }
 
     protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
@@ -186,6 +220,7 @@ public sealed partial class SourceRulesViewModel : ObservableObject
         Reset(ProjectRules, r.Projects);
         Reset(InternalTopics, r.InternalTopics);
         Reset(Neutral, r.Neutral);
+        SelectedProject = null;
     }
 
     private static void Reset<T>(ObservableCollection<T> c, IEnumerable<T> items)

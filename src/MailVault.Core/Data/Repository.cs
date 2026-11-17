@@ -955,7 +955,9 @@ public sealed class Repository
         var like = string.IsNullOrWhiteSpace(search) ? null : "%" + search.Trim() + "%";
         return c.Query<ThreadListItem>("""
             SELECT t.id, t.subject, t."group" AS "Group",
-                   CASE t."group" WHEN 1 THEN COALESCE(t.client_name,'') WHEN 2 THEN COALESCE(t.project_name,'')
+                   CASE t."group" WHEN 1 THEN COALESCE(t.client_name,'')
+                                  WHEN 2 THEN COALESCE(t.project_name,'') ||
+                                       CASE WHEN t.project_kind='oneoff' AND t.client_name IS NOT NULL THEN ' (KH: ' || t.client_name || ')' ELSE '' END
                                   ELSE COALESCE(t.internal_topic,'General Internal') END AS entity_name,
                    t.first_sent_utc, t.last_sent_utc, t.email_count, t.analysis_status,
                    (SELECT MAX(retention_score) FROM assessments a WHERE a.thread_id=t.id) AS max_score,

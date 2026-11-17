@@ -259,6 +259,28 @@
                                                     </DataGridTemplateColumn.CellTemplate>
                                                 </DataGridTemplateColumn>
                                                 <DataGridTextColumn Header="{DynamicResource Disc.Col.Client}" Binding="{Binding ClientName, UpdateSourceTrigger=PropertyChanged}" Width="150" />
+                                                <DataGridTemplateColumn Header="{DynamicResource Disc.Col.Project}" Width="200">
+                                                    <DataGridTemplateColumn.CellTemplate>
+                                                        <DataTemplate>
+                                                            <Grid>
+                                                                <ComboBox Style="{StaticResource CellComboBox}" IsEnabled="{Binding IsProjectParty}"
+                                                                          ItemsSource="{Binding DataContext.ProjectNames, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                                          SelectedItem="{Binding Project, UpdateSourceTrigger=PropertyChanged}"
+                                                                          ToolTip="{Binding CurrentProjectLabel}" />
+                                                            </Grid>
+                                                        </DataTemplate>
+                                                    </DataGridTemplateColumn.CellTemplate>
+                                                </DataGridTemplateColumn>
+                                                <DataGridTemplateColumn Header="{DynamicResource Rules.Role}" Width="150">
+                                                    <DataGridTemplateColumn.CellTemplate>
+                                                        <DataTemplate>
+                                                            <ComboBox Style="{StaticResource CellComboBox}" IsEnabled="{Binding IsProjectParty}"
+                                                                      ItemsSource="{Binding DataContext.RoleOptions, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                                      SelectedValuePath="Value" DisplayMemberPath="Label"
+                                                                      SelectedValue="{Binding Role, UpdateSourceTrigger=PropertyChanged}" />
+                                                        </DataTemplate>
+                                                    </DataGridTemplateColumn.CellTemplate>
+                                                </DataGridTemplateColumn>
                                                 <DataGridTextColumn Header="{DynamicResource Disc.Col.Contacts}" Binding="{Binding Data.DisplayNames}" IsReadOnly="True" Width="180" />
                                                 <DataGridTextColumn Header="{DynamicResource Disc.Col.Subjects}" Binding="{Binding Data.SampleSubjects}" IsReadOnly="True" Width="*" MinWidth="240" />
                                                 <DataGridTextColumn Header="{DynamicResource Disc.Col.Period}" Binding="{Binding Period}" IsReadOnly="True" Width="140" />
@@ -298,19 +320,56 @@
                                 </DockPanel>
                             </TabItem>
                             <TabItem Header="{DynamicResource Rules.Tab.Projects}">
-                                <DockPanel Margin="0,12,0,0">
-                                    <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Text="{DynamicResource Rules.ProjectHelp}" />
-                                    <DataGrid ItemsSource="{Binding ProjectRules}" AutoGenerateColumns="False" CanUserAddRows="True" CanUserDeleteRows="True">
+                                <Grid Margin="0,12,0,0" xmlns:vm="clr-namespace:MailVault.Desktop.ViewModels">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="2*" MinHeight="140" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" MinHeight="120" />
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Style="{StaticResource Hint}" Text="{DynamicResource Rules.ProjectHelp}" TextWrapping="Wrap" />
+                                    <DataGrid Grid.Row="1" ItemsSource="{Binding ProjectRules}" SelectedItem="{Binding SelectedProject}"
+                                              AutoGenerateColumns="False" CanUserAddRows="True" CanUserDeleteRows="True">
                                         <DataGrid.Columns>
-                                            <DataGridTextColumn Header="{DynamicResource Rules.ProjectName}" Binding="{Binding ProjectName}" Width="*" />
-                                            <DataGridTextColumn Header="{DynamicResource Rules.Pattern}" Binding="{Binding Pattern}" Width="2*" />
-                                            <DataGridCheckBoxColumn Header="Regex" Binding="{Binding IsRegex}" Width="80"
+                                            <DataGridTextColumn Header="{DynamicResource Rules.ProjectName}" Binding="{Binding ProjectName}" Width="1.4*" />
+                                            <DataGridComboBoxColumn Header="{DynamicResource Rules.Kind}" Width="150"
+                                                                    ItemsSource="{x:Static vm:SourceRulesViewModel.ProjectKindOptions}"
+                                                                    SelectedValuePath="Value" DisplayMemberPath="Label"
+                                                                    SelectedValueBinding="{Binding Kind}" />
+                                            <DataGridTextColumn Header="{DynamicResource Rules.ProjectClient}" Binding="{Binding ClientName}" Width="*" />
+                                            <DataGridTextColumn Header="{DynamicResource Rules.Pattern}" Binding="{Binding Pattern}" Width="1.6*" />
+                                            <DataGridCheckBoxColumn Header="Regex" Binding="{Binding IsRegex}" Width="70"
                                                                     ElementStyle="{StaticResource MaterialDesignDataGridCheckBoxColumnStyle}"
                                                                     EditingElementStyle="{StaticResource MaterialDesignDataGridCheckBoxColumnEditingStyle}" />
-                                            <DataGridTextColumn Header="{DynamicResource Rules.OnlyClient}" Binding="{Binding ClientName}" Width="*" />
+                                            <DataGridTemplateColumn Header="{DynamicResource Rules.Start}" Width="140">
+                                                <DataGridTemplateColumn.CellTemplate>
+                                                    <DataTemplate><DatePicker SelectedDate="{Binding StartUtc, UpdateSourceTrigger=PropertyChanged}" /></DataTemplate>
+                                                </DataGridTemplateColumn.CellTemplate>
+                                            </DataGridTemplateColumn>
+                                            <DataGridTemplateColumn Header="{DynamicResource Rules.End}" Width="140">
+                                                <DataGridTemplateColumn.CellTemplate>
+                                                    <DataTemplate><DatePicker SelectedDate="{Binding EndUtc, UpdateSourceTrigger=PropertyChanged}" /></DataTemplate>
+                                                </DataGridTemplateColumn.CellTemplate>
+                                            </DataGridTemplateColumn>
+                                            <DataGridTextColumn Header="{DynamicResource Rules.Note}" Binding="{Binding Note}" Width="*" />
                                         </DataGrid.Columns>
                                     </DataGrid>
-                                </DockPanel>
+                                    <TextBlock Grid.Row="2" Style="{StaticResource Hint}" Margin="0,12,0,4" TextWrapping="Wrap">
+                                        <Run Text="{DynamicResource Rules.Parties}" FontWeight="SemiBold" /><Run Text=" — " /><Run Text="{Binding SelectedProject.ProjectName, Mode=OneWay}" />
+                                        <LineBreak /><Run Text="{DynamicResource Rules.PartiesHelp}" />
+                                    </TextBlock>
+                                    <DataGrid Grid.Row="3" ItemsSource="{Binding SelectedProjectParties}" IsEnabled="{Binding HasSelectedProject}"
+                                              AutoGenerateColumns="False" CanUserAddRows="True" CanUserDeleteRows="True">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="{DynamicResource Rules.DomainOrAddress}" Binding="{Binding Pattern}" Width="*" />
+                                            <DataGridComboBoxColumn Header="{DynamicResource Rules.Role}" Width="170"
+                                                                    ItemsSource="{x:Static vm:SourceRulesViewModel.PartyRoleOptions}"
+                                                                    SelectedValuePath="Value" DisplayMemberPath="Label"
+                                                                    SelectedValueBinding="{Binding Role}" />
+                                            <DataGridTextColumn Header="{DynamicResource Rules.PartyName}" Binding="{Binding Name}" Width="*" />
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </Grid>
                             </TabItem>
                             <TabItem Header="{DynamicResource Rules.Tab.Neutral}">
                                 <DockPanel Margin="0,12,0,0">

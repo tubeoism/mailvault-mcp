@@ -22,17 +22,27 @@ public sealed partial class DiscoveredItemViewModel : ObservableObject
         OriginalTag = d.CurrentTag;
         OriginalName = d.CurrentClientName;
         Tag = d.CurrentTag;
-        ClientName = d.CurrentClientName ?? ToTitle(d.SuggestedName);
+        ClientName = d.CurrentTag == ParticipantTag.ProjectParty ? null : d.CurrentClientName ?? ToTitle(d.SuggestedName);
+        if (d.CurrentTag == ParticipantTag.ProjectParty) CurrentProjectLabel = d.CurrentClientName;
     }
+
+    /// <summary>"Project (role)" when the key is already a party of a project.</summary>
+    public string? CurrentProjectLabel { get; }
+    public bool IsProjectParty => Tag == ParticipantTag.ProjectParty;
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsChanged))] public partial string? Project { get; set; }
+    [ObservableProperty] public partial string Role { get; set; } = Core.Domain.PartyRoles.Other;
 
     public string Key => Data.Key;
     public string Kind => Loc.T(Data.IsAddress ? "Disc.Kind.Address" : "Disc.Kind.Domain");
     public string Period => $"{Data.FirstSeenUtc:yyyy-MM} → {Data.LastSeenUtc:yyyy-MM}";
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsChanged))] public partial ParticipantTag Tag { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsChanged), nameof(IsProjectParty))] public partial ParticipantTag Tag { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsChanged))] public partial string? ClientName { get; set; }
 
-    public bool IsChanged => Tag != OriginalTag || (Tag == ParticipantTag.Client && !string.Equals(ClientName, OriginalName, StringComparison.Ordinal));
+    public bool IsChanged => Tag != OriginalTag
+        || (Tag == ParticipantTag.Client && !string.Equals(ClientName, OriginalName, StringComparison.Ordinal))
+        || (Tag == ParticipantTag.ProjectParty && Project is not null);
 
     /// <summary>Choosing "Khách hàng" without a name pre-fills the suggestion.</summary>
     partial void OnTagChanged(ParticipantTag value)
@@ -61,7 +71,12 @@ public sealed partial class DomainDiscoveryViewModel : ObservableObject
         new(ParticipantTag.Internal, Loc.T("Disc.Tag.Internal")),
         new(ParticipantTag.Client, Loc.T("Disc.Tag.Client")),
         new(ParticipantTag.Neutral, Loc.T("Disc.Tag.Neutral")),
+        new(ParticipantTag.ProjectParty, Loc.T("Disc.Tag.ProjectParty")),
     ];
+
+    /// <summary>Projects that can have parties (recurring and one-off).</summary>
+    [ObservableProperty] public partial IReadOnlyList<string> ProjectNames { get; set; } = [];
+    public IReadOnlyList<SourceRulesViewModel.RoleOption> RoleOptions => SourceRulesViewModel.PartyRoleOptions;
 
     [ObservableProperty] public partial bool OnlyUntagged { get; set; } = true;
     [ObservableProperty] public partial int MinEmails { get; set; } = 2;
@@ -95,6 +110,8 @@ public sealed partial class DomainDiscoveryViewModel : ObservableObject
         IsLoading = true;
         Status = Loc.T("Disc.Loading");
         var rules = _state.Repo.LoadRules();
+        ProjectNames = rules.Projects.Where(p => p.EffectiveKind != Core.Domain.ProjectKind.Internal)
+            .Select(p => p.ProjectName).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.CurrentCulture).ToList();
         var min = Math.Max(1, MinEmails);
         var list = await Task.Run(() => DomainDiscovery.Discover(_state.Repo, rules, min));
         Items.Clear();
@@ -112,10 +129,12 @@ public sealed partial class DomainDiscoveryViewModel : ObservableObject
         var changed = Items.Where(i => i.IsChanged).ToList();
         var invalid = changed.Where(i => i.Tag == ParticipantTag.Client && string.IsNullOrWhiteSpace(i.ClientName)).ToList();
         if (invalid.Count > 0) { _ui.Error(Loc.T("Disc.Apply"), Loc.F("Disc.NeedClientName", string.Join(", ", invalid.Take(5).Select(i => i.Key)))); return; }
+        var noProject = changed.Where(i => i.Tag == ParticipantTag.ProjectParty && string.IsNullOrWhiteSpace(i.Project)).ToList();
+        if (noProject.Count > 0) { _ui.Error(Loc.T("Disc.Apply"), Loc.F("Disc.NeedProject", string.Join(", ", noProject.Take(5).Select(i => i.Key)))); return; }
         if (changed.Count == 0) { _ui.Info("", Loc.T("Disc.NoChanges")); return; }
 
         var rules = _state.Repo.LoadRules();
-        foreach (var i in changed) DomainDiscovery.ApplyTag(rules, i.Key, i.Tag, i.ClientName);
+        foreach (var i in changed) DomainDiscovery.ApplyTag(rules, i.Key, i.Tag, i.ClientName, i.Project, i.Role);
         _state.Repo.SaveRules(rules);
         _rulesChanged();
         _ui.Info("", Loc.F("Disc.Applied", changed.Count));

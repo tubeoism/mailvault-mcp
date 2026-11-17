@@ -210,10 +210,17 @@ public sealed class IngestionPipeline(Repository repo, Workspace workspace, IMai
 
     public void Classify(IProgress<PipelineProgress>? progress, CancellationToken ct)
     {
+        ClassifyThreads(repo, null, progress, ct);
+        repo.Db.Checkpoint();   // threading/classification rewrite many rows; keep the WAL small for the next open
+    }
+
+    /// <summary>Classifies the given threads (all when null) with the current rules; manual classifications win.</summary>
+    public static int ClassifyThreads(Repository repo, IReadOnlyCollection<long>? threadIds, IProgress<PipelineProgress>? progress, CancellationToken ct)
+    {
         var rules = repo.LoadRules();
         var classifier = new ThreadClassifier(rules);
         var overrides = repo.GetClassificationOverrides();
-        var ids = repo.GetThreadIds();
+        var ids = threadIds ?? repo.GetThreadIds();
         var results = new List<(long, ClassificationResult)>(1000);
         int n = 0;
         using var c = repo.Db.Open();
@@ -238,6 +245,6 @@ public sealed class IngestionPipeline(Repository repo, Workspace workspace, IMai
         }
         repo.UpdateClassifications(results);
         progress?.Report(new PipelineProgress("classify", "Hoàn tất phân nhóm", ids.Count, ids.Count));
-        repo.Db.Checkpoint();   // threading/classification rewrite many rows; keep the WAL small for the next open
+        return ids.Count;
     }
 }
