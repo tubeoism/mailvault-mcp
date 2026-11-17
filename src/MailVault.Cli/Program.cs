@@ -24,6 +24,9 @@ using MailVault.Ingestion;
 //   MailVault.Cli export [--out <folder>]
 //   MailVault.Cli export-pst [--out file.pst] [--include-pending]  → KEEP emails into a new PST
 //   MailVault.Cli domains [--min N]           → external domains/addresses found, for rule tagging
+//   mailvault verify [--live false] [--files false] [--out report.xlsx]
+//                                             → integrity check: PST ↔ DB reconciliation, .eml store, threads, AI coverage
+//                                               (exit code 0 = clean, 4 = problems found)
 // Options: --workspace <dir> (or env MAILVAULT_WORKSPACE; default D:\Data\email-processing)
 
 Console.OutputEncoding = Encoding.UTF8;
@@ -142,8 +145,21 @@ switch (command)
         Console.WriteLine(JsonSerializer.Serialize(summary, AgentBridge.Json));
         return 0;
     }
+    case "verify":
+    {
+        var svc = new MailVault.Core.Integrity.IntegrityService(repo, workspace, new PstMailSourceFactory());
+        var report = svc.Run(new MailVault.Core.Integrity.IntegrityOptions(
+            CheckEmlFiles: opts.Get("files") != "false", LiveSources: opts.Get("live") != "false"));
+        var outPath = opts.Get("out") ?? Path.Combine(workspace.OutputRoot, $"Reconciliation_Report_{DateTime.Now:yyyyMMdd_HHmm}.xlsx");
+        MailVault.Core.Integrity.IntegrityService.WriteWorkbook(report, outPath);
+        foreach (var ch in report.Checks)
+            Console.WriteLine($"{(ch.Count == 0 ? "OK  " : ch.Severity == MailVault.Core.Integrity.CheckSeverity.Info ? "INFO" : ch.Severity == MailVault.Core.Integrity.CheckSeverity.Warning ? "WARN" : "FAIL")} {ch.Code,-28} {ch.Count,8:N0}  {ch.Description}");
+        Console.WriteLine(report.IsClean ? "Result: OK" : "Result: ATTENTION");
+        Console.WriteLine($"Report: {outPath}");
+        return report.IsClean ? 0 : 4;
+    }
     default:
-        Console.Error.WriteLine($"Unknown command '{command}'. Commands: mcp, progress, claim, submit, release, ingest, classify, domains, export, export-pst");
+        Console.Error.WriteLine($"Unknown command '{command}'. Commands: mcp, progress, claim, submit, release, ingest, classify, domains, export, export-pst, verify");
         return 2;
 }
 

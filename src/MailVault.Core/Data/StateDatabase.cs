@@ -45,6 +45,8 @@ public sealed class StateDatabase
         using var c = Open();
         c.Execute("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)");
         var current = c.ExecuteScalar<long?>("SELECT MAX(version) FROM schema_version") ?? 0;
+        // An existing database is copied before its schema changes, so a failed or unwanted upgrade can be undone.
+        if (current > 0 && current < Migrations.Length) Backup(c, $"before-v{Migrations.Length}");
         for (int v = (int)current; v < Migrations.Length; v++)
         {
             using var tx = c.BeginTransaction();
@@ -53,6 +55,33 @@ public sealed class StateDatabase
             tx.Commit();
         }
         Checkpoint(c);
+    }
+
+    public const string BackupFolder = "backups";
+    public const int BackupsKept = 3;
+
+    /// <summary>
+    /// Consistent copy of the database (<c>VACUUM INTO</c>, safe while other sessions read) into
+    /// <c>backups/mailvault_state_&lt;reason&gt;_&lt;time&gt;.db</c> next to it. Only the newest <see cref="BackupsKept"/> are kept.
+    /// </summary>
+    public string Backup(string reason)
+    {
+        using var c = Open();
+        return Backup(c, reason);
+    }
+
+    private string Backup(SqliteConnection c, string reason)
+    {
+        var dir = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(Path))!, BackupFolder);
+        Directory.CreateDirectory(dir);
+        var safe = string.Concat(reason.Select(ch => char.IsLetterOrDigit(ch) || ch is '-' or '_' ? ch : '-'));
+        var target = System.IO.Path.Combine(dir, $"mailvault_state_{safe}_{DateTime.Now:yyyyMMdd_HHmmss}.db");
+        c.Execute("VACUUM INTO @target", new { target });
+        foreach (var old in new DirectoryInfo(dir).GetFiles("mailvault_state_*.db").OrderByDescending(f => f.CreationTimeUtc).Skip(BackupsKept))
+        {
+            try { old.Delete(); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+        return target;
     }
 
     /// <summary>Copies the WAL into the database and truncates it (best effort: skipped while other sessions read).</summary>
@@ -177,6 +206,84 @@ public sealed class StateDatabase
         ALTER TABLE emails ADD COLUMN text_len INTEGER NOT NULL DEFAULT 0;
         UPDATE emails SET text_len = LENGTH(body_delta) + LENGTH(subject);
         CREATE INDEX ix_emails_stats ON emails(purged, thread_id, text_len);
+        """,
+        // v4: reconciliation with the source. Every item of a PST folder must end up as an occurrence (email), a skip
+        // (non-email item) or an open issue — nothing is dropped silently. A folder is 'done' only when it has no issue.
+        """
+        ALTER TABLE source_folders ADD COLUMN pst_item_count INTEGER NOT NULL DEFAULT -1;
+        ALTER TABLE source_folders ADD COLUMN last_scan_utc TEXT;
+        CREATE TABLE source_skips (
+            source_id INTEGER NOT NULL REFERENCES sources(id),
+            source_key TEXT NOT NULL,
+            folder_path TEXT NOT NULL,
+            message_class TEXT,
+            PRIMARY KEY (source_id, source_key)
+        );
+        CREATE INDEX ix_skips_folder ON source_skips(source_id, folder_path);
+        CREATE TABLE ingest_issues (
+            id INTEGER PRIMARY KEY,
+            source_id INTEGER NOT NULL REFERENCES sources(id),
+            folder_path TEXT NOT NULL,
+            source_key TEXT NOT NULL,
+            kind TEXT NOT NULL CHECK (kind IN ('folder','message','eml')),
+            message TEXT NOT NULL DEFAULT '',
+            attempts INTEGER NOT NULL DEFAULT 1,
+            first_utc TEXT NOT NULL,
+            last_utc TEXT NOT NULL,
+            resolved_utc TEXT,
+            UNIQUE (source_id, folder_path, source_key, kind)
+        );
+        CREATE INDEX ix_issues_open ON ingest_issues(source_id, folder_path) WHERE resolved_utc IS NULL;
+        CREATE INDEX ix_occ_folder ON email_occurrences(source_id, folder_path);
+        -- Folders marked 'done' by earlier versions may hide a folder-level read failure (it was counted as one error).
+        UPDATE source_folders SET status='stale'
+          WHERE source_id IN (SELECT id FROM sources WHERE error_items > 0 OR status <> 'done');
+        UPDATE sources SET status='pending' WHERE status='done' AND error_items > 0;
+        """,
+        // v5: incremental analysis and provenance. Thread ids stay stable across rebuilds (thread_merges records ids that
+        // were folded into another thread); assessments record where they came from (AI or kept-by-default) and with
+        // which model/prompt; threads record the prompt version, whether content was truncated and how many emails the
+        // last analysis covered.
+        """
+        ALTER TABLE threads ADD COLUMN prompt_version TEXT;
+        ALTER TABLE threads ADD COLUMN truncated INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE threads ADD COLUMN analyzed_email_count INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE assessments ADD COLUMN source TEXT NOT NULL DEFAULT 'ai';
+        ALTER TABLE assessments ADD COLUMN model TEXT;
+        ALTER TABLE assessments ADD COLUMN prompt_version TEXT;
+        ALTER TABLE assessments ADD COLUMN assessed_utc TEXT;
+        UPDATE assessments SET source='default_missing'
+          WHERE rationale LIKE 'Không được AI đánh giá%';
+        UPDATE threads SET analyzed_email_count=email_count WHERE analysis_status=2;
+        CREATE TABLE thread_merges (
+            old_id INTEGER PRIMARY KEY,
+            new_id INTEGER NOT NULL,
+            merged_utc TEXT NOT NULL
+        );
+        CREATE INDEX ix_threads_group_status ON threads("group", analysis_status);
+        """,
+        // v6: audit trail of decisions (manual overrides, purge, rule changes…) and no duplicate rules.
+        """
+        CREATE TABLE audit_log (
+            id INTEGER PRIMARY KEY,
+            at_utc TEXT NOT NULL,
+            actor TEXT NOT NULL,
+            action TEXT NOT NULL,
+            entity TEXT NOT NULL DEFAULT '',
+            entity_id TEXT NOT NULL DEFAULT '',
+            detail TEXT NOT NULL DEFAULT ''
+        );
+        CREATE INDEX ix_audit_at ON audit_log(at_utc);
+        DELETE FROM internal_domains WHERE id NOT IN (SELECT MIN(id) FROM internal_domains GROUP BY LOWER(TRIM(domain)));
+        DELETE FROM client_domains WHERE id NOT IN (SELECT MIN(id) FROM client_domains GROUP BY LOWER(TRIM(domain)));
+        DELETE FROM neutral_participants WHERE id NOT IN (SELECT MIN(id) FROM neutral_participants GROUP BY LOWER(TRIM(pattern)));
+        DELETE FROM project_rules WHERE id NOT IN (SELECT MIN(id) FROM project_rules GROUP BY LOWER(TRIM(project_name)), pattern);
+        DELETE FROM internal_topics WHERE id NOT IN (SELECT MIN(id) FROM internal_topics GROUP BY LOWER(TRIM(topic)));
+        CREATE UNIQUE INDEX ux_internal_domains ON internal_domains(LOWER(TRIM(domain)));
+        CREATE UNIQUE INDEX ux_client_domains ON client_domains(LOWER(TRIM(domain)));
+        CREATE UNIQUE INDEX ux_neutral ON neutral_participants(LOWER(TRIM(pattern)));
+        CREATE UNIQUE INDEX ux_project_rules ON project_rules(LOWER(TRIM(project_name)), pattern);
+        CREATE UNIQUE INDEX ux_internal_topics ON internal_topics(LOWER(TRIM(topic)));
         """,
     ];
 }

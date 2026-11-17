@@ -40,6 +40,11 @@ src/MailVault.Cli         `mailvault.exe`: CLI (ingest/classify/domains/export/e
 tests/MailVault.Tests     xUnit
 ```
 - Pipeline: Ingest (PST → `.eml` store + DB) → Threading → Classify (CLIENT > PROJECT > INTERNAL) → AI (IChatClient hoặc MCP) → Review → Export.
+- Các bất biến toàn vẹn — giữ nguyên khi sửa code (có test trong `IntegrityTests`, `VerifyTests`, `IncrementalAnalysisTests`, `SafeguardTests`):
+  - Mỗi item của folder PST phải là một trong ba: email (`email_occurrences`), item không phải email (`source_skips`), hoặc lỗi mở (`ingest_issues`). Folder chỉ được `done` khi không còn lỗi mở.
+  - Dựng lại luồng không đổi thread id và không xoá assessment. Luồng có thêm email chuyển sang `NeedsUpdate`, và chỉ email mới được gửi cho AI.
+  - Đổi rubric hoặc prompt thì nâng `AnalysisPrompt.Version`.
+  - Thay đổi schema phải là một migration mới thêm vào cuối `StateDatabase.Migrations`; không sửa migration cũ. DB được tự sao lưu trước khi nâng cấp.
 - Code vendored trong `src/MailVault.Ingestion/Vendor/XstReader` giữ header bản quyền Ms-PL; ghi chú thay đổi trong `THIRD-PARTY-NOTICES.md`.
 
 ## Lệnh

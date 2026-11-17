@@ -49,22 +49,35 @@ public sealed class AnalysisService(Repository repo)
 
     public int Threshold => int.TryParse(repo.GetSetting("ai.threshold"), out var t) && t is >= 1 and <= 5 ? t : 3;
 
-    public (ThreadRecord Thread, IReadOnlyList<EmailRecord> Emails, string UserPrompt)? BuildPrompt(long threadId)
+    /// <summary>
+    /// Builds the prompt for a thread. A thread that was analysed before only sends its unassessed emails (incremental
+    /// update); <see cref="ThreadPrompt.EmailIds"/> is empty when there is nothing left to assess.
+    /// </summary>
+    public ThreadPrompt? BuildPrompt(long threadId)
     {
         using var c = repo.Db.Open();
         var thread = repo.GetThread(threadId, c);
         if (thread is null) return null;
         var emails = repo.GetThreadEmails(threadId, c);
-        return (thread, emails, AnalysisPrompt.BuildUserPrompt(thread, emails));
+        if (emails.Count == 0) return new ThreadPrompt(thread, emails, new PromptBuild("", [], false, false));
+        IReadOnlyCollection<long>? targets = null;
+        if (thread.ProblemContext is not null)
+        {
+            var assessed = repo.GetAssessedEmailIds(threadId, c);
+            targets = emails.Where(e => !assessed.Contains(e.Id)).Select(e => e.Id).ToList();
+            if (targets.Count == 0) return new ThreadPrompt(thread, emails, new PromptBuild("", [], true, false));
+        }
+        return new ThreadPrompt(thread, emails, AnalysisPrompt.Build(thread, emails, targets));
     }
 
-    /// <summary>Validates and stores an analysis; returns ids the model skipped (stored as KEEP/3).</summary>
+    /// <summary>Validates and stores an analysis; returns ids the model skipped (stored as KEEP/3, marked default_missing).</summary>
     public IReadOnlyList<long> Submit(long threadId, ThreadAnalysis analysis, string modelLabel, long? inTok = null, long? outTok = null)
     {
-        var thread = repo.GetThread(threadId) ?? throw new AnalysisValidationException($"Thread {threadId} not found.");
-        var ids = repo.GetThreadEmails(threadId).Select(e => e.Id).ToList();
-        var v = AnalysisValidator.Validate(analysis, ids, Threshold, allowMissing: true);
-        repo.SaveAnalysis(thread.Id, v.ProblemContext, v.ProfessionalExchangeJson, modelLabel, v.Assessments, inTok, outTok);
+        var built = BuildPrompt(threadId) ?? throw new AnalysisValidationException($"Thread {threadId} not found.");
+        if (built.EmailIds.Count == 0) { repo.MarkAnalysisDone(threadId); return []; }
+        var v = AnalysisValidator.Validate(analysis, built.EmailIds, Threshold, allowMissing: true);
+        repo.SaveAnalysis(threadId, v.ProblemContext, v.ProfessionalExchangeJson, v.Assessments,
+            new Repository.AnalysisMeta(modelLabel, AnalysisPrompt.Version, built.Prompt.Truncated, built.Prompt.Incremental, inTok, outTok));
         return v.MissingEmailIds;
     }
 
@@ -129,8 +142,13 @@ public sealed class AnalysisService(Repository repo)
 
     private async Task<(Outcome, string?)> AnalyzeOneAsync(IThreadAnalyzer analyzer, string system, long threadId, CancellationToken ct)
     {
-        var built = BuildPrompt(threadId);
-        if (built is null) return (Outcome.Failed, null);
+        var b = BuildPrompt(threadId);
+        if (b is not { } built) return (Outcome.Failed, null);
+        if (built.EmailIds.Count == 0)
+        {
+            repo.MarkAnalysisDone(threadId);            // every email is assessed already: nothing to send
+            return (Outcome.Saved, null);
+        }
         Exception? last = null;
         int attempt = 0, rateLimitWaits = 0;
         while (attempt < 3)
@@ -138,11 +156,12 @@ public sealed class AnalysisService(Repository repo)
             attempt++;
             try
             {
-                var (analysis, inTok, outTok) = await analyzer.AnalyzeAsync(system, built.Value.UserPrompt, ct);
-                var ids = built.Value.Emails.Select(e => e.Id).ToList();
-                // First attempts demand complete coverage; the last one accepts gaps (kept by default).
-                var v = AnalysisValidator.Validate(analysis, ids, Threshold, allowMissing: attempt == 3);
-                repo.SaveAnalysis(threadId, v.ProblemContext, v.ProfessionalExchangeJson, analyzer.ModelLabel, v.Assessments, inTok, outTok);
+                var (analysis, inTok, outTok) = await analyzer.AnalyzeAsync(system, built.UserPrompt, ct);
+                // First attempts demand complete coverage; the last one accepts gaps (kept by default, flagged for review).
+                var v = AnalysisValidator.Validate(analysis, built.EmailIds, Threshold, allowMissing: attempt == 3);
+                repo.SaveAnalysis(threadId, v.ProblemContext, v.ProfessionalExchangeJson, v.Assessments,
+                    new Repository.AnalysisMeta(analyzer.ModelLabel, AnalysisPrompt.Version, built.Prompt.Truncated,
+                        built.Prompt.Incremental, inTok, outTok));
                 return (Outcome.Saved, null);
             }
             catch (OperationCanceledException) { throw; }
@@ -184,6 +203,13 @@ public sealed class AnalysisService(Repository repo)
         var cost = input / 1_000_000m * s.InputPricePerMTok + output / 1_000_000m * s.OutputPricePerMTok;
         return new CostEstimate(threads, emails, input, output, decimal.Round(cost, 2));
     }
+}
+
+/// <summary>A thread, its live emails and the prompt to send (only the emails in <see cref="EmailIds"/> are assessed).</summary>
+public readonly record struct ThreadPrompt(ThreadRecord Thread, IReadOnlyList<EmailRecord> Emails, PromptBuild Prompt)
+{
+    public string UserPrompt => Prompt.Text;
+    public IReadOnlyList<long> EmailIds => Prompt.EmailIds;
 }
 
 public sealed record CostEstimate(long Threads, long Emails, long InputTokens, long OutputTokens, decimal UsdCost);

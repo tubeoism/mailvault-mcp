@@ -34,20 +34,35 @@ public sealed class FakeMailSource(string path, Dictionary<string, List<SourceMe
     public string Path { get; } = path;
     public int ReadCount { get; private set; }
     public Func<SourceMessage, bool>? FailWhen { get; set; }
+    /// <summary>Messages for which the source reports a read error (the read continues).</summary>
+    public Func<SourceMessage, bool>? ErrorWhen { get; set; }
+    /// <summary>Folders that cannot be listed at all.</summary>
+    public HashSet<string> BrokenFolders { get; } = [];
+    public Dictionary<string, List<SourceMessage>> Folders => folders;
 
     public IReadOnlyList<SourceFolder> GetFolders() =>
         folders.Select(kv => new SourceFolder(kv.Key, kv.Value.Count, kv.Key)).ToList();
 
     public IEnumerable<SourceReadResult> ReadFolder(SourceFolder folder, IReadOnlySet<string> skipKeys, CancellationToken ct)
     {
+        if (BrokenFolders.Contains(folder.Path))
+        {
+            yield return new SourceReadResult(null, false, "simulated folder failure", "folder:" + folder.Path, FolderError: true);
+            yield break;
+        }
         foreach (var m in folders[(string)folder.Handle])
         {
             if (skipKeys.Contains(m.SourceKey)) continue;
             ReadCount++;
             if (FailWhen?.Invoke(m) == true) throw new InvalidOperationException("simulated crash");
+            if (ErrorWhen?.Invoke(m) == true)
+            {
+                yield return new SourceReadResult(null, false, "simulated read error", m.SourceKey);
+                continue;
+            }
             if (m.MessageClass is { } c && !c.StartsWith("IPM.Note", StringComparison.Ordinal))
             {
-                yield return new SourceReadResult(null, true, null, m.SourceKey);
+                yield return new SourceReadResult(null, true, null, m.SourceKey, c);
                 continue;
             }
             yield return new SourceReadResult(new SourceEnvelope(m, s =>

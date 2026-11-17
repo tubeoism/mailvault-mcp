@@ -163,6 +163,12 @@
     <sys:String x:Key="Ingest.ScanDone">Hoàn tất: {0:N0} email duy nhất, {1:N0} luồng hội thoại.</sys:String>
     <sys:String x:Key="Ingest.ReclassifyDone">Đã phân nhóm lại: {0:N0} khách hàng · {1:N0} dự án · {2:N0} nội bộ.</sys:String>
     <sys:String x:Key="Ingest.SourcesCard">Các file nguồn</sys:String>
+    <sys:String x:Key="Ingest.Verify">Kiểm tra toàn vẹn</sys:String>
+    <sys:String x:Key="Ingest.VerifyTooltip">Đối chiếu từng folder trong file .pst (chỉ đọc) với kho email, kiểm tra file .eml, luồng hội thoại và độ phủ AI; xuất Reconciliation_Report.xlsx</sys:String>
+    <sys:String x:Key="Ingest.Verifying">Đang kiểm tra toàn vẹn dữ liệu…</sys:String>
+    <sys:String x:Key="Ingest.VerifyClean">Dữ liệu khớp: mọi item trong .pst đã được ghi nhận.</sys:String>
+    <sys:String x:Key="Ingest.VerifyProblems">Có điểm cần xử lý — xem chi tiết trong báo cáo:</sys:String>
+    <sys:String x:Key="Ingest.OpenReport">Mở báo cáo</sys:String>
     <sys:String x:Key="Ingest.EmptySources">Chưa quét file nào. Chọn file ở bước 1 rồi bấm “Quét &amp; phân nhóm”.</sys:String>
     <sys:String x:Key="Ingest.Col.Status">Trạng thái</sys:String>
     <sys:String x:Key="Ingest.Col.Total">Tổng mục</sys:String>
@@ -227,6 +233,8 @@
     <sys:String x:Key="Review.ToggleTooltip">Bấm để chuyển GIỮ ⇄ XÓA</sys:String>
     <sys:String x:Key="Review.NotAnalysed">Chưa phân tích</sys:String>
     <sys:String x:Key="Review.NotAnalysedHint">Luồng này chưa được AI phân tích. Chạy phân tích ở bước 2.</sys:String>
+    <sys:String x:Key="Review.NeedsUpdateHint">Luồng có email mới chưa được AI chấm. Chạy phân tích ở bước 2 — chỉ các email mới (kèm tóm tắt cũ) được gửi cho AI.</sys:String>
+    <sys:String x:Key="Review.DefaultKeep">AI bỏ sót email này — đang giữ mặc định, nên duyệt tay</sys:String>
     <sys:String x:Key="Review.Empty">Chọn một luồng ở danh sách bên trái để xem chi tiết.</sys:String>
     <sys:String x:Key="Review.EmptyEmail">Chọn một email để xem nội dung gốc.</sys:String>
     <sys:String x:Key="Review.From">Từ</sys:String>

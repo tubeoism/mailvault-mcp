@@ -4,7 +4,8 @@ public enum ThreadGroup { Unclassified = 0, Client = 1, Project = 2, Internal = 
 
 public enum Disposition { Keep, Delete }
 
-public enum AnalysisStatus { Pending = 0, Leased = 1, Done = 2, Failed = 3, Skipped = 4 }
+/// <summary>NeedsUpdate = analysed before, then the thread gained emails: only those are sent to the AI, with the summary.</summary>
+public enum AnalysisStatus { Pending = 0, Leased = 1, Done = 2, Failed = 3, Skipped = 4, NeedsUpdate = 5 }
 
 /// <summary>A message as produced by an <see cref="Ingestion.IMailSource"/> (one physical copy in one source file).</summary>
 public sealed class SourceMessage
@@ -91,6 +92,9 @@ public sealed class ThreadRecord
     public string? ProfessionalExchangeJson { get; set; }
     public string? AnalysisModel { get; set; }
     public string? AnalysisError { get; set; }
+    public string? PromptVersion { get; set; }
+    public bool Truncated { get; set; }
+    public int AnalyzedEmailCount { get; set; }
 
     public string EntityName => Group switch
     {
@@ -109,7 +113,16 @@ public sealed class EmailAssessment
     public string Rationale { get; set; } = "";
     public Disposition? OverrideDisposition { get; set; }
     public DateTime? OverrideUtc { get; set; }
+    /// <summary>"ai" = scored by the model; "default_missing" = the model skipped it, kept by default (review manually).</summary>
+    public string Source { get; set; } = SourceAi;
+    public string? Model { get; set; }
+    public string? PromptVersion { get; set; }
+    public DateTime? AssessedUtc { get; set; }
     public Disposition EffectiveDisposition => OverrideDisposition ?? AiDisposition;
+    public bool IsDefaultKeep => Source == SourceDefaultMissing;
+
+    public const string SourceAi = "ai";
+    public const string SourceDefaultMissing = "default_missing";
 }
 
 // ---------- Rules ----------
