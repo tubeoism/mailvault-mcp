@@ -17,7 +17,8 @@
 #endif
 
 #define MyAppName "Mail Vault CLI"
-#define MyAppExeName "MailVault.exe"
+; Desktop exe must differ from mailvault.exe: Windows file names are case-insensitive and both install into {app}.
+#define MyAppExeName "MailVaultApp.exe"
 #define MyCliExeName "mailvault.exe"
 #define MyAppPublisher "Mail Vault CLI"
 

@@ -76,7 +76,7 @@ build.bat                    # build → test → publish 2 file exe → tạo b
 build.bat --skip-tests       # bỏ qua test
 build.bat --no-installer     # chỉ publish
 ```
-- Kết quả: `artifacts\publish\desktop\MailVault.exe`, `artifacts\publish\cli\mailvault.exe` (self-contained, single file)
+- Kết quả: `artifacts\publish\desktop\MailVaultApp.exe`, `artifacts\publish\cli\mailvault.exe` (self-contained, single file)
   và `artifacts\installer\MailVault-CLI-Setup-<phiên bản>-x64.exe`.
 - Bộ cài cần **Inno Setup 6** (https://jrsoftware.org/isdl.php). `build.bat` tìm `ISCC.exe` theo biến `ISCC`, PATH,
   rồi thư mục cài mặc định; nếu không có, vẫn publish xong và in hướng dẫn.
