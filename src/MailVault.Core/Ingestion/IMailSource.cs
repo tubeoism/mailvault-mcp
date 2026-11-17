@@ -7,7 +7,12 @@ public sealed record SourceFolder(string Path, int ItemCount, object Handle);
 /// <summary>A message read from a source plus a lazy writer that serialises it (with attachments) as RFC 822 .eml.</summary>
 public sealed record SourceEnvelope(SourceMessage Message, Action<Stream> WriteEml);
 
-public sealed record SourceReadResult(SourceEnvelope? Envelope, bool Skipped, string? Error, string SourceKey);
+/// <summary>
+/// Outcome of reading one item. <see cref="Skipped"/> = not an email (calendar, contact…, class in <see cref="MessageClass"/>);
+/// <see cref="FolderError"/> = the folder itself could not be read, so none of its items were seen.
+/// </summary>
+public sealed record SourceReadResult(SourceEnvelope? Envelope, bool Skipped, string? Error, string SourceKey,
+    string? MessageClass = null, bool FolderError = false);
 
 /// <summary>Read-only mail archive (e.g. a .pst file). Implementations must never write to the source.</summary>
 public interface IMailSource : IDisposable

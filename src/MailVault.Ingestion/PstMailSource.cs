@@ -72,7 +72,7 @@ public sealed class PstMailSource : IMailSource
         catch (Exception ex) { folderError = $"Folder '{folder.Path}': {ex.Message}"; }
         if (messages is null)
         {
-            yield return new SourceReadResult(null, false, folderError, "folder:" + folder.Path);
+            yield return new SourceReadResult(null, false, folderError, "folder:" + folder.Path, FolderError: true);
             yield break;
         }
 
@@ -92,7 +92,7 @@ public sealed class PstMailSource : IMailSource
                 var cls = m.MessageClass;
                 if (cls is not null && !cls.StartsWith("IPM.Note", StringComparison.OrdinalIgnoreCase))
                 {
-                    yield return new SourceReadResult(null, true, null, key);
+                    yield return new SourceReadResult(null, true, null, key, cls);
                     continue;
                 }
 
@@ -102,7 +102,7 @@ public sealed class PstMailSource : IMailSource
                     _xst.ReadMessageDetails(m);
                     cls ??= GetString(m, TagMessageClass);
                     if (cls is not null && !cls.StartsWith("IPM.Note", StringComparison.OrdinalIgnoreCase))
-                        result = new SourceReadResult(null, true, null, key);
+                        result = new SourceReadResult(null, true, null, key, cls);
                     else
                     {
                         var sm = Map(m, folder.Path, key);

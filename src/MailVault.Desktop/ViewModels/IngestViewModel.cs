@@ -91,7 +91,7 @@ public sealed partial class IngestViewModel : ObservableObject
             pipeline.BuildThreads(progress);
             pipeline.Classify(progress, ct);
         });
-        var failed = _state.Repo.GetSources().Where(s => s.Status == "failed").ToList();
+        var failed = _state.Repo.GetSources().Where(s => s.Status is "failed" or "partial").ToList();
         if (failed.Count > 0)
             _ui.Error(Loc.T("Ingest.SomeFailed"), string.Join("\n\n", failed.Select(f => $"{System.IO.Path.GetFileName(f.Path)}: {f.LastError}")));
         else

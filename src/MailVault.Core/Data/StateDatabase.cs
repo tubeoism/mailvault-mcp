@@ -178,5 +178,38 @@ public sealed class StateDatabase
         UPDATE emails SET text_len = LENGTH(body_delta) + LENGTH(subject);
         CREATE INDEX ix_emails_stats ON emails(purged, thread_id, text_len);
         """,
+        // v4: reconciliation with the source. Every item of a PST folder must end up as an occurrence (email), a skip
+        // (non-email item) or an open issue — nothing is dropped silently. A folder is 'done' only when it has no issue.
+        """
+        ALTER TABLE source_folders ADD COLUMN pst_item_count INTEGER NOT NULL DEFAULT -1;
+        ALTER TABLE source_folders ADD COLUMN last_scan_utc TEXT;
+        CREATE TABLE source_skips (
+            source_id INTEGER NOT NULL REFERENCES sources(id),
+            source_key TEXT NOT NULL,
+            folder_path TEXT NOT NULL,
+            message_class TEXT,
+            PRIMARY KEY (source_id, source_key)
+        );
+        CREATE INDEX ix_skips_folder ON source_skips(source_id, folder_path);
+        CREATE TABLE ingest_issues (
+            id INTEGER PRIMARY KEY,
+            source_id INTEGER NOT NULL REFERENCES sources(id),
+            folder_path TEXT NOT NULL,
+            source_key TEXT NOT NULL,
+            kind TEXT NOT NULL CHECK (kind IN ('folder','message','eml')),
+            message TEXT NOT NULL DEFAULT '',
+            attempts INTEGER NOT NULL DEFAULT 1,
+            first_utc TEXT NOT NULL,
+            last_utc TEXT NOT NULL,
+            resolved_utc TEXT,
+            UNIQUE (source_id, folder_path, source_key, kind)
+        );
+        CREATE INDEX ix_issues_open ON ingest_issues(source_id, folder_path) WHERE resolved_utc IS NULL;
+        CREATE INDEX ix_occ_folder ON email_occurrences(source_id, folder_path);
+        -- Folders marked 'done' by earlier versions may hide a folder-level read failure (it was counted as one error).
+        UPDATE source_folders SET status='stale'
+          WHERE source_id IN (SELECT id FROM sources WHERE error_items > 0 OR status <> 'done');
+        UPDATE sources SET status='pending' WHERE status='done' AND error_items > 0;
+        """,
     ];
 }

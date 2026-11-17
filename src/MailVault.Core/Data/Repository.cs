@@ -20,6 +20,21 @@ public sealed class SourceInfo
     public string? LastError { get; set; }
 }
 
+/// <summary>Something read from a source that is not (yet) stored: a folder or message that failed, or a missing .eml.</summary>
+public sealed class IngestIssue
+{
+    public long Id { get; set; }
+    public long SourceId { get; set; }
+    public string SourcePath { get; set; } = "";
+    public string FolderPath { get; set; } = "";
+    public string SourceKey { get; set; } = "";
+    public string Kind { get; set; } = "";
+    public string Message { get; set; } = "";
+    public int Attempts { get; set; }
+    public DateTime FirstUtc { get; set; }
+    public DateTime LastUtc { get; set; }
+}
+
 public sealed class PipelineStats
 {
     public long Sources { get; set; }
@@ -128,8 +143,15 @@ public sealed class Repository
         if (e is not null)
         {
             if (e.SizeBytes != size || Math.Abs((e.ModifiedUtc - modifiedUtc).TotalSeconds) > 2)
+            {
+                // The file changed (Outlook added/moved mail): every folder is re-read. Keys already ingested or skipped
+                // are not read again, so only new items cost time.
+                using var tx = c.BeginTransaction();
                 c.Execute("UPDATE sources SET size_bytes=@size, modified_utc=@modifiedUtc, status='pending' WHERE id=@id",
-                    new { size, modifiedUtc, id = e.Id });
+                    new { size, modifiedUtc, id = e.Id }, tx);
+                c.Execute("UPDATE source_folders SET status='stale' WHERE source_id=@id", new { id = e.Id }, tx);
+                tx.Commit();
+            }
             return e.Id;
         }
         return c.ExecuteScalar<long>(
@@ -156,7 +178,7 @@ public sealed class Repository
             UPDATE sources SET status=@status,
               last_error = CASE WHEN @status IN ('running','done') THEN @error ELSE COALESCE(@error,last_error) END,
               started_utc = CASE WHEN @status='running' AND started_utc IS NULL THEN @now ELSE started_utc END,
-              finished_utc = CASE WHEN @status IN ('done','failed') THEN @now ELSE finished_utc END
+              finished_utc = CASE WHEN @status IN ('done','partial','failed') THEN @now ELSE finished_utc END
             WHERE id=@id
             """, new { id, status, error, now = DateTime.UtcNow });
     }
@@ -177,53 +199,154 @@ public sealed class Repository
         c.Execute("UPDATE sources SET total_items=@total WHERE id=@id", new { id, total });
     }
 
-    public HashSet<string> GetDoneFolders(long sourceId)
+    /// <summary>
+    /// Folders that need no reading: fully accounted for ('done') and with the same item count as when they were scanned
+    /// (-1 = scanned by a version that did not record the count).
+    /// </summary>
+    public HashSet<string> GetDoneFolders(long sourceId, IReadOnlyDictionary<string, int>? currentCounts = null)
     {
         using var c = Db.Open();
-        return c.Query<string>("SELECT folder_path FROM source_folders WHERE source_id=@sourceId AND status='done'", new { sourceId })
+        return c.Query<(string Path, long Count)>(
+                "SELECT folder_path, pst_item_count FROM source_folders WHERE source_id=@sourceId AND status='done'", new { sourceId })
+            .Where(f => currentCounts is null || f.Count < 0 || !currentCounts.TryGetValue(f.Path, out var n) || n == f.Count)
+            .Select(f => f.Path)
             .ToHashSet(StringComparer.Ordinal);
     }
 
+    /// <summary>
+    /// Items of a folder that need not be read again: ingested emails and recorded non-email items. Emails whose .eml
+    /// could not be written are read again so the file can be recreated.
+    /// </summary>
     public HashSet<string> GetIngestedKeys(long sourceId, string folderPath)
     {
         using var c = Db.Open();
-        return c.Query<string>("SELECT source_key FROM email_occurrences WHERE source_id=@sourceId AND folder_path=@folderPath",
-            new { sourceId, folderPath }).ToHashSet(StringComparer.Ordinal);
+        return c.Query<string>("""
+            SELECT source_key FROM email_occurrences WHERE source_id=@sourceId AND folder_path=@folderPath
+              AND source_key NOT IN (SELECT source_key FROM ingest_issues
+                                     WHERE source_id=@sourceId AND folder_path=@folderPath AND kind='eml' AND resolved_utc IS NULL)
+            UNION
+            SELECT source_key FROM source_skips WHERE source_id=@sourceId AND folder_path=@folderPath
+            """, new { sourceId, folderPath }).ToHashSet(StringComparer.Ordinal);
     }
 
-    public void MarkFolderDone(long sourceId, string folderPath, int count) =>
-        SqliteBusy.Retry(() => MarkFolderDoneCore(sourceId, folderPath, count));
+    /// <summary>
+    /// Closes a folder scan. A folder is 'done' only when it was read and has no open issue; otherwise it stays
+    /// 'partial'/'failed' and is read again (skipping what is already stored) on the next scan.
+    /// </summary>
+    public string FinishFolder(long sourceId, string folderPath, int pstItemCount, string? folderError) =>
+        SqliteBusy.Retry(() => FinishFolderCore(sourceId, folderPath, pstItemCount, folderError));
 
-    private void MarkFolderDoneCore(long sourceId, string folderPath, int count)
-    {
-        using var c = Db.Open();
-        c.Execute("""
-            INSERT INTO source_folders(source_id,folder_path,status,item_count) VALUES(@sourceId,@folderPath,'done',@count)
-            ON CONFLICT(source_id,folder_path) DO UPDATE SET status='done', item_count=excluded.item_count
-            """, new { sourceId, folderPath, count });
-    }
-
-    // ------------------------------------------------------------------ ingestion batch
-    public sealed record IngestItem(EmailRecord Email, string SourceKey, string FolderPath, Action<string>? WriteEml);
-    public sealed record BatchResult(int New, int Duplicates);
-
-    /// <summary>Inserts a batch atomically; duplicates (same content hash) only record an occurrence.</summary>
-    public BatchResult IngestBatch(long sourceId, IReadOnlyList<IngestItem> items, int skipped, int errors) =>
-        SqliteBusy.Retry(() => IngestBatchCore(sourceId, items, skipped, errors));
-
-    private BatchResult IngestBatchCore(long sourceId, IReadOnlyList<IngestItem> items, int skipped, int errors)
+    private string FinishFolderCore(long sourceId, string folderPath, int pstItemCount, string? folderError)
     {
         using var c = Db.Open();
         using var tx = c.BeginTransaction();
+        var now = DateTime.UtcNow;
+        if (folderError is not null)
+            UpsertIssue(c, tx, sourceId, folderPath, "folder:" + folderPath, "folder", folderError, now);
+        else
+            c.Execute("""
+                UPDATE ingest_issues SET resolved_utc=@now
+                WHERE source_id=@sourceId AND folder_path=@folderPath AND kind='folder' AND resolved_utc IS NULL
+                """, new { sourceId, folderPath, now }, tx);
+        var open = c.ExecuteScalar<long>("""
+            SELECT COUNT(*) FROM ingest_issues WHERE source_id=@sourceId AND folder_path=@folderPath AND resolved_utc IS NULL
+            """, new { sourceId, folderPath }, tx);
+        var status = folderError is not null ? "failed" : open > 0 ? "partial" : "done";
+        var accounted = c.ExecuteScalar<long>("""
+            SELECT (SELECT COUNT(*) FROM email_occurrences WHERE source_id=@sourceId AND folder_path=@folderPath)
+                 + (SELECT COUNT(*) FROM source_skips WHERE source_id=@sourceId AND folder_path=@folderPath)
+            """, new { sourceId, folderPath }, tx);
+        c.Execute("""
+            INSERT INTO source_folders(source_id,folder_path,status,item_count,pst_item_count,last_scan_utc)
+            VALUES(@sourceId,@folderPath,@status,@accounted,@pstItemCount,@now)
+            ON CONFLICT(source_id,folder_path) DO UPDATE SET status=excluded.status, item_count=excluded.item_count,
+              pst_item_count=excluded.pst_item_count, last_scan_utc=excluded.last_scan_utc
+            """, new { sourceId, folderPath, status, accounted, pstItemCount, now }, tx);
+        tx.Commit();
+        return status;
+    }
+
+    /// <summary>Recomputes a source's counters from the stored facts (occurrences, skips, open issues).</summary>
+    public void RefreshSourceCounters(long sourceId) => SqliteBusy.Retry(() =>
+    {
+        using var c = Db.Open();
+        c.Execute("""
+            UPDATE sources SET
+              skipped_items = (SELECT COUNT(*) FROM source_skips WHERE source_id=@sourceId),
+              error_items = (SELECT COUNT(*) FROM ingest_issues WHERE source_id=@sourceId AND resolved_utc IS NULL),
+              processed_items = (SELECT COUNT(*) FROM email_occurrences WHERE source_id=@sourceId)
+                              + (SELECT COUNT(*) FROM source_skips WHERE source_id=@sourceId)
+                              + (SELECT COUNT(*) FROM ingest_issues WHERE source_id=@sourceId AND kind='message' AND resolved_utc IS NULL)
+            WHERE id=@sourceId
+            """, new { sourceId });
+    });
+
+    public IReadOnlyList<IngestIssue> GetOpenIssues(long? sourceId = null)
+    {
+        using var c = Db.Open();
+        return c.Query<IngestIssue>("""
+            SELECT i.id, i.source_id, s.path AS source_path, i.folder_path, i.source_key, i.kind, i.message, i.attempts,
+                   i.first_utc, i.last_utc
+            FROM ingest_issues i JOIN sources s ON s.id=i.source_id
+            WHERE i.resolved_utc IS NULL AND (@sourceId IS NULL OR i.source_id=@sourceId)
+            ORDER BY s.path, i.folder_path, i.source_key
+            """, new { sourceId }).ToList();
+    }
+
+    private static void UpsertIssue(IDbConnection c, IDbTransaction tx, long sourceId, string folderPath, string sourceKey,
+        string kind, string message, DateTime now) =>
+        c.Execute("""
+            INSERT INTO ingest_issues(source_id,folder_path,source_key,kind,message,first_utc,last_utc)
+            VALUES(@sourceId,@folderPath,@sourceKey,@kind,@message,@now,@now)
+            ON CONFLICT(source_id,folder_path,source_key,kind) DO UPDATE SET message=excluded.message,
+              attempts=attempts+1, last_utc=excluded.last_utc, resolved_utc=NULL
+            """, new { sourceId, folderPath, sourceKey, kind, message, now }, tx);
+
+    // ------------------------------------------------------------------ ingestion batch
+    /// <summary>An email to store. <see cref="WriteEml"/> writes the .eml to the given relative path; false = failed.</summary>
+    public sealed record IngestItem(EmailRecord Email, string SourceKey, string FolderPath, Func<string, bool>? WriteEml);
+    public sealed record SkippedItem(string SourceKey, string? MessageClass);
+    public sealed record FailedItem(string SourceKey, string Error);
+    public sealed record BatchResult(int New, int Duplicates);
+
+    /// <summary>
+    /// Records a batch of one folder atomically: new emails, duplicates (same content hash → only an occurrence),
+    /// non-email items and read errors. Items read successfully resolve their earlier issues.
+    /// </summary>
+    public BatchResult IngestBatch(long sourceId, string folderPath, IReadOnlyList<IngestItem> items,
+        IReadOnlyList<SkippedItem>? skipped = null, IReadOnlyList<FailedItem>? errors = null) =>
+        SqliteBusy.Retry(() => IngestBatchCore(sourceId, folderPath, items, skipped ?? [], errors ?? []));
+
+    private sealed class ExistingEmail
+    {
+        public long Id { get; set; }
+        public string? EmlPath { get; set; }
+        public long Purged { get; set; }
+    }
+
+    private BatchResult IngestBatchCore(long sourceId, string folderPath, IReadOnlyList<IngestItem> items,
+        IReadOnlyList<SkippedItem> skipped, IReadOnlyList<FailedItem> errors)
+    {
+        using var c = Db.Open();
+        using var tx = c.BeginTransaction();
+        var now = DateTime.UtcNow;
         int added = 0, dups = 0;
         foreach (var it in items)
         {
             var e = it.Email;
-            var existingId = c.ExecuteScalar<long?>("SELECT id FROM emails WHERE content_hash=@ContentHash", e, tx);
+            var existing = c.QuerySingleOrDefault<ExistingEmail>(
+                "SELECT id, eml_path, purged FROM emails WHERE content_hash=@ContentHash", e, tx);
             long id;
-            if (existingId is { } ex)
+            bool emlOk = true;
+            if (existing is not null)
             {
-                id = ex; dups++;
+                id = existing.Id; dups++;
+                // Heal a missing .eml (an earlier write failed) from this copy. Purged emails stay purged.
+                if (existing.Purged == 0 && existing.EmlPath is null && it.WriteEml is not null && e.EmlPath is not null)
+                {
+                    emlOk = it.WriteEml(e.EmlPath);
+                    if (emlOk) c.Execute("UPDATE emails SET eml_path=@p WHERE id=@id", new { p = e.EmlPath, id }, tx);
+                }
             }
             else
             {
@@ -237,17 +360,38 @@ public sealed class Repository
                     RETURNING id
                     """, e, tx);
                 added++;
-                it.WriteEml?.Invoke(e.EmlPath!);
+                if (it.WriteEml is not null && e.EmlPath is not null)
+                {
+                    emlOk = it.WriteEml(e.EmlPath);
+                    if (!emlOk) c.Execute("UPDATE emails SET eml_path=NULL WHERE id=@id", new { id }, tx);
+                }
             }
             c.Execute("""
                 INSERT OR IGNORE INTO email_occurrences(email_id,source_id,source_key,folder_path)
                 VALUES(@id,@sourceId,@SourceKey,@FolderPath)
                 """, new { id, sourceId, it.SourceKey, it.FolderPath }, tx);
+            c.Execute("""
+                UPDATE ingest_issues SET resolved_utc=@now
+                WHERE source_id=@sourceId AND folder_path=@folderPath AND source_key=@SourceKey AND resolved_utc IS NULL
+                  AND (kind='message' OR (kind='eml' AND @emlOk))
+                """, new { sourceId, folderPath, it.SourceKey, now, emlOk }, tx);
+            if (!emlOk)
+                UpsertIssue(c, tx, sourceId, folderPath, it.SourceKey, "eml", ".eml could not be written (see ingest log)", now);
         }
+        c.Execute("""
+            INSERT OR IGNORE INTO source_skips(source_id,source_key,folder_path,message_class)
+            VALUES(@sourceId,@SourceKey,@folderPath,@MessageClass)
+            """, skipped.Select(s => new { sourceId, s.SourceKey, folderPath, s.MessageClass }), tx);
+        c.Execute("""
+            UPDATE ingest_issues SET resolved_utc=@now
+            WHERE source_id=@sourceId AND folder_path=@folderPath AND source_key=@SourceKey AND kind='message' AND resolved_utc IS NULL
+            """, skipped.Select(s => new { sourceId, folderPath, s.SourceKey, now }), tx);
+        foreach (var f in errors)
+            UpsertIssue(c, tx, sourceId, folderPath, f.SourceKey, "message", f.Error, now);
         c.Execute("""
             UPDATE sources SET processed_items=processed_items+@n, duplicate_items=duplicate_items+@dups,
               skipped_items=skipped_items+@skipped, error_items=error_items+@errors WHERE id=@sourceId
-            """, new { n = items.Count, dups, skipped, errors, sourceId }, tx);
+            """, new { n = items.Count + skipped.Count + errors.Count, dups, skipped = skipped.Count, errors = errors.Count, sourceId }, tx);
         tx.Commit();
         return new BatchResult(added, dups);
     }

@@ -69,36 +69,48 @@ public sealed class IngestionPipeline(Repository repo, Workspace workspace, IMai
             var folders = src.GetFolders();
             var sourceTotal = folders.Sum(f => (long)f.ItemCount);
             repo.SetSourceTotal(sourceId, sourceTotal);
-            var doneFolders = repo.GetDoneFolders(sourceId);
+            var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var f in folders) counts[f.Path] = counts.GetValueOrDefault(f.Path) + f.ItemCount;
+            var doneFolders = repo.GetDoneFolders(sourceId, counts);
             report(folders.Where(f => doneFolders.Contains(f.Path)).Sum(f => (long)f.ItemCount), sourceTotal, name);
 
+            bool complete = true;
             foreach (var folder in folders)
             {
                 if (doneFolders.Contains(folder.Path)) continue;
                 var already = repo.GetIngestedKeys(sourceId, folder.Path);
-                report(already.Count, 0, $"{name} › {folder.Path}");
+                report(Math.Min(already.Count, folder.ItemCount), 0, $"{name} › {folder.Path}");
 
                 var batch = new List<Repository.IngestItem>(BatchSize);
-                int skipped = 0, errors = 0, count = already.Count;
+                var skipped = new List<Repository.SkippedItem>();
+                var errors = new List<Repository.FailedItem>();
+                string? folderError = null;
 
                 void Flush()
                 {
-                    if (batch.Count == 0 && skipped == 0 && errors == 0) return;
-                    repo.IngestBatch(sourceId, batch, skipped, errors);
-                    report(batch.Count + skipped + errors, 0, $"{name} › {folder.Path}");
-                    batch.Clear(); skipped = 0; errors = 0;
+                    if (batch.Count == 0 && skipped.Count == 0 && errors.Count == 0) return;
+                    repo.IngestBatch(sourceId, folder.Path, batch, skipped, errors);
+                    report(batch.Count + skipped.Count + errors.Count, 0, $"{name} › {folder.Path}");
+                    batch.Clear(); skipped.Clear(); errors.Clear();
                 }
 
                 foreach (var r in src.ReadFolder(folder, already, ct))
                 {
                     pause?.WaitIfPaused(ct);
                     ct.ThrowIfCancellationRequested();
-                    count++;
-                    if (r.Skipped) { skipped++; }
+                    if (r.FolderError)
+                    {
+                        // The folder could not be listed: nothing in it was seen. Never mark it done.
+                        folderError = r.Error ?? "folder could not be read";
+                        workspace.Log("ingest", $"[{name}] FOLDER {folder.Path}: {folderError}");
+                        continue;
+                    }
+                    if (r.Skipped) skipped.Add(new Repository.SkippedItem(r.SourceKey, r.MessageClass));
                     else if (r.Error is not null || r.Envelope is null)
                     {
-                        errors++;
-                        workspace.Log("ingest", $"[{name}] {r.Error}");
+                        var error = r.Error ?? "message could not be read";
+                        errors.Add(new Repository.FailedItem(r.SourceKey, error));
+                        workspace.Log("ingest", $"[{name}] {error}");
                     }
                     else
                     {
@@ -106,12 +118,14 @@ public sealed class IngestionPipeline(Repository repo, Workspace workspace, IMai
                         var email = EmailFactory.Create(env.Message);
                         batch.Add(new Repository.IngestItem(email, r.SourceKey, folder.Path, rel => WriteEml(env, rel, name)));
                     }
-                    if (batch.Count + skipped + errors >= BatchSize) Flush();
+                    if (batch.Count + skipped.Count + errors.Count >= BatchSize) Flush();
                 }
                 Flush();
-                repo.MarkFolderDone(sourceId, folder.Path, count);
+                if (repo.FinishFolder(sourceId, folder.Path, folder.ItemCount, folderError) != "done") complete = false;
             }
-            repo.SetSourceStatus(sourceId, "done");
+            repo.RefreshSourceCounters(sourceId);
+            repo.SetSourceStatus(sourceId, complete ? "done" : "partial",
+                complete ? null : "Một số thư mục/email chưa đọc được — xem báo cáo đối chiếu; quét lại sẽ thử lại phần này.");
         }
         catch (OperationCanceledException)
         {
@@ -136,20 +150,25 @@ public sealed class IngestionPipeline(Repository repo, Workspace workspace, IMai
     // ERROR_SHARING_VIOLATION (32) / ERROR_LOCK_VIOLATION (33)
     internal static bool IsLockViolation(IOException ex) => (ex.HResult & 0xFFFF) is 32 or 33;
 
-    private void WriteEml(SourceEnvelope env, string relativePath, string sourceName)
+    /// <summary>Writes the .eml atomically (tmp + move). Returns false (and logs) when it could not be written.</summary>
+    private bool WriteEml(SourceEnvelope env, string relativePath, string sourceName)
     {
         var full = workspace.Resolve(relativePath);
+        var tmp = full + ".tmp";
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(full)!);
-            var tmp = full + ".tmp";
             using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
                 env.WriteEml(fs);
             File.Move(tmp, full, overwrite: true);
+            return true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or FormatException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or FormatException
+                                   or NotSupportedException or ArgumentException)
         {
             workspace.Log("ingest", $"[{sourceName}] .eml write failed for {env.Message.SourceKey}: {ex.Message}");
+            try { File.Delete(tmp); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            return false;
         }
     }
 
