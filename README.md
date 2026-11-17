@@ -5,7 +5,8 @@
 File `.pst` gốc chỉ được đọc, không bao giờ bị sửa.
 
 ## Yêu cầu
-- Windows 10/11, .NET 10 SDK (để build) — bản publish self-contained không cần cài .NET.
+- Windows 10/11 x64. Máy chạy app cần **.NET 10 Desktop Runtime (x64)** — bộ cài tự kiểm tra và đề nghị tải từ Microsoft
+  nếu chưa có. Build cần .NET 10 SDK.
 - **Đóng Outlook (hoặc gỡ các file PST lưu trữ khỏi Outlook) khi quét.** Outlook khóa một phần file PST đang mount,
   khiến không chương trình nào đọc được; ngoài ra Outlook còn tự ghi vào các file này khi chúng đang mount.
 
@@ -76,10 +77,12 @@ build.bat                    # build → test → publish 2 file exe → tạo b
 build.bat --skip-tests       # bỏ qua test
 build.bat --no-installer     # chỉ publish
 ```
-- Kết quả: `artifacts\publish\desktop\MailVaultApp.exe`, `artifacts\publish\cli\mailvault.exe` (self-contained, single file)
+- Kết quả: `artifacts\publish\desktop\MailVaultApp.exe`, `artifacts\publish\cli\mailvault.exe` (framework-dependent, single file — không đóng kèm runtime)
   và `artifacts\installer\MailVault-CLI-Setup-<phiên bản>-x64.exe`.
-- Bộ cài cần **Inno Setup 6** (https://jrsoftware.org/isdl.php). `build.bat` tìm `ISCC.exe` theo biến `ISCC`, PATH,
-  rồi thư mục cài mặc định; nếu không có, vẫn publish xong và in hướng dẫn.
+- Bộ cài cần **Inno Setup 6 hoặc 7** (https://jrsoftware.org/isdl.php). `build.bat` tìm `ISCC.exe` theo biến `ISCC`, PATH,
+  thư mục cài mặc định rồi registry; nếu không có, vẫn publish xong và in hướng dẫn.
+- Exe là **framework-dependent** (không đóng kèm .NET runtime; bộ cài ~14 MB). Bộ cài kiểm tra **.NET 10 Desktop Runtime (x64)**;
+  nếu thiếu, tải bản mới nhất từ Microsoft và cài (bước này hỏi quyền admin). `/SKIPRUNTIME=1` bỏ qua kiểm tra (máy offline).
 - Bộ cài (`installer\MailVault.iss`): cài cho người dùng hiện tại (không cần admin) hoặc mọi người dùng; shortcut Start Menu,
   tùy chọn icon Desktop và thêm `mailvault` vào PATH. Gỡ cài đặt **không** xóa cài đặt, workspace hay dữ liệu đã trích xuất.
 - Test tích hợp với PST thật: đặt biến môi trường `MAILVAULT_SAMPLE_PST` trỏ tới một file `.pst` (chỉ đọc 50 email).
