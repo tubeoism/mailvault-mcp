@@ -1,6 +1,7 @@
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using MailVault.Core;
 using MailVault.Core.Data;
 using MailVault.Core.Export;
 using MailVault.Core.Ingestion;
@@ -53,6 +54,7 @@ public sealed partial class ExportViewModel : ObservableObject
         try
         {
             var options = new ExportOptions(OutputFolder, ExtractAttachments, IncludePending);
+            using var jobLock = WorkspaceLock.Acquire(_state.Workspace, "desktop: export");
             var s = await Task.Run(() => new ExportService(_state.Repo, _state.Workspace).Export(options, progress, CancellationToken.None));
             ResultText = Loc.F("Export.FoldersDone", s.Threads, s.KeptEmails, s.DeletedEmails, s.PendingEmails) + $"\n{s.CatalogPath}\n{s.AuditPath}";
             ProgressValue = 100;
@@ -76,6 +78,7 @@ public sealed partial class ExportViewModel : ObservableObject
         var progress = new Progress<PipelineProgress>(p => ProgressValue = p.Total > 0 ? 100.0 * p.Done / p.Total : 0);
         try
         {
+            using var jobLock = WorkspaceLock.Acquire(_state.Workspace, "desktop: export PST");
             var r = await Task.Run(() => new PstExportService(_state.Repo, _state.Workspace)
                 .Export(new PstExportOptions(path, IncludePending), progress, CancellationToken.None));
             ResultText = Loc.F("Export.PstDone", r.Emails, r.Folders, r.Files.Count)
@@ -107,7 +110,13 @@ public sealed partial class ExportViewModel : ObservableObject
             return;
         if (!_ui.Confirm(Loc.T("Export.PurgeConfirmTitle"), Loc.F("Export.PurgeConfirm", Stats.Delete, _state.Workspace.StoreRoot)))
             return;
-        var n = new ExportService(_state.Repo, _state.Workspace).PurgeDeleted();
+        int n;
+        try
+        {
+            using var jobLock = WorkspaceLock.Acquire(_state.Workspace, "desktop: purge");
+            n = new ExportService(_state.Repo, _state.Workspace).PurgeDeleted();
+        }
+        catch (WorkspaceBusyException ex) { _ui.Error(Loc.T("Export.PurgeTitle"), Loc.F("Common.WorkspaceBusy", ex.Holder)); return; }
         ResultText = Loc.F("Export.Purged", n);
         _ui.Info("", ResultText);
         Refresh();

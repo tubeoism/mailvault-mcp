@@ -35,6 +35,7 @@ public sealed class IngestionPipeline(Repository repo, Workspace workspace, IMai
         PauseToken? pause, CancellationToken ct)
     {
         workspace.EnsureCreated();
+        repo.ResetInterruptedSources();   // callers hold the WorkspaceLock, so nothing else is ingesting
         long total = 0, done = 0;
         var paths = sourcePaths.Where(factory.CanOpen).ToList();
         var ids = paths.ToDictionary(p => p, p =>
@@ -205,5 +206,6 @@ public sealed class IngestionPipeline(Repository repo, Workspace workspace, IMai
         }
         repo.UpdateClassifications(results);
         progress?.Report(new PipelineProgress("classify", "Hoàn tất phân nhóm", ids.Count, ids.Count));
+        repo.Db.Checkpoint();   // threading/classification rewrite many rows; keep the WAL small for the next open
     }
 }

@@ -61,6 +61,8 @@ public sealed class EmailRecord
     public int AttachmentCount { get; set; }
     public string BodyText { get; set; } = "";
     public string BodyDelta { get; set; } = "";
+    /// <summary>LENGTH(BodyDelta) + LENGTH(Subject), stored so statistics never need to read bodies.</summary>
+    public int TextLen { get; set; }
     public string? EmlPath { get; set; }
     public long? ThreadId { get; set; }
 

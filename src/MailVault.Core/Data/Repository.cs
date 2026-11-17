@@ -117,7 +117,10 @@ public sealed class Repository
     }
 
     // ------------------------------------------------------------------ sources
-    public long UpsertSource(string path, long size, DateTime modifiedUtc)
+    public long UpsertSource(string path, long size, DateTime modifiedUtc) =>
+        SqliteBusy.Retry(() => UpsertSourceCore(path, size, modifiedUtc));
+
+    private long UpsertSourceCore(string path, long size, DateTime modifiedUtc)
     {
         using var c = Db.Open();
         var e = c.QuerySingleOrDefault<SourceInfo>(
@@ -143,18 +146,32 @@ public sealed class Repository
             """).ToList();
     }
 
-    public void SetSourceStatus(long id, string status, string? error = null)
+    public void SetSourceStatus(long id, string status, string? error = null) =>
+        SqliteBusy.Retry(() => SetSourceStatusCore(id, status, error));
+
+    private void SetSourceStatusCore(long id, string status, string? error)
     {
         using var c = Db.Open();
         c.Execute("""
-            UPDATE sources SET status=@status, last_error=COALESCE(@error,last_error),
+            UPDATE sources SET status=@status,
+              last_error = CASE WHEN @status IN ('running','done') THEN @error ELSE COALESCE(@error,last_error) END,
               started_utc = CASE WHEN @status='running' AND started_utc IS NULL THEN @now ELSE started_utc END,
               finished_utc = CASE WHEN @status IN ('done','failed') THEN @now ELSE finished_utc END
             WHERE id=@id
             """, new { id, status, error, now = DateTime.UtcNow });
     }
 
-    public void SetSourceTotal(long id, long total)
+    /// <summary>Sources left 'running' by a session that crashed or was killed go back to 'pending'.</summary>
+    public int ResetInterruptedSources() => SqliteBusy.Retry(() =>
+    {
+        using var c = Db.Open();
+        return c.Execute("UPDATE sources SET status='pending', last_error=NULL WHERE status='running'");
+    });
+
+    public void SetSourceTotal(long id, long total) =>
+        SqliteBusy.Retry(() => SetSourceTotalCore(id, total));
+
+    private void SetSourceTotalCore(long id, long total)
     {
         using var c = Db.Open();
         c.Execute("UPDATE sources SET total_items=@total WHERE id=@id", new { id, total });
@@ -174,7 +191,10 @@ public sealed class Repository
             new { sourceId, folderPath }).ToHashSet(StringComparer.Ordinal);
     }
 
-    public void MarkFolderDone(long sourceId, string folderPath, int count)
+    public void MarkFolderDone(long sourceId, string folderPath, int count) =>
+        SqliteBusy.Retry(() => MarkFolderDoneCore(sourceId, folderPath, count));
+
+    private void MarkFolderDoneCore(long sourceId, string folderPath, int count)
     {
         using var c = Db.Open();
         c.Execute("""
@@ -188,7 +208,10 @@ public sealed class Repository
     public sealed record BatchResult(int New, int Duplicates);
 
     /// <summary>Inserts a batch atomically; duplicates (same content hash) only record an occurrence.</summary>
-    public BatchResult IngestBatch(long sourceId, IReadOnlyList<IngestItem> items, int skipped, int errors)
+    public BatchResult IngestBatch(long sourceId, IReadOnlyList<IngestItem> items, int skipped, int errors) =>
+        SqliteBusy.Retry(() => IngestBatchCore(sourceId, items, skipped, errors));
+
+    private BatchResult IngestBatchCore(long sourceId, IReadOnlyList<IngestItem> items, int skipped, int errors)
     {
         using var c = Db.Open();
         using var tx = c.BeginTransaction();
@@ -207,10 +230,10 @@ public sealed class Repository
                 id = c.ExecuteScalar<long>("""
                     INSERT INTO emails(content_hash,message_id,in_reply_to,"references",conversation_topic,conversation_root,
                       sender_name,sender_address,to_list,cc_list,bcc_list,subject,normalized_subject,sent_utc,folder_path,
-                      attachment_names,attachment_count,body_text,body_delta,eml_path)
+                      attachment_names,attachment_count,body_text,body_delta,eml_path,text_len)
                     VALUES(@ContentHash,@MessageId,@InReplyTo,@References,@ConversationTopic,@ConversationRoot,
                       @SenderName,@SenderAddress,@ToList,@CcList,@BccList,@Subject,@NormalizedSubject,@SentUtc,@FolderPath,
-                      @AttachmentNames,@AttachmentCount,@BodyText,@BodyDelta,@EmlPath)
+                      @AttachmentNames,@AttachmentCount,@BodyText,@BodyDelta,@EmlPath,@TextLen)
                     RETURNING id
                     """, e, tx);
                 added++;
@@ -287,7 +310,10 @@ public sealed class Repository
     /// Persists thread assignment. Threads whose membership is unchanged keep their classification and analysis;
     /// changed threads are reset to Pending so they are re-analysed.
     /// </summary>
-    public void ApplyThreads(IReadOnlyDictionary<long, long> emailToThread)
+    public void ApplyThreads(IReadOnlyDictionary<long, long> emailToThread) =>
+        SqliteBusy.Retry(() => ApplyThreadsCore(emailToThread));
+
+    private void ApplyThreadsCore(IReadOnlyDictionary<long, long> emailToThread)
     {
         using var c = Db.Open();
         using var tx = c.BeginTransaction();
@@ -353,7 +379,13 @@ public sealed class Repository
         finally { if (conn is null) c.Dispose(); }
     }
 
-    public void UpdateClassifications(IEnumerable<(long ThreadId, Classification.ClassificationResult R)> results)
+    public void UpdateClassifications(IEnumerable<(long ThreadId, Classification.ClassificationResult R)> results) =>
+        UpdateClassificationsRetry(results.ToList());
+
+    private void UpdateClassificationsRetry(IReadOnlyList<(long ThreadId, Classification.ClassificationResult R)> results) =>
+        SqliteBusy.Retry(() => UpdateClassificationsCore(results));
+
+    private void UpdateClassificationsCore(IEnumerable<(long ThreadId, Classification.ClassificationResult R)> results)
     {
         using var c = Db.Open();
         using var tx = c.BeginTransaction();
@@ -371,7 +403,10 @@ public sealed class Repository
     }
 
     /// <summary>Atomically leases up to <paramref name="count"/> pending threads (expired leases are reclaimed).</summary>
-    public IReadOnlyList<long> ClaimThreads(int count, string owner, TimeSpan lease, ThreadGroup? group = null, int maxEmails = int.MaxValue)
+    public IReadOnlyList<long> ClaimThreads(int count, string owner, TimeSpan lease, ThreadGroup? group = null, int maxEmails = int.MaxValue) =>
+        SqliteBusy.Retry(() => ClaimThreadsCore(count, owner, lease, group, maxEmails));
+
+    private IReadOnlyList<long> ClaimThreadsCore(int count, string owner, TimeSpan lease, ThreadGroup? group, int maxEmails)
     {
         using var c = Db.Open();
         using var tx = c.BeginTransaction(deferred: false);
@@ -388,7 +423,10 @@ public sealed class Repository
         return ids;
     }
 
-    public void ReleaseThreads(IEnumerable<long> ids)
+    public void ReleaseThreads(IEnumerable<long> ids) =>
+        SqliteBusy.Retry(() => ReleaseThreadsCore(ids));
+
+    private void ReleaseThreadsCore(IEnumerable<long> ids)
     {
         using var c = Db.Open();
         c.Execute("UPDATE threads SET analysis_status=0, lease_until_utc=NULL, lease_owner=NULL WHERE id=@id AND analysis_status=1",
@@ -402,7 +440,11 @@ public sealed class Repository
     }
 
     public void SaveAnalysis(long threadId, string problemContext, string professionalExchangeJson, string model,
-        IEnumerable<EmailAssessment> assessments, long? inputTokens = null, long? outputTokens = null)
+        IEnumerable<EmailAssessment> assessments, long? inputTokens = null, long? outputTokens = null) =>
+        SqliteBusy.Retry(() => SaveAnalysisCore(threadId, problemContext, professionalExchangeJson, model, assessments, inputTokens, outputTokens));
+
+    private void SaveAnalysisCore(long threadId, string problemContext, string professionalExchangeJson, string model,
+        IEnumerable<EmailAssessment> assessments, long? inputTokens, long? outputTokens)
     {
         using var c = Db.Open();
         using var tx = c.BeginTransaction();
@@ -421,7 +463,10 @@ public sealed class Repository
         tx.Commit();
     }
 
-    public void MarkAnalysisFailed(long threadId, string error)
+    public void MarkAnalysisFailed(long threadId, string error) =>
+        SqliteBusy.Retry(() => MarkAnalysisFailedCore(threadId, error));
+
+    private void MarkAnalysisFailedCore(long threadId, string error)
     {
         using var c = Db.Open();
         c.Execute("UPDATE threads SET analysis_status=3, analysis_error=@error, lease_until_utc=NULL, lease_owner=NULL WHERE id=@threadId",
@@ -477,7 +522,10 @@ public sealed class Repository
         return emails.Select(e => new EmailWithAssessment(e, assess.GetValueOrDefault(e.Id))).ToList();
     }
 
-    public void SetOverride(long emailId, Disposition? disposition)
+    public void SetOverride(long emailId, Disposition? disposition) =>
+        SqliteBusy.Retry(() => SetOverrideCore(emailId, disposition));
+
+    private void SetOverrideCore(long emailId, Disposition? disposition)
     {
         using var c = Db.Open();
         c.Execute("UPDATE assessments SET override_disposition=@d, override_utc=@now WHERE email_id=@emailId",
@@ -513,7 +561,7 @@ public sealed class Repository
     {
         using var c = Db.Open();
         using var r = c.ExecuteReader("""
-            SELECT COUNT(DISTINCT t.id), COUNT(e.id), COALESCE(SUM(LENGTH(e.body_delta) + LENGTH(e.subject) + 80),0)
+            SELECT COUNT(DISTINCT t.id), COUNT(e.id), COALESCE(SUM(e.text_len + 80),0)
             FROM threads t JOIN emails e ON e.thread_id=t.id AND e.purged=0
             WHERE t.analysis_status IN (0,1,3) AND t."group"<>0 AND (@g IS NULL OR t."group"=@g)
             """, new { g = (int?)group });
@@ -534,7 +582,10 @@ public sealed class Repository
             """).Select(x => (x.Id, x.EmlPath)).ToList();
     }
 
-    public void MarkPurged(IEnumerable<long> emailIds)
+    public void MarkPurged(IEnumerable<long> emailIds) =>
+        SqliteBusy.Retry(() => MarkPurgedCore(emailIds));
+
+    private void MarkPurgedCore(IEnumerable<long> emailIds)
     {
         using var c = Db.Open();
         using var tx = c.BeginTransaction();

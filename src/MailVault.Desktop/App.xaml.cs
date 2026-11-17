@@ -12,25 +12,34 @@ public partial class App : Application
 {
     public static IServiceProvider Services { get; private set; } = null!;
 
-    protected override void OnStartup(StartupEventArgs e)
+    protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
         DispatcherUnhandledException += OnUnhandled;
         Core.Text.TextNormalizer.EnsureCodePages();
+        // Until the main window exists, closing the splash must not end the app.
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
         var settings = AppSettings.Load();
         Loc.Load(settings.Language);
         var theme = new ThemeService();
         theme.Apply(settings.Theme);
 
+        // Opening a large workspace (schema upgrade, statistics) can take a while: never do it on the UI thread.
+        var splash = new SplashWindow(Loc.F("App.OpeningWorkspace", settings.WorkspaceFolder));
+        splash.Show();
+
         AppState state;
-        try { state = new AppState(settings); }
+        try
+        {
+            state = await Task.Run(() => new AppState(settings));
+        }
         catch (Exception ex) when (ex is InvalidOperationException or System.IO.IOException or UnauthorizedAccessException)
         {
-            MessageBox.Show(Loc.F("App.WorkspaceFallback", settings.WorkspaceFolder, ex.Message), "Mail Vault CLI",
+            MessageBox.Show(splash, Loc.F("App.WorkspaceFallback", settings.WorkspaceFolder, ex.Message), "Mail Vault CLI",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
             settings.WorkspaceFolder = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MailVault", "workspace");
-            state = new AppState(settings);
+            state = await Task.Run(() => new AppState(settings));
         }
 
         var services = new ServiceCollection();
@@ -49,7 +58,9 @@ public partial class App : Application
 
         var window = Services.GetRequiredService<MainWindow>();
         MainWindow = window;
+        ShutdownMode = ShutdownMode.OnMainWindowClose;
         window.Show();
+        splash.Close();
     }
 
     /// <summary>Restarts the application (used after switching UI language).</summary>

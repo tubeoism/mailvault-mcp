@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using MailVault.Core;
 using MailVault.Core.Analysis;
 using MailVault.Core.Data;
 using MailVault.Core.Domain;
@@ -197,9 +198,15 @@ public sealed partial class IngestViewModel : ObservableObject
         });
         try
         {
+            using var jobLock = WorkspaceLock.Acquire(_state.Workspace, "desktop: scan/analyse");
             await Task.Run(() => work(progress, _cts.Token));
         }
         catch (OperationCanceledException) { ProgressText = Loc.T("Ingest.Cancelled"); }
+        catch (WorkspaceBusyException ex)
+        {
+            ProgressText = Loc.F("Common.WorkspaceBusy", ex.Holder);
+            _ui.Error(Loc.T("App.ErrorTitle"), ProgressText);
+        }
         catch (Exception ex)
         {
             _state.Workspace.Log("app", ex.ToString());

@@ -9,17 +9,19 @@ public sealed class StateDatabase
     public const string FileName = "mailvault_state.db";
     public string Path { get; }
     private readonly string _connectionString;
+    private readonly int _busyTimeoutMs;
 
-    public StateDatabase(string path)
+    public StateDatabase(string path, int busyTimeoutSeconds = 60)
     {
         Path = path;
+        _busyTimeoutMs = busyTimeoutSeconds * 1000;
         _connectionString = new SqliteConnectionStringBuilder
         {
             DataSource = path,
             Mode = SqliteOpenMode.ReadWriteCreate,
             Cache = SqliteCacheMode.Private,
             Pooling = true,
-            DefaultTimeout = 60,
+            DefaultTimeout = busyTimeoutSeconds,
         }.ToString();
     }
 
@@ -30,7 +32,9 @@ public sealed class StateDatabase
     {
         var c = new SqliteConnection(_connectionString);
         c.Open();
-        c.Execute("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=60000;");
+        // journal_size_limit: after a checkpoint SQLite truncates the -wal file to at most 64 MB instead of keeping it at
+        // its high-water mark (a one-off bulk update otherwise left a ~1 GB WAL that every later open had to scan).
+        c.Execute($"PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout={_busyTimeoutMs}; PRAGMA journal_size_limit=67108864;");
         return c;
     }
 
@@ -48,6 +52,20 @@ public sealed class StateDatabase
             c.Execute("INSERT INTO schema_version(version) VALUES (@v)", new { v = v + 1 }, tx);
             tx.Commit();
         }
+        Checkpoint(c);
+    }
+
+    /// <summary>Copies the WAL into the database and truncates it (best effort: skipped while other sessions read).</summary>
+    public void Checkpoint()
+    {
+        using var c = Open();
+        Checkpoint(c);
+    }
+
+    private static void Checkpoint(SqliteConnection c)
+    {
+        try { c.Execute("PRAGMA wal_checkpoint(TRUNCATE);"); }
+        catch (SqliteException) { /* busy: another session is reading; the next open retries */ }
     }
 
     private static readonly string[] Migrations =
@@ -152,6 +170,13 @@ public sealed class StateDatabase
         """,
         """
         CREATE TABLE neutral_participants (id INTEGER PRIMARY KEY, pattern TEXT NOT NULL, note TEXT);
+        """,
+        // v3: statistics must not read email bodies. text_len holds LENGTH(body_delta)+LENGTH(subject); the covering index
+        // (purged, thread_id, text_len) answers email counts and the AI cost estimate without touching the 1 GB+ table.
+        """
+        ALTER TABLE emails ADD COLUMN text_len INTEGER NOT NULL DEFAULT 0;
+        UPDATE emails SET text_len = LENGTH(body_delta) + LENGTH(subject);
+        CREATE INDEX ix_emails_stats ON emails(purged, thread_id, text_len);
         """,
     ];
 }
