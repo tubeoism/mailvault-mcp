@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MailVault.Core/MailVault.Core.csproj" />
+    <Project Path="src/MailVault.Desktop/MailVault.Desktop.csproj" />
+    <Project Path="src/MailVault.Ingestion/MailVault.Ingestion.csproj" />
+    <Project Path="src/MailVault.Cli/MailVault.Cli.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MailVault.Tests/MailVault.Tests.csproj" />
+  </Folder>
+</Solution>

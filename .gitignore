@@ -18,3 +18,6 @@ Output/
 workspace/
 *.xlsx
 !tests/**/Fixtures/*.xlsx
+
+# Build output
+artifacts/

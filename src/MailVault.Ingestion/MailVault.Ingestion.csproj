@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>MailVault.Ingestion</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\MailVault.Core\MailVault.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="MimeKit" />
+    <PackageReference Include="AngleSharp" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="MailVault.Tests" />
+  </ItemGroup>
+</Project>

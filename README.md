@@ -1,4 +1,4 @@
-# PstDistill
+# Mail Vault CLI
 
 Ứng dụng Windows chắt lọc kho lưu trữ Outlook `.pst`: **trích xuất → khử trùng lặp → dựng luồng hội thoại → phân nhóm
 (KHÁCH HÀNG / DỰ ÁN / NỘI BỘ) → AI tóm tắt & chấm điểm lưu trữ 1–5 → kiểm duyệt → xuất bộ lưu trữ đã tinh lọc**.
@@ -10,10 +10,11 @@ File `.pst` gốc chỉ được đọc, không bao giờ bị sửa.
   khiến không chương trình nào đọc được; ngoài ra Outlook còn tự ghi vào các file này khi chúng đang mount.
 
 ## Giao diện
-Material Design (MaterialDesignInXamlToolkit): thanh điều hướng 4 bước bên trái (Ctrl+1…4), thẻ (card), thông báo
+Material Design 3 (MaterialDesignInXamlToolkit 5.4 — MaterialDesign3.Defaults, bảng màu M3 seed #6750A4): navigation rail M3
+bên trái (Ctrl+1…4), top app bar, thẻ outlined/elevated, thông báo
 snackbar, trạng thái rỗng có hướng dẫn. Nút ☀/🌙 trên thanh tiêu đề đổi giao diện Theo Windows → Sáng → Tối (áp dụng ngay);
 nút VI/EN đổi ngôn ngữ Tiếng Việt / English (ứng dụng tự khởi động lại). Chuỗi giao diện nằm trong
-`src/PstDistill.Desktop/Resources/Strings.vi.xaml` và `Strings.en.xaml`.
+`src/MailVault.Desktop/Resources/Strings.vi.xaml` và `Strings.en.xaml`.
 
 ## Quy trình sử dụng (4 bước)
 1. **Nguồn dữ liệu & Quy tắc** — chọn thư mục `.pst`, workspace (mặc định `D:\Data\email-processing`), khai báo
@@ -35,49 +36,66 @@ nút VI/EN đổi ngôn ngữ Tiếng Việt / English (ứng dụng tự khởi
 lại; nếu hết hạn mức, các luồng đang xử lý được trả về hàng chờ và lượt chạy dừng an toàn — lần sau chạy tiếp, không làm lại.
 
 ## Phân tích bằng Claude for Teams (không cần API key)
-`PstDistill.Mcp.exe` là một MCP server cục bộ (stdio) — không phải "custom connector", nên dùng được kể cả khi admin
+`mailvault.exe` là một MCP server cục bộ (stdio) — không phải "custom connector", nên dùng được kể cả khi admin
 chặn thêm connector trên claude.ai (trừ khi tổ chức chặn cả MCP cục bộ qua managed settings).
 
 **Claude Code** — thêm vào `.mcp.json` của thư mục làm việc (hoặc `claude mcp add`):
 ```json
 {
   "mcpServers": {
-    "pstdistill": {
-      "command": "C:\\Tools\\PstDistill\\PstDistill.Mcp.exe",
+    "mailvault": {
+      "command": "C:\\Tools\\Mail Vault CLI\\mailvault.exe",
       "args": ["mcp", "--workspace", "D:\\Data\\email-processing"]
     }
   }
 }
 ```
-Sau đó yêu cầu Claude: *"Dùng PstDistill phân tích 10 luồng email nhóm CLIENT"* (hoặc prompt `analyze_batch`).
+Sau đó yêu cầu Claude: *"Dùng Mail Vault CLI phân tích 10 luồng email nhóm CLIENT"* (hoặc prompt `analyze_batch`).
 Tools: `get_progress`, `claim_threads`, `submit_analysis`, `release_threads`.
 
 **Không dùng được MCP?** Dùng CLI trong terminal của Claude Code — cùng dữ liệu, cùng schema:
 ```bash
-PstDistill.Mcp.exe claim --count 3 --group CLIENT
-PstDistill.Mcp.exe submit --thread 123 --file analysis.json
-PstDistill.Mcp.exe progress
+mailvault.exe claim --count 3 --group CLIENT
+mailvault.exe submit --thread 123 --file analysis.json
+mailvault.exe progress
 ```
 Lưu ý: tốc độ bị giới hạn bởi hạn mức sử dụng của seat Teams — phù hợp cho tập ưu tiên (ví dụ nhóm CLIENT).
 
 ## CLI không giao diện
 ```bash
-PstDistill.Mcp.exe ingest --source "D:\Data\Email Archive by Year" --exclude "Calendar"
-PstDistill.Mcp.exe classify
-PstDistill.Mcp.exe export --out "D:\Data\email-processing\Output"
-PstDistill.Mcp.exe export-pst --out "D:\Data\email-processing\Output\Keep.pst"
-PstDistill.Mcp.exe domains --min 2
+mailvault.exe ingest --source "D:\Data\Email Archive by Year" --exclude "Calendar"
+mailvault.exe classify
+mailvault.exe export --out "D:\Data\email-processing\Output"
+mailvault.exe export-pst --out "D:\Data\email-processing\Output\Keep.pst"
+mailvault.exe domains --min 2
 ```
 
-## Build, test, publish
+## Build & bộ cài (build.bat)
 ```bash
-dotnet build PstDistill.slnx
-dotnet test PstDistill.slnx
-dotnet publish src/PstDistill.Desktop -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
-dotnet publish src/PstDistill.Mcp -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
+build.bat                    # build → test → publish 2 file exe → tạo bộ cài Inno Setup
+build.bat --skip-tests       # bỏ qua test
+build.bat --no-installer     # chỉ publish
 ```
-Publish cả hai vào cùng thư mục `publish/` để tab 1 sinh đúng đường dẫn cấu hình MCP.
-Test tích hợp với PST thật: đặt biến môi trường `PSTDISTILL_SAMPLE_PST` trỏ tới một file `.pst` (chỉ đọc 50 email).
+- Kết quả: `artifacts\publish\desktop\MailVault.exe`, `artifacts\publish\cli\mailvault.exe` (self-contained, single file)
+  và `artifacts\installer\MailVault-CLI-Setup-<phiên bản>-x64.exe`.
+- Bộ cài cần **Inno Setup 6** (https://jrsoftware.org/isdl.php). `build.bat` tìm `ISCC.exe` theo biến `ISCC`, PATH,
+  rồi thư mục cài mặc định; nếu không có, vẫn publish xong và in hướng dẫn.
+- Bộ cài (`installer\MailVault.iss`): cài cho người dùng hiện tại (không cần admin) hoặc mọi người dùng; shortcut Start Menu,
+  tùy chọn icon Desktop và thêm `mailvault` vào PATH. Gỡ cài đặt **không** xóa cài đặt, workspace hay dữ liệu đã trích xuất.
+- Test tích hợp với PST thật: đặt biến môi trường `MAILVAULT_SAMPLE_PST` trỏ tới một file `.pst` (chỉ đọc 50 email).
+
+## Phiên bản (SemVer, tự động)
+- **Nguồn duy nhất:** file `VERSION` (hiện tại `0.1.0`).
+- **Tự đánh số theo tiến trình dev:** mỗi lần build tự thêm số commit kể từ tag `vX.Y.Z` gần nhất và mã commit
+  (`Directory.Build.targets`): bản đúng tag → `0.1.0`; các commit sau → `0.1.0-dev.3+a1b2c3d`, FileVersion `0.1.0.3`.
+  Phiên bản hiện trên thanh tiêu đề app, `mailvault --version`, thuộc tính file exe và tên bộ cài.
+- **Phát hành:** viết commit theo Conventional Commits (`feat: …`, `fix: …`, `feat!: …`), rồi chạy
+  ```bash
+  release.bat              # tự tính: BREAKING → major (minor khi còn 0.x), feat → minor, còn lại → patch
+  release.bat patch        # hoặc minor / major để ép
+  release.bat auto -DryRun # xem trước
+  ```
+  Script cập nhật `VERSION`, `CHANGELOG.md`, tạo commit `chore(release): vX.Y.Z` và tag `vX.Y.Z` (không push).
 
 ## Ghi chú kỹ thuật
 - Bộ đọc PST thuần C# dựa trên XstReader (Ms-PL) — xem `THIRD-PARTY-NOTICES.md`.

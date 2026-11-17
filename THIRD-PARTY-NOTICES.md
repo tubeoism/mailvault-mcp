@@ -2,11 +2,11 @@
 
 ## XstReader (Ms-PL)
 
-`src/PstDistill.Ingestion/Vendor/XstReader/` contains source code from **XstReader** by Dijji
+`src/MailVault.Ingestion/Vendor/XstReader/` contains source code from **XstReader** by Dijji
 (https://github.com/Dijji/XstReader, commit `3b7856c8`), licensed under the Microsoft Public License (Ms-PL).
-The full license text is in `src/PstDistill.Ingestion/Vendor/XstReader/LICENSE-MsPL.md`.
+The full license text is in `src/MailVault.Ingestion/Vendor/XstReader/LICENSE-MsPL.md`.
 
-Modifications made for PstDistill (each marked with a `(PstDistill)` comment):
+Modifications made for Mail Vault CLI (each marked with a `(Mail Vault CLI)` comment):
 
 - Files compiled for .NET 10 with `#nullable disable`; removed the WPF-only `using System.Windows;`.
 - `NDB.GetReadStream`: explicit `FileAccess.Read` with `FileShare.ReadWrite | FileShare.Delete` (read-only access that
