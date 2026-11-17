@@ -40,16 +40,10 @@ public sealed class PstExportService(Data.Repository repo, Workspace workspace)
     };
 
     /// <summary>
-    /// Folder for a thread inside its group's PST: the client / project / topic name (top level). Client threads that
-    /// also match a project rule get a project sub-folder. '/' and '\' are separators, so they are replaced in names.
+    /// Folder for a thread inside its group's PST: client → project (or "Chung"); one-off project "name (KH: client)";
+    /// internal project / topic. '/' and '\' are separators, so they are replaced in names.
     /// </summary>
-    public static string FolderPath(ThreadRecord t)
-    {
-        var entity = CleanName(t.EntityName);
-        return t.Group == ThreadGroup.Client && !string.IsNullOrWhiteSpace(t.ProjectName)
-            ? entity + "/" + CleanName(t.ProjectName)
-            : entity;
-    }
+    public static string FolderPath(ThreadRecord t) => string.Join("/", t.EntityFolders.Select(CleanName));
 
     internal static string CleanName(string? s)
     {

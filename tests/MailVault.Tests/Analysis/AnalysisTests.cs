@@ -141,7 +141,7 @@ public class AnalysisTests
         Assert.Equal(1, summary.Threads);
         Assert.Equal(1, summary.KeptEmails);
         Assert.Equal(1, summary.DeletedEmails);
-        var threadDir = Directory.GetDirectories(Path.Combine(ws.Workspace.OutputRoot, "CLIENT", "ABC")).Single();
+        var threadDir = Directory.GetDirectories(Path.Combine(ws.Workspace.OutputRoot, "CLIENT", "ABC", "Chung")).Single();
         Assert.StartsWith("2024-03-01_Hợp đồng dịch vụ 2024", Path.GetFileName(threadDir));
         var digest = File.ReadAllText(Path.Combine(threadDir, "Thread_Digest.md"));
         Assert.Contains("Hạn phản hồi: 15/3/2024", digest);

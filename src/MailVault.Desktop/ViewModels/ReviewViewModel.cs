@@ -88,10 +88,24 @@ public sealed partial class ReviewViewModel : ObservableObject
     [ObservableProperty] public partial GroupFilterOption SelectedGroupFilter { get; set; } = IngestViewModel.GroupFilterOptions[0];
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSelection))] public partial ThreadListItem? SelectedThread { get; set; }
     [ObservableProperty] public partial EmailItemViewModel? SelectedEmail { get; set; }
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsAnalysed), nameof(NeedsUpdate))] public partial ThreadRecord? Detail { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsAnalysed), nameof(NeedsUpdate), nameof(IsManual), nameof(ClientProject))] public partial ThreadRecord? Detail { get; set; }
     [ObservableProperty] public partial string ListStatus { get; set; } = "";
 
     public bool HasSelection => SelectedThread is not null;
+    public bool IsManual => Detail?.IsManuallyClassified == true;
+    public string? ClientProject => Detail is { Group: Core.Domain.ThreadGroup.Client, ProjectName: { Length: > 0 } p } ? p : null;
+
+    /// <summary>Removes the manual classification of the selected thread and applies the rules to it at once.</summary>
+    [RelayCommand]
+    private void ClearManual()
+    {
+        if (Detail is null) return;
+        _state.Repo.ClearThreadClassification([Detail.Id]);
+        Core.Ingestion.IngestionPipeline.ClassifyThreads(_state.Repo, [Detail.Id], null, CancellationToken.None);
+        var id = Detail.Id;
+        Reload();
+        SelectedThread = Threads.FirstOrDefault(t => t.Id == id);
+    }
     public bool IsAnalysed => Detail?.ProblemContext is not null;
     /// <summary>Analysed before, then new emails joined the thread: they are not scored yet.</summary>
     public bool NeedsUpdate => Detail?.AnalysisStatus == AnalysisStatus.NeedsUpdate

@@ -100,7 +100,23 @@
     <sys:String x:Key="Rules.Tab.Topics">Chủ đề nội bộ</sys:String>
     <sys:String x:Key="Rules.InternalHelp">Tên miền email của công ty (vd: congty.com) — dùng để xác định luồng nội bộ.</sys:String>
     <sys:String x:Key="Rules.ClientHelp">Tên miền (gồm tên miền con) hoặc địa chỉ cụ thể (vd: ketoan.abc@gmail.com). Có bất kỳ người tham gia nào khớp → cả luồng thuộc nhóm KHÁCH HÀNG.</sys:String>
-    <sys:String x:Key="Rules.ProjectHelp">Từ khóa (cách nhau bởi dấu phẩy) hoặc regex, so khớp tiêu đề và nội dung. Có thể giới hạn cho một khách hàng.</sys:String>
+    <sys:String x:Key="Rules.ProjectHelp">Loại dự án: "Khách hàng thường xuyên" → xếp vào KHÁCH HÀNG/&lt;khách hàng&gt;/&lt;dự án&gt;; "Dự án đơn lẻ" (M&amp;A, DD…) → DỰ ÁN/&lt;dự án&gt; (KH: …), kể cả khi có bên ngoài tham gia; "Nội bộ" → chỉ luồng toàn nội bộ. Từ khóa (cách nhau bởi dấu phẩy) hoặc regex so khớp tiêu đề và nội dung; có thể để trống nếu nhận diện bằng các bên liên quan. Từ ngày/Đến ngày giới hạn thời gian dự án.</sys:String>
+    <sys:String x:Key="Rules.Kind">Loại</sys:String>
+    <sys:String x:Key="Rules.Kind.Recurring">Khách hàng thường xuyên</sys:String>
+    <sys:String x:Key="Rules.Kind.OneOff">Dự án đơn lẻ (M&amp;A, DD…)</sys:String>
+    <sys:String x:Key="Rules.Kind.Internal">Nội bộ</sys:String>
+    <sys:String x:Key="Rules.ProjectClient">Khách hàng</sys:String>
+    <sys:String x:Key="Rules.Start">Từ ngày</sys:String>
+    <sys:String x:Key="Rules.End">Đến ngày</sys:String>
+    <sys:String x:Key="Rules.Parties">Các bên liên quan</sys:String>
+    <sys:String x:Key="Rules.PartiesHelp">Chọn một dự án ở trên rồi nhập domain hoặc địa chỉ của khách hàng, công ty mục tiêu, luật sư, ngân hàng… Các bên này chỉ có hiệu lực cho dự án đó, trong thời gian dự án (±30/90 ngày), không đổi nhãn toàn cục.</sys:String>
+    <sys:String x:Key="Rules.Role">Vai trò</sys:String>
+    <sys:String x:Key="Rules.Role.client">Khách hàng</sys:String>
+    <sys:String x:Key="Rules.Role.target">Công ty mục tiêu</sys:String>
+    <sys:String x:Key="Rules.Role.advisor">Tư vấn (luật, ngân hàng…)</sys:String>
+    <sys:String x:Key="Rules.Role.counterparty">Đối tác / bên kia</sys:String>
+    <sys:String x:Key="Rules.Role.other">Khác</sys:String>
+    <sys:String x:Key="Rules.PartyName">Tên</sys:String>
     <sys:String x:Key="Rules.NeutralHelp">Bên thứ ba (kiểm toán, nhà cung cấp, máy scan, bản tin…) — không làm luồng nội bộ bị coi là có người ngoài.</sys:String>
     <sys:String x:Key="Rules.TopicHelp">Chủ đề cho luồng nội bộ (mặc định: General Internal) — khớp từ khóa nội dung hoặc tên thư mục Outlook.</sys:String>
     <sys:String x:Key="Rules.DomainOrAddress">Tên miền hoặc địa chỉ</sys:String>
@@ -143,6 +159,9 @@
     <sys:String x:Key="Disc.Tag.Internal">Nội bộ</sys:String>
     <sys:String x:Key="Disc.Tag.Client">Khách hàng</sys:String>
     <sys:String x:Key="Disc.Tag.Neutral">Trung lập (bên thứ ba)</sys:String>
+    <sys:String x:Key="Disc.Tag.ProjectParty">Bên liên quan của dự án</sys:String>
+    <sys:String x:Key="Disc.Col.Project">Dự án</sys:String>
+    <sys:String x:Key="Disc.NeedProject">Hãy chọn dự án cho: {0}</sys:String>
     <sys:String x:Key="Disc.Kind.Address">Địa chỉ</sys:String>
     <sys:String x:Key="Disc.Kind.Domain">Tên miền</sys:String>
 
@@ -235,6 +254,8 @@
     <sys:String x:Key="Review.NotAnalysedHint">Luồng này chưa được AI phân tích. Chạy phân tích ở bước 2.</sys:String>
     <sys:String x:Key="Review.NeedsUpdateHint">Luồng có email mới chưa được AI chấm. Chạy phân tích ở bước 2 — chỉ các email mới (kèm tóm tắt cũ) được gửi cho AI.</sys:String>
     <sys:String x:Key="Review.DefaultKeep">AI bỏ sót email này — đang giữ mặc định, nên duyệt tay</sys:String>
+    <sys:String x:Key="Review.Manual">Phân nhóm thủ công</sys:String>
+    <sys:String x:Key="Review.ClearManual">Gỡ phân nhóm thủ công, áp dụng lại quy tắc</sys:String>
     <sys:String x:Key="Review.Empty">Chọn một luồng ở danh sách bên trái để xem chi tiết.</sys:String>
     <sys:String x:Key="Review.EmptyEmail">Chọn một email để xem nội dung gốc.</sys:String>
     <sys:String x:Key="Review.From">Từ</sys:String>

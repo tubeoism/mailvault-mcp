@@ -52,7 +52,41 @@ chặn thêm connector trên claude.ai (trừ khi tổ chức chặn cả MCP c�
 }
 ```
 Sau đó yêu cầu Claude: *"Dùng Mail Vault CLI phân tích 10 luồng email nhóm CLIENT"* (hoặc prompt `analyze_batch`).
-Tools: `get_progress`, `claim_threads`, `submit_analysis`, `release_threads`.
+Qua MCP, Claude thao tác được gần như toàn bộ quy trình. Các thao tác chạy lâu là **job nền**: tool trả về `job_id`, sau đó theo dõi bằng `get_job`.
+
+| Nhóm | Tools |
+|---|---|
+| Tra cứu | `get_progress`, `list_sources`, `search_threads`, `get_thread`, `search_emails`, `get_audit_log`, `get_settings` |
+| Quy tắc & gắn nhãn | `get_rules`, `list_domains`, `tag_participants`, `list_projects`, `upsert_project`, `remove_project`, `set_project_parties`, `suggest_projects`, `set_internal_topic`, `remove_internal_topic` |
+| Phân nhóm | `preview_classification`, `set_thread_classification`, `clear_thread_classification`, `start_reclassify` (có `dry_run`) |
+| AI | `claim_threads`, `submit_analysis`, `release_threads`, `retry_failed`, `reanalyze_threads`, `set_threshold` |
+| Duyệt & xuất | `set_disposition`, `start_export`, `start_export_pst`, `start_verify`, `start_scan` |
+| Job | `get_job`, `list_jobs`, `cancel_job` |
+| Dọn | `purge_deleted` — mặc định chỉ xem trước; với `confirm=true` thì sao lưu DB rồi mới xoá |
+
+**Prompt có sẵn:**
+- `analyze_batch`: phân tích và chấm điểm một lô luồng.
+- `tag_domains`: gắn nhãn các domain chưa có nhãn.
+- `review_unclassified`: rà các luồng xếp chưa đúng.
+- `setup_engagement`: dựng một dự án đơn lẻ, gồm các bên liên quan và thời gian.
+
+Ví dụ yêu cầu:
+- *"Liệt kê các domain chưa gắn nhãn có trên 20 email và đề xuất nhãn."*
+- *"Tìm các thương vụ M&A/DD trong kho và đề xuất dự án."*
+- *"Gán luồng 1234 vào dự án DD - Project Phoenix."*
+- *"Xuất PST các email cần giữ."*
+
+Claude được hướng dẫn hỏi bạn trước khi gắn nhãn hàng loạt, phân nhóm thủ công hay dọn email. Mọi thay đổi đều được ghi vào `audit_log`.
+
+## Dự án: khách hàng thường xuyên và dự án đơn lẻ
+Mỗi dự án có một trong ba loại:
+- **Khách hàng thường xuyên** (`recurring`): luồng được xếp vào `CLIENT/<Khách hàng>/<Dự án>`. Thư của khách hàng không thuộc dự án nào được xếp vào `CLIENT/<Khách hàng>/Chung`.
+- **Dự án đơn lẻ** (`oneoff`, ví dụ M&A, Due Diligence): luồng được xếp vào `PROJECT/<Dự án> (KH: <Khách hàng>)`. Loại này được ưu tiên hơn nhãn khách hàng, kể cả khi có nhiều bên ngoài cùng tham gia.
+- **Nội bộ** (`internal`): chỉ áp dụng cho luồng có toàn người nội bộ.
+
+Dự án được nhận diện bằng từ khoá hoặc mã dự án, hoặc bằng **các bên liên quan** của chính dự án đó: domain hay địa chỉ của khách hàng, công ty mục tiêu, luật sư, ngân hàng… kèm vai trò. Các bên liên quan chỉ có hiệu lực trong thời gian dự án (cho phép lệch −30/+90 ngày) và không làm đổi nhãn toàn cục của domain.
+
+Có thể gán nhóm thủ công cho từng luồng. Nhãn thủ công luôn được ưu tiên khi chạy Phân nhóm lại, và gỡ được trong màn hình Duyệt hoặc bằng `clear_thread_classification`.
 
 **Không dùng được MCP?** Dùng CLI trong terminal của Claude Code — cùng dữ liệu, cùng schema:
 ```bash

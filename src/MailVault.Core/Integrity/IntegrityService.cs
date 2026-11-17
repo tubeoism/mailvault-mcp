@@ -126,6 +126,8 @@ public sealed class IntegrityService(Repository repo, Workspace workspace, IMail
         Add("thread_unclassified", CheckSeverity.Warning,
             "Luồng chưa phân nhóm — AI không phân tích các luồng này / Unclassified threads are not analysed",
             Query(c, "thread_unclassified", "SELECT id AS ref, subject AS detail FROM threads WHERE \"group\"=0"));
+        Add("thread_manual_classification", CheckSeverity.Info, "Luồng được phân nhóm thủ công / Manually classified threads",
+            Query(c, "thread_manual_classification", "SELECT id AS ref, COALESCE(class_override_note,'') AS detail FROM threads WHERE class_override_group IS NOT NULL"));
         Add("thread_failed", CheckSeverity.Warning, "Luồng AI phân tích lỗi / Threads whose analysis failed",
             Query(c, "thread_failed", "SELECT id AS ref, COALESCE(analysis_error,'') AS detail FROM threads WHERE analysis_status=3"));
         Add("thread_not_analysed", CheckSeverity.Info, "Luồng chưa được AI phân tích / Threads not analysed yet",

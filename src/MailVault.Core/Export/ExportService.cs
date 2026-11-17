@@ -30,6 +30,7 @@ public sealed partial class ExportService(Repository repo, Workspace workspace)
         public string? ClientName { get; set; }
         public string? ProjectName { get; set; }
         public string? InternalTopic { get; set; }
+        public string? ProjectKind { get; set; }
         public string Subject { get; set; } = "";
         public string? SenderName { get; set; }
         public string? SenderAddress { get; set; }
@@ -46,7 +47,8 @@ public sealed partial class ExportService(Repository repo, Workspace workspace)
         public string EntityName => (ThreadGroup)Group switch
         {
             ThreadGroup.Client => ClientName ?? "",
-            ThreadGroup.Project => ProjectName ?? "",
+            ThreadGroup.Project => ProjectKind == "oneoff" && !string.IsNullOrWhiteSpace(ClientName)
+                ? $"{ProjectName} (KH: {ClientName})" : ProjectName ?? "",
             ThreadGroup.Internal => InternalTopic ?? Classification.ThreadClassifier.DefaultInternalTopic,
             _ => "",
         };
@@ -84,7 +86,7 @@ public sealed partial class ExportService(Repository repo, Workspace workspace)
 
         progress?.Report(new PipelineProgress("export", "Đang tạo báo cáo Excel…", allThreads.Count, allThreads.Count));
         var rows = c.Query<CatalogRow>("""
-            SELECT e.thread_id, e.id AS email_id, e.sent_utc, t."group", t.client_name, t.project_name, t.internal_topic,
+            SELECT e.thread_id, e.id AS email_id, e.sent_utc, t."group", t.client_name, t.project_name, t.internal_topic, t.project_kind,
                    e.subject, e.sender_name, e.sender_address, e.to_list, e.cc_list, e.attachment_count,
                    a.retention_score, a.ai_disposition, a.override_disposition, a.rationale, t.problem_context
             FROM emails e JOIN threads t ON t.id=e.thread_id LEFT JOIN assessments a ON a.email_id=e.id
@@ -101,7 +103,8 @@ public sealed partial class ExportService(Repository repo, Workspace workspace)
     {
         var date = (t.FirstSentUtc ?? keep[0].Email.SentUtc)?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "0000-00-00";
         var folderName = $"{date}_{Sanitize(Text.SubjectNormalizer.Normalize(t.Subject) is { Length: > 0 } ? t.Subject : "no-subject", 60)}_{t.Id}";
-        var dir = Path.Combine(options.OutputRoot, t.Group.ToString().ToUpperInvariant(), Sanitize(t.EntityName, 50), folderName);
+        var dir = Path.Combine([options.OutputRoot, t.Group.ToString().ToUpperInvariant(),
+            .. t.EntityFolders.Select(f => Sanitize(f, 60)), folderName]);
         Directory.CreateDirectory(dir);
 
         foreach (var x in keep)
@@ -124,6 +127,8 @@ public sealed partial class ExportService(Repository repo, Workspace workspace)
         sb.AppendLine();
         sb.AppendLine($"- **Nhóm / Group:** {t.Group.ToString().ToUpperInvariant()} — {t.EntityName}");
         if (t.Group == ThreadGroup.Client && !string.IsNullOrEmpty(t.ProjectName)) sb.AppendLine($"- **Dự án / Project:** {t.ProjectName}");
+        if (t.Group == ThreadGroup.Project && !string.IsNullOrEmpty(t.ClientName)) sb.AppendLine($"- **Khách hàng / Client:** {t.ClientName}");
+        if (t.IsManuallyClassified) sb.AppendLine($"- **Phân nhóm thủ công / Manual classification:** {t.ClassOverrideNote}");
         sb.AppendLine($"- **Thời gian / Period:** {Fmt(t.FirstSentUtc)} → {Fmt(t.LastSentUtc)} ({t.EmailCount} email)");
         sb.AppendLine($"- **Thread ID:** {t.Id}" + (t.AnalysisModel is null ? "" : $" · AI: {t.AnalysisModel}"));
         sb.AppendLine();
@@ -191,8 +196,8 @@ public sealed partial class ExportService(Repository repo, Workspace workspace)
     {
         using var catalog = new XLWorkbook();
         using var audit = new XLWorkbook();
-        string[] catHeaders = ["ThreadId", "EmailId", "SentDate", "Group", "EntityName", "Subject", "Sender", "Recipients", "AttachmentCount", "RetentionScore", "Disposition", "Summary"];
-        string[] audHeaders = ["ThreadId", "EmailId", "SentDate", "Group", "EntityName", "Subject", "Sender", "RetentionScore", "AiDisposition", "ManualOverride", "Rationale"];
+        string[] catHeaders = ["ThreadId", "EmailId", "SentDate", "Group", "EntityName", "ClientName", "ProjectName", "ProjectKind", "Subject", "Sender", "Recipients", "AttachmentCount", "RetentionScore", "Disposition", "Summary"];
+        string[] audHeaders = ["ThreadId", "EmailId", "SentDate", "Group", "EntityName", "ClientName", "ProjectName", "ProjectKind", "Subject", "Sender", "RetentionScore", "AiDisposition", "ManualOverride", "Rationale"];
         IXLWorksheet? cs = null, auds = null;
         int cr = 0, ar = 0, cSheet = 0, aSheet = 0;
         long lastSummaryThread = -1;
@@ -210,13 +215,16 @@ public sealed partial class ExportService(Repository repo, Workspace workspace)
             if (r.SentUtc is { } d) cs.Cell(cr, 3).Value = d;
             cs.Cell(cr, 4).Value = r.GroupName;
             cs.Cell(cr, 5).Value = Cell(r.EntityName);
-            cs.Cell(cr, 6).Value = Cell(r.Subject);
-            cs.Cell(cr, 7).Value = Cell(sender);
-            cs.Cell(cr, 8).Value = Cell(recipients);
-            cs.Cell(cr, 9).Value = r.AttachmentCount;
-            if (r.RetentionScore is { } s) cs.Cell(cr, 10).Value = s;
-            cs.Cell(cr, 11).Value = r.Disposition;
-            cs.Cell(cr, 12).Value = Cell(summary);
+            cs.Cell(cr, 6).Value = Cell(r.ClientName ?? "");
+            cs.Cell(cr, 7).Value = Cell(r.ProjectName ?? "");
+            cs.Cell(cr, 8).Value = r.ProjectKind ?? "";
+            cs.Cell(cr, 9).Value = Cell(r.Subject);
+            cs.Cell(cr, 10).Value = Cell(sender);
+            cs.Cell(cr, 11).Value = Cell(recipients);
+            cs.Cell(cr, 12).Value = r.AttachmentCount;
+            if (r.RetentionScore is { } s) cs.Cell(cr, 13).Value = s;
+            cs.Cell(cr, 14).Value = r.Disposition;
+            cs.Cell(cr, 15).Value = Cell(summary);
             cr++;
 
             if (r.Disposition == "DELETE")
@@ -227,12 +235,15 @@ public sealed partial class ExportService(Repository repo, Workspace workspace)
                 if (r.SentUtc is { } d2) auds.Cell(ar, 3).Value = d2;
                 auds.Cell(ar, 4).Value = r.GroupName;
                 auds.Cell(ar, 5).Value = Cell(r.EntityName);
-                auds.Cell(ar, 6).Value = Cell(r.Subject);
-                auds.Cell(ar, 7).Value = Cell(sender);
-                if (r.RetentionScore is { } s2) auds.Cell(ar, 8).Value = s2;
-                auds.Cell(ar, 9).Value = r.AiDisposition == 1 ? "DELETE" : "KEEP";
-                auds.Cell(ar, 10).Value = r.OverrideDisposition is null ? "" : "Yes";
-                auds.Cell(ar, 11).Value = Cell(r.Rationale ?? "");
+                auds.Cell(ar, 6).Value = Cell(r.ClientName ?? "");
+                auds.Cell(ar, 7).Value = Cell(r.ProjectName ?? "");
+                auds.Cell(ar, 8).Value = r.ProjectKind ?? "";
+                auds.Cell(ar, 9).Value = Cell(r.Subject);
+                auds.Cell(ar, 10).Value = Cell(sender);
+                if (r.RetentionScore is { } s2) auds.Cell(ar, 11).Value = s2;
+                auds.Cell(ar, 12).Value = r.AiDisposition == 1 ? "DELETE" : "KEEP";
+                auds.Cell(ar, 13).Value = r.OverrideDisposition is null ? "" : "Yes";
+                auds.Cell(ar, 14).Value = Cell(r.Rationale ?? "");
                 ar++;
             }
         }

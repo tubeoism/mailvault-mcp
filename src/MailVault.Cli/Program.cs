@@ -24,6 +24,10 @@ using MailVault.Ingestion;
 //   MailVault.Cli export [--out <folder>]
 //   MailVault.Cli export-pst [--out file.pst] [--include-pending]  → KEEP emails into a new PST
 //   MailVault.Cli domains [--min N]           → external domains/addresses found, for rule tagging
+//   mailvault tag --key <domain|address> --tag CLIENT|INTERNAL|NEUTRAL|PROJECT_PARTY|NONE [--name <client/party name>]
+//                 [--project <name> --role client|target|advisor|counterparty|other]
+//   mailvault set-group --thread ID[,ID…] --group CLIENT|PROJECT|INTERNAL [--client X] [--project Y] [--topic Z] [--note …]
+//   mailvault set-group --thread ID[,ID…] --clear
 //   mailvault verify [--live false] [--files false] [--out report.xlsx]
 //                                             → integrity check: PST ↔ DB reconciliation, .eml store, threads, AI coverage
 //                                               (exit code 0 = clean, 4 = problems found)
@@ -67,11 +71,11 @@ switch (command)
         var builder = Host.CreateApplicationBuilder();
         builder.Logging.ClearProviders();
         builder.Logging.AddConsole(o => o.LogToStandardErrorThreshold = LogLevel.Trace);
-        builder.Services.AddSingleton(bridge);
+        Repository.Actor = $"mcp/{Environment.UserName}";
+        builder.Services.AddSingleton(new McpContext(bridge, new MailVault.Core.Agent.WorkspaceOperations(repo, workspace),
+            new MailVault.Core.Agent.JobManager(workspace), new PstMailSourceFactory(), sourceFolder));
         builder.Services
-            .AddMcpServer(o => o.ServerInstructions =
-                "Mail Vault CLI: analyse Outlook email threads for retention. Call claim_threads, analyse each thread's Prompt " +
-                "with the rubric in Instructions, then submit_analysis per thread. Use get_progress to see what is left.")
+            .AddMcpServer(o => o.ServerInstructions = McpContext.ServerInstructions)
             .WithStdioServerTransport()
             .WithTools<MailVaultTools>()
             .WithPrompts<MailVaultPrompts>();
@@ -145,6 +149,32 @@ switch (command)
         Console.WriteLine(JsonSerializer.Serialize(summary, AgentBridge.Json));
         return 0;
     }
+    case "tag":
+    {
+        var ops = new MailVault.Core.Agent.WorkspaceOperations(repo, workspace);
+        if (opts.Get("key") is not { } key || opts.Get("tag") is not { } tag) { Console.Error.WriteLine("--key and --tag are required"); return 2; }
+        try
+        {
+            Console.WriteLine(JsonSerializer.Serialize(ops.TagParticipants(
+                [new MailVault.Core.Agent.TagItem(key, tag, opts.Get("name"), opts.Get("project"), opts.Get("role"))]), AgentBridge.Json));
+            return 0;
+        }
+        catch (ArgumentException ex) { Console.Error.WriteLine(ex.Message); return 2; }
+    }
+    case "set-group":
+    {
+        var ops = new MailVault.Core.Agent.WorkspaceOperations(repo, workspace);
+        var ids = (opts.Get("thread") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(long.Parse).ToList();
+        try
+        {
+            object r = opts.Get("clear") == "true"
+                ? ops.ClearThreadClassification(ids)
+                : ops.SetThreadClassification(ids, opts.Get("group") ?? "", opts.Get("client"), opts.Get("project"), opts.Get("topic"), opts.Get("note"));
+            Console.WriteLine(JsonSerializer.Serialize(r, AgentBridge.Json));
+            return 0;
+        }
+        catch (ArgumentException ex) { Console.Error.WriteLine(ex.Message); return 2; }
+    }
     case "verify":
     {
         var svc = new MailVault.Core.Integrity.IntegrityService(repo, workspace, new PstMailSourceFactory());
@@ -159,7 +189,7 @@ switch (command)
         return report.IsClean ? 0 : 4;
     }
     default:
-        Console.Error.WriteLine($"Unknown command '{command}'. Commands: mcp, progress, claim, submit, release, ingest, classify, domains, export, export-pst, verify");
+        Console.Error.WriteLine($"Unknown command '{command}'. Commands: mcp, progress, claim, submit, release, ingest, classify, domains, tag, set-group, export, export-pst, verify");
         return 2;
 }
 
@@ -178,38 +208,4 @@ internal sealed record Cli(string Command, Dictionary<string, string> Options)
                 dict[args[i][2..]] = i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal) ? args[++i] : "true";
         return new Cli(command, dict);
     }
-}
-
-[McpServerToolType]
-internal sealed class MailVaultTools(AgentBridge bridge)
-{
-    [McpServerTool(Name = "get_progress", ReadOnly = true), Description("Counts of emails/threads and analysis progress in the MailVault workspace.")]
-    public string GetProgress() => JsonSerializer.Serialize(bridge.Progress(), AgentBridge.Json);
-
-    [McpServerTool(Name = "claim_threads"),
-     Description("Lease up to `count` (1-20) unanalysed email threads for 30 minutes. Returns the scoring rubric (Instructions) and, per thread, the chronological quote-stripped emails (Prompt) and the EmailIds that must each be assessed.")]
-    public string ClaimThreads(
-        [Description("Number of threads to claim (1-20).")] int count = 3,
-        [Description("Optional group filter: CLIENT, PROJECT or INTERNAL.")] string? group = null)
-        => JsonSerializer.Serialize(bridge.Claim(count, group, "mcp"), AgentBridge.Json);
-
-    [McpServerTool(Name = "submit_analysis"),
-     Description("Save the analysis of one claimed thread. Disposition is recomputed from RetentionScore and the configured threshold.")]
-    public string SubmitAnalysis(
-        [Description("ThreadId from claim_threads.")] long threadId,
-        [Description("Analysis with ProblemContext, ProfessionalExchange (list of bullet strings) and EmailAssessments (EmailId, RetentionScore 1-5, Disposition KEEP/DELETE, Rationale).")] ThreadAnalysis analysis)
-        => bridge.Submit(threadId, analysis);
-
-    [McpServerTool(Name = "release_threads"), Description("Return claimed threads you could not analyse to the pending queue.")]
-    public string ReleaseThreads([Description("Thread ids to release.")] long[] threadIds) => bridge.Release(threadIds);
-}
-
-[McpServerPromptType]
-internal sealed class MailVaultPrompts(AgentBridge bridge)
-{
-    [McpServerPrompt(Name = "analyze_batch"), Description("Analyse a batch of MailVault threads with the retention rubric.")]
-    public string AnalyzeBatch([Description("How many threads to process in this batch.")] int count = 5) =>
-        $"Use the MailVault tools to analyse {count} threads. Call claim_threads with count={count}, then for each thread " +
-        "apply the rubric below to its Prompt and call submit_analysis. Report a one-line summary per thread at the end.\n\n" +
-        bridge.Instructions;
 }
