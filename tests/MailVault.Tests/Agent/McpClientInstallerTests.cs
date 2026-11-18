@@ -60,6 +60,28 @@ public sealed class McpClientInstallerTests : IDisposable
     }
 
     [Fact]
+    public void Claude_desktop_data_folder_is_used_and_folders_whose_data_moved_are_skipped()
+    {
+        var data = Path.Combine(Local, "Claude-Data", "claude_abc123");
+        Directory.CreateDirectory(data);
+        File.WriteAllText(Path.Combine(data, "claude_desktop_config.json"), """{ "mcpServers": {}, "preferences": { "x": true } }""");
+        foreach (var old in new[] { Path.Combine(AppData, "Claude"), Path.Combine(Local, "Packages", "Claude_abc123", "LocalCache", "Roaming", "Claude") })
+        {
+            Directory.CreateDirectory(old);
+            File.WriteAllText(Path.Combine(old, ".user-data-left.claude_abc123"), "");
+        }
+
+        var files = Installer().ConfigFiles(McpClientKind.ClaudeDesktop);
+        Assert.Equal([Path.Combine(data, "claude_desktop_config.json")], files);
+        var r = Installer().Install(McpClientKind.ClaudeDesktop, Spec);
+        Assert.True(r.Changed);
+        var json = JsonNode.Parse(File.ReadAllText(files[0]))!;
+        Assert.True(json["preferences"]!["x"]!.GetValue<bool>());
+        Assert.NotNull(json["mcpServers"]!["mailvault"]);
+        Assert.False(File.Exists(Path.Combine(AppData, "Claude", "claude_desktop_config.json")));
+    }
+
+    [Fact]
     public void An_identical_entry_is_not_rewritten_and_a_different_one_is_replaced()
     {
         var file = Path.Combine(Home, ".gemini", "config", "mcp_config.json");

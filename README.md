@@ -53,7 +53,7 @@ mailvault.exe mcp-install
 
 | Công cụ | File cấu hình được cập nhật |
 |---|---|
-| Claude Desktop | `%APPDATA%\Claude\claude_desktop_config.json`, và bản của gói Microsoft Store/MSIX `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude\claude_desktop_config.json` |
+| Claude Desktop | `%LOCALAPPDATA%\Claude-Data\claude_<mã gói>\claude_desktop_config.json` (bản hiện tại). Bản cũ dùng `%APPDATA%\Claude\…` hoặc thư mục gói MSIX; các vị trí này chỉ được dùng khi dữ liệu chưa chuyển đi (không có file `.user-data-left.*`) |
 | Claude Code | phạm vi user (`~/.claude.json`), qua lệnh `claude mcp add-json … --scope user` |
 | Antigravity IDE | `~/.gemini/config/mcp_config.json`, kèm `~/.gemini/antigravity*/mcp_config.json` nếu thư mục đó tồn tại |
 

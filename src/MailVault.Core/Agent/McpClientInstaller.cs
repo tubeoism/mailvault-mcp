@@ -101,15 +101,19 @@ public sealed class McpClientInstaller(McpClientPaths paths, Func<string, IReadO
         {
             case McpClientKind.ClaudeDesktop:
             {
-                // Classic install: %APPDATA%\Claude. Microsoft Store/MSIX install: a virtualised copy under the package folder,
-                // which is the one the packaged app reads — both are kept in step.
+                // Current builds keep their data in %LOCALAPPDATA%\Claude-Data\claude_<package id>\. Older ones used
+                // %APPDATA%\Claude (classic installer) or the MSIX package's virtualised LocalCache\Roaming\Claude; once the data
+                // has moved, those folders only hold a ".user-data-left.*" marker and are no longer read, so they are skipped.
                 var files = new List<string>();
-                var classic = Path.Combine(paths.AppData, "Claude");
-                if (Directory.Exists(classic)) files.Add(Path.Combine(classic, "claude_desktop_config.json"));
+                var data = Path.Combine(paths.LocalAppData, "Claude-Data");
+                if (Directory.Exists(data))
+                    files.AddRange(Directory.GetDirectories(data, "claude_*").Select(d => Path.Combine(d, "claude_desktop_config.json")));
+                var legacy = new List<string> { Path.Combine(paths.AppData, "Claude") };
                 var packages = Path.Combine(paths.LocalAppData, "Packages");
                 if (Directory.Exists(packages))
-                    foreach (var pkg in Directory.GetDirectories(packages, "Claude_*"))
-                        files.Add(Path.Combine(pkg, "LocalCache", "Roaming", "Claude", "claude_desktop_config.json"));
+                    legacy.AddRange(Directory.GetDirectories(packages, "Claude_*").Select(p => Path.Combine(p, "LocalCache", "Roaming", "Claude")));
+                files.AddRange(legacy.Where(d => Directory.Exists(d) && Directory.GetFiles(d, ".user-data-left*").Length == 0)
+                    .Select(d => Path.Combine(d, "claude_desktop_config.json")));
                 return files;
             }
             case McpClientKind.ClaudeCode:
