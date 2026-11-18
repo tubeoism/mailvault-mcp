@@ -2,7 +2,7 @@ using System.Collections.ObjectModel;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using MailVault.Core.Analysis;
+using MailVault.Core.Agent;
 using MailVault.Core.Domain;
 using MailVault.Core.Export;
 using MailVault.Desktop.Services;
@@ -17,7 +17,21 @@ public sealed partial class SourceFileItem : ObservableObject
     [ObservableProperty] public partial bool Include { get; set; }
 }
 
-public sealed record ProviderOption(AiProvider Value, string Label, string Description);
+/// <summary>One AI client (Claude Desktop, Claude Code, Antigravity) and whether the Mail Vault MCP server is configured in it.</summary>
+public sealed partial class McpClientRow : ObservableObject
+{
+    public required McpClientKind Kind { get; init; }
+    public required string Name { get; init; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(StateText), nameof(CanInstall), nameof(ActionText), nameof(IsOk))]
+    public partial McpInstallState State { get; set; }
+    [ObservableProperty] public partial string Files { get; set; } = "";
+    [ObservableProperty] public partial string? Detail { get; set; }
+
+    public string StateText => Loc.T("Mcp.State." + State);
+    public bool IsOk => State == McpInstallState.UpToDate;
+    public bool CanInstall => State is McpInstallState.Missing or McpInstallState.Outdated or McpInstallState.Error;
+    public string ActionText => Loc.T(State == McpInstallState.Outdated ? "Mcp.Update" : "Mcp.Install");
+}
 
 /// <summary>Step 1 — data sources, workspace, AI provider and classification rules.</summary>
 public sealed partial class SourceRulesViewModel : ObservableObject
@@ -61,41 +75,22 @@ public sealed partial class SourceRulesViewModel : ObservableObject
     public ObservableCollection<NeutralParticipantRule> Neutral { get; } = [];
     public DomainDiscoveryViewModel Discovery { get; }
 
-    public IReadOnlyList<ProviderOption> Providers { get; } =
-    [
-        new(AiProvider.Claude, "Claude (Anthropic API)", Loc.T("Ai.Provider.Claude")),
-        new(AiProvider.ClaudeTeamsMcp, "Claude for Teams (MCP)", Loc.T("Ai.Provider.Mcp")),
-        new(AiProvider.OpenAICompatible, "OpenAI-compatible", Loc.T("Ai.Provider.OpenAI")),
-        new(AiProvider.Ollama, "Ollama (local)", Loc.T("Ai.Provider.Ollama")),
-    ];
+    public ObservableCollection<McpClientRow> McpClients { get; } = [];
+    private readonly McpClientInstaller _mcp = new(McpClientPaths.Current());
 
     [ObservableProperty] public partial string SourceFolder { get; set; }
     [ObservableProperty] public partial string WorkspaceFolder { get; set; }
-    [ObservableProperty] public partial AiProvider Provider { get; set; }
-    [ObservableProperty] public partial string Model { get; set; }
-    [ObservableProperty] public partial string? Endpoint { get; set; }
-    [ObservableProperty] public partial string ApiKeyInput { get; set; } = "";
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(StoredKeyText))] public partial bool HasStoredKey { get; set; }
     [ObservableProperty] public partial int Threshold { get; set; }
-    [ObservableProperty] public partial int MaxParallel { get; set; }
-    [ObservableProperty] public partial decimal InputPrice { get; set; }
-    [ObservableProperty] public partial decimal OutputPrice { get; set; }
     [ObservableProperty] public partial bool IsDirty { get; set; }
 
-    public string StoredKeyText => Loc.T(HasStoredKey ? "Ai.KeyStored" : "Ai.KeyMissing");
     public string SelectedSourcesText => Loc.F("Src.SelectedCount", SourceFiles.Count(f => f.Include), SourceFiles.Count);
-
-    public bool IsMcpMode => Provider == AiProvider.ClaudeTeamsMcp;
-    public bool NeedsEndpoint => Provider is AiProvider.OpenAICompatible or AiProvider.Ollama;
-    public bool NeedsApiKey => Provider is AiProvider.Claude or AiProvider.OpenAICompatible;
-    public bool ShowsPricing => Provider is AiProvider.Claude or AiProvider.OpenAICompatible;
 
     public string McpConfigSnippet =>
         $$"""
         {
           "mcpServers": {
             "mailvault": {
-              "command": "{{Path.Combine(AppContext.BaseDirectory, "mailvault.exe").Replace("\\", "\\\\")}}",
+              "command": "{{(McpExePath ?? Path.Combine(AppContext.BaseDirectory, "mailvault.exe")).Replace("\\", "\\\\")}}",
               "args": ["mcp", "--workspace", "{{WorkspaceFolder.Replace("\\", "\\\\")}}"]
             }
           }
@@ -109,14 +104,10 @@ public sealed partial class SourceRulesViewModel : ObservableObject
         var s = state.Settings;
         SourceFolder = s.SourceFolder;
         WorkspaceFolder = s.WorkspaceFolder;
-        Provider = s.Provider;
-        Model = s.Model;
-        Endpoint = s.Endpoint;
         Threshold = s.Threshold;
-        MaxParallel = s.MaxParallel;
-        InputPrice = s.InputPricePerMTok;
-        OutputPrice = s.OutputPricePerMTok;
-        HasStoredKey = s.GetApiKey(s.Provider) is not null;
+        foreach (var k in Enum.GetValues<McpClientKind>())
+            McpClients.Add(new McpClientRow { Kind = k, Name = McpClientInstaller.DisplayName(k) });
+        RefreshMcp();
         Discovery = new DomainDiscoveryViewModel(state, ui, LoadRules);
         RefreshSources();
         LoadRules();
@@ -135,28 +126,81 @@ public sealed partial class SourceRulesViewModel : ObservableObject
     protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
-        if (e.PropertyName is nameof(Provider) or nameof(Model) or nameof(Endpoint) or nameof(ApiKeyInput) or nameof(Threshold)
-            or nameof(MaxParallel) or nameof(InputPrice) or nameof(OutputPrice) or nameof(SourceFolder))
+        if (e.PropertyName is nameof(Threshold) or nameof(SourceFolder))
             IsDirty = true;
     }
 
-    partial void OnProviderChanged(AiProvider value)
+    partial void OnWorkspaceFolderChanged(string value)
     {
-        Model = AiProviderSettings.DefaultModel(value);
-        HasStoredKey = _state.Settings.GetApiKey(value) is not null;
-        OnPropertyChanged(nameof(IsMcpMode));
-        OnPropertyChanged(nameof(NeedsEndpoint));
-        OnPropertyChanged(nameof(NeedsApiKey));
-        OnPropertyChanged(nameof(ShowsPricing));
+        OnPropertyChanged(nameof(McpConfigSnippet));
+        RefreshMcp();
     }
 
-    partial void OnModelChanged(string value)
+    // ------------------------------------------------------------------ MCP clients
+    /// <summary>mailvault.exe next to the app (installed), or the CLI build output when running from source.</summary>
+    public static string? McpExePath { get; } = FindMcpExe();
+
+    private static string? FindMcpExe()
     {
-        var (i, o) = AiProviderSettings.DefaultPrice(Provider, value);
-        if (i > 0 || Provider is AiProvider.Ollama or AiProvider.ClaudeTeamsMcp) { InputPrice = i; OutputPrice = o; }
+        var installed = Path.Combine(AppContext.BaseDirectory, "mailvault.exe");
+        if (File.Exists(installed)) return installed;
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            var cli = Path.Combine(dir.FullName, "src", "MailVault.Cli", "bin");
+            if (!Directory.Exists(cli)) continue;
+            return Directory.GetFiles(cli, "mailvault.exe", SearchOption.AllDirectories)
+                .OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
+        }
+        return null;
     }
 
-    partial void OnWorkspaceFolderChanged(string value) => OnPropertyChanged(nameof(McpConfigSnippet));
+    public bool HasMcpExe => McpExePath is not null;
+    [ObservableProperty] public partial string McpStatus { get; set; } = "";
+
+    private McpServerSpec? McpSpec => McpExePath is null ? null : McpServerSpec.ForWorkspace(McpExePath, WorkspaceFolder);
+
+    [RelayCommand]
+    private void RefreshMcp()
+    {
+        if (McpSpec is not { } spec) { McpStatus = Loc.T("Mcp.NoExe"); return; }
+        foreach (var row in McpClients)
+        {
+            var st = _mcp.Inspect(row.Kind, spec);
+            row.State = st.State;
+            row.Detail = st.Detail;
+            row.Files = string.Join("\n", st.Files.Select(f => $"{f.Path} — {Loc.T("Mcp.State." + f.State)}"));
+        }
+        McpStatus = Loc.F("Mcp.Command", McpExePath!, WorkspaceFolder);
+    }
+
+    [RelayCommand]
+    private void InstallMcp(McpClientRow? row)
+    {
+        if (row is null || McpSpec is not { } spec) return;
+        Report([_mcp.Install(row.Kind, spec)]);
+    }
+
+    [RelayCommand]
+    private void InstallAllMcp()
+    {
+        if (McpSpec is not { } spec) return;
+        var results = _mcp.InstallAll(spec);
+        if (results.Count == 0) { _ui.Info("", Loc.T("Mcp.NoClients")); return; }
+        Report(results);
+    }
+
+    private void Report(IReadOnlyList<McpInstallResult> results)
+    {
+        RefreshMcp();
+        var errors = results.Where(r => r.Error is not null).ToList();
+        if (errors.Count > 0)
+        {
+            _ui.Error(Loc.T("Mcp.Title"), string.Join("\n\n", errors.Select(r => $"{McpClientInstaller.DisplayName(r.Kind)}: {r.Error}")));
+            return;
+        }
+        var changed = results.Where(r => r.Changed).Select(r => McpClientInstaller.DisplayName(r.Kind)).ToList();
+        _ui.Info("", changed.Count == 0 ? Loc.T("Mcp.AlreadyUpToDate") : Loc.F("Mcp.Installed", string.Join(", ", changed)));
+    }
 
     public IReadOnlyList<string> SelectedSources() => SourceFiles.Where(f => f.Include).Select(f => f.Path).ToList();
 
@@ -242,15 +286,7 @@ public sealed partial class SourceRulesViewModel : ObservableObject
         var s = _state.Settings;
         s.SourceFolder = SourceFolder;
         s.ExcludedSources = SourceFiles.Where(f => !f.Include).Select(f => f.Name).ToList();
-        s.Provider = Provider;
-        s.Model = Model;
-        s.Endpoint = Endpoint;
         s.Threshold = Math.Clamp(Threshold, 1, 5);
-        s.MaxParallel = Math.Clamp(MaxParallel, 1, 16);
-        s.InputPricePerMTok = InputPrice;
-        s.OutputPricePerMTok = OutputPrice;
-        if (!string.IsNullOrWhiteSpace(ApiKeyInput)) { s.SetApiKey(Provider, ApiKeyInput); ApiKeyInput = ""; }
-        HasStoredKey = s.GetApiKey(Provider) is not null;
         s.Save();
         var threshold = s.Threshold.ToString(System.Globalization.CultureInfo.InvariantCulture);
         if (_state.Repo.GetSetting("ai.threshold") != threshold)
@@ -260,14 +296,6 @@ public sealed partial class SourceRulesViewModel : ObservableObject
         }
         IsDirty = false;
         _ui.Info("", Loc.T("Src.Saved"));
-    }
-
-    [RelayCommand]
-    private void ClearApiKey()
-    {
-        _state.Settings.SetApiKey(Provider, null);
-        _state.Settings.Save();
-        HasStoredKey = false;
     }
 
     [RelayCommand]

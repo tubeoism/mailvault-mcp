@@ -44,13 +44,8 @@ public class IncrementalAnalysisTests
         return env;
     }
 
-    private static async Task<(AnalysisRunResult Result, FakeChatClient Client)> AnalyseAsync(TempWorkspace ws, Func<long, int>? score = null)
-    {
-        var client = new FakeChatClient(p => FakeChatClient.Analysis(p, score ?? (id => id == 1 ? 5 : 2)));
-        var settings = new AiProviderSettings { Provider = AiProvider.OpenAICompatible, Model = "fake" };
-        var r = await new AnalysisService(ws.Repo).RunAsync(new ChatClientThreadAnalyzer(client, settings), 1, null, null, null, CancellationToken.None);
-        return (r, client);
-    }
+    private static Task<List<string>> AnalyseAsync(TempWorkspace ws, Func<long, int>? score = null) =>
+        Task.FromResult(FakeAgent.AnalyseAll(ws.Repo, score ?? (id => id == 1 ? 5 : 2)));
 
     [Fact]
     public async Task A_new_reply_is_analysed_alone_and_earlier_scores_are_kept()
@@ -70,12 +65,11 @@ public class IncrementalAnalysisTests
         Assert.Equal(AnalysisStatus.NeedsUpdate, updated.AnalysisStatus);
         Assert.Equal(1, ws.Repo.GetPendingVolume().Emails);                          // estimate counts only the new email
 
-        var (result, client) = await AnalyseAsync(ws, _ => 4);
-        Assert.Equal(1, result.Succeeded);
-        var prompt = client.LastMessages.Last().Text;
+        var prompts = await AnalyseAsync(ws, _ => 4);
+        var prompt = Assert.Single(prompts);
         Assert.Contains("INCREMENTAL UPDATE", prompt);
         Assert.Contains("Previous ProblemContext", prompt);
-        Assert.Equal([3L], FakeChatClient.EmailIds(prompt));                         // only the new email is assessed
+        Assert.Equal([3L], FakeAgent.EmailIds(prompt));                         // only the new email is assessed
 
         var emails = ws.Repo.GetThreadEmailsWithAssessments(thread.Id);
         Assert.Equal(5, emails.Single(e => e.Email.Id == 1).Assessment!.RetentionScore);   // untouched
@@ -139,12 +133,8 @@ public class IncrementalAnalysisTests
     {
         using var env = await SeedAsync();
         var ws = env.Ws;
-        // The model never scores email 2.
-        var client = new FakeChatClient(p => FakeChatClient.Analysis(p.Replace("=== EmailId: 2 ===", "=== Email: 2 ==="), _ => 5));
-        var settings = new AiProviderSettings { Provider = AiProvider.OpenAICompatible, Model = "fake" };
-        var svc = new AnalysisService(ws.Repo) { RateLimitBackoff = [] };
-        await svc.RunAsync(new ChatClientThreadAnalyzer(client, settings), 1, null, null, null, CancellationToken.None);
-
+        // The agent never scores email 2.
+        FakeAgent.AnalyseAll(ws.Repo, _ => 5, json => json.Replace("\"EmailId\":2,", "\"EmailId\":999,"));
         var a = ws.Repo.GetThreadEmailsWithAssessments(ws.Repo.QueryThreads().Single().Id).Single(e => e.Email.Id == 2).Assessment!;
         Assert.True(a.IsDefaultKeep);
         Assert.Equal(Disposition.Keep, a.AiDisposition);

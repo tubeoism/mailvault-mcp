@@ -22,10 +22,11 @@ nút VI/EN đổi ngôn ngữ Tiếng Việt / English (ứng dụng tự khởi
    tên miền nội bộ, khách hàng (tên miền **hoặc địa chỉ cụ thể**, vd. Gmail của khách), dự án (từ khóa/regex),
    bên **Trung lập** (kiểm toán, nhà cung cấp, máy scan…), chủ đề nội bộ (có nhập/xuất Excel). Mục **Phát hiện tên miền**
    liệt kê mọi tên miền/địa chỉ đã gặp kèm gợi ý mã khách hàng từ tiêu đề để gắn nhãn nhanh.
-   Chọn nhà cung cấp AI và nhập API key (mã hóa bằng Windows DPAPI). Bấm **Lưu**.
+   Bấm **Cài cho tất cả công cụ** ở thẻ *Phân tích AI bằng Claude (MCP)* để kết nối Claude Desktop / Claude Code /
+   Antigravity IDE (xem bên dưới). Bấm **Lưu**.
 2. **Quét & Phân nhóm** — một nút chạy toàn bộ trích xuất, khử trùng lặp (SHA-256), dựng luồng, phân nhóm.
-   Có Tạm dừng/Tiếp tục/Hủy; tiến độ lưu liên tục nên tắt máy giữa chừng vẫn chạy tiếp được. Xem ước tính token/chi phí
-   rồi bấm **Chạy phân tích AI**.
+   Có Tạm dừng/Tiếp tục/Hủy; tiến độ lưu liên tục nên tắt máy giữa chừng vẫn chạy tiếp được. Phân tích AI diễn ra
+   trong Claude (qua MCP); thẻ AI ở bước này hiện số luồng/email/token còn chờ và tiến độ.
 3. **Kiểm duyệt & Ghi đè** — danh sách luồng theo nhóm/đối tượng; tóm tắt AI, điểm, nút GIỮ ⇄ XÓA cho từng email;
    nội dung gốc và tệp đính kèm.
 4. **Xuất dữ liệu** — **đóng gói email GIỮ vào PST mới** (mỗi nhóm một file `…_KhachHang.pst`, `…_DuAn.pst`,
@@ -33,14 +34,38 @@ nút VI/EN đổi ngôn ngữ Tiếng Việt / English (ứng dụng tự khởi
    `Output/<NHÓM>/<Tên>/<YYYY-MM-DD>_<Tiêu đề>/` (Thread_Digest.md + .eml + đính kèm), `Email_Catalog.xlsx`,
    `Disposition_Audit_Log.xlsx`; tùy chọn dọn email XÓA khỏi workspace.
 
-**Hết hạn mức AI giữa chừng?** Mỗi luồng được lưu ngay khi phân tích xong. Khi gặp giới hạn tốc độ, ứng dụng chờ và thử
-lại; nếu hết hạn mức, các luồng đang xử lý được trả về hàng chờ và lượt chạy dừng an toàn — lần sau chạy tiếp, không làm lại.
+**Hết hạn mức Claude giữa chừng?** Mỗi luồng được lưu ngay khi Claude gửi kết quả. Luồng đã nhận nhưng chưa gửi được tự
+trả về hàng chờ sau 30 phút (hoặc ngay khi gọi `release_threads`) — lần sau chạy tiếp, không làm lại.
 
-## Phân tích bằng Claude for Teams (không cần API key)
-`mailvault.exe` là một MCP server cục bộ (stdio) — không phải "custom connector", nên dùng được kể cả khi admin
-chặn thêm connector trên claude.ai (trừ khi tổ chức chặn cả MCP cục bộ qua managed settings).
+## Phân tích AI bằng Claude qua MCP (không cần API key)
+Ứng dụng **không tự gọi dịch vụ AI** nào. Việc tóm tắt, chấm điểm, phân nhóm và gắn nhãn đều do Claude thực hiện qua
+máy chủ MCP cục bộ `mailvault` (`mailvault.exe mcp`, chạy qua stdio), bằng tài khoản hoặc seat của bạn. Đây không phải
+"custom connector", nên vẫn dùng được khi admin chặn thêm connector trên claude.ai (trừ khi tổ chức chặn cả MCP cục bộ).
 
-**Claude Code** — thêm vào `.mcp.json` của thư mục làm việc (hoặc `claude mcp add`):
+**Cài một chạm:** ở bước 1, thẻ *Phân tích AI bằng Claude (MCP)*, có thể bấm **Cài đặt** cho từng công cụ hoặc
+**Cài cho tất cả công cụ**. Cách tương đương trên dòng lệnh:
+```bash
+mailvault.exe mcp-install --check
+```
+```bash
+mailvault.exe mcp-install
+```
+
+| Công cụ | File cấu hình được cập nhật |
+|---|---|
+| Claude Desktop | `%LOCALAPPDATA%\Claude-Data\claude_<mã gói>\claude_desktop_config.json` (bản hiện tại). Bản cũ dùng `%APPDATA%\Claude\…` hoặc thư mục gói MSIX; các vị trí này chỉ được dùng khi dữ liệu chưa chuyển đi (không có file `.user-data-left.*`) |
+| Claude Code | phạm vi user (`~/.claude.json`), qua lệnh `claude mcp add-json … --scope user` |
+| Antigravity IDE | `~/.gemini/config/mcp_config.json`, kèm `~/.gemini/antigravity*/mcp_config.json` nếu thư mục đó tồn tại |
+
+Cách cài:
+- Chỉ mục `mailvault` được thêm hoặc sửa; các máy chủ và thiết lập khác được giữ nguyên.
+- Mục đã đúng (cùng đường dẫn exe và workspace) thì **không sửa gì**. Mục khác đi (ví dụ đổi workspace hay cài sang thư mục khác) thì được **thay**.
+- Trước khi ghi, file cũ được sao lưu thành `*.mailvault-backup-<thời gian>`.
+- File cấu hình lỗi JSON thì không bao giờ bị ghi đè.
+
+Sau khi cài, khởi động lại công cụ để nạp máy chủ mới.
+
+**Cấu hình tay**, ví dụ cho `.mcp.json` của một dự án (nút *Sao chép cấu hình MCP* tạo sẵn đoạn này):
 ```json
 {
   "mcpServers": {
@@ -51,7 +76,7 @@ chặn thêm connector trên claude.ai (trừ khi tổ chức chặn cả MCP c�
   }
 }
 ```
-Sau đó yêu cầu Claude: *"Dùng Mail Vault CLI phân tích 10 luồng email nhóm CLIENT"* (hoặc prompt `analyze_batch`).
+Sau đó yêu cầu Claude: *"Dùng Mail Vault phân tích 10 luồng email nhóm CLIENT"* (hoặc chọn prompt `analyze_batch`).
 Qua MCP, Claude thao tác được gần như toàn bộ quy trình. Các thao tác chạy lâu là **job nền**: tool trả về `job_id`, sau đó theo dõi bằng `get_job`.
 
 | Nhóm | Tools |
@@ -162,5 +187,5 @@ build.bat --no-installer     # chỉ publish
 - Khử trùng lặp: SHA-256 của `Người gửi | Ngày gửi (UTC, giây) | Tiêu đề chuẩn hóa | Nội dung chuẩn hóa`.
 - Dựng luồng: Message-ID/In-Reply-To/References → `PR_CONVERSATION_INDEX` của Outlook → tiêu đề chuẩn hóa + người
   tham gia chung (chỉ cho thư trả lời/chuyển tiếp, trong 45 ngày).
-- AI mặc định: `claude-opus-5-5` qua `Microsoft.Extensions.AI` `IChatClient`, structured JSON output, có bật
-  server-side refusal fallback. Email AI bỏ sót luôn được GIỮ mặc định — không bao giờ tự động xóa.
+- AI: Claude qua MCP (`claim_threads` → `submit_analysis`, JSON được kiểm tra theo schema `ThreadAnalysis`). Email AI bỏ sót
+  luôn được GIỮ mặc định và được đánh dấu để duyệt tay — không bao giờ tự động xóa.

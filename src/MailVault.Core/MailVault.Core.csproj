@@ -5,10 +5,6 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" />
     <PackageReference Include="Dapper" />
-    <PackageReference Include="Microsoft.Extensions.AI" />
-    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
-    <PackageReference Include="Anthropic" />
-    <PackageReference Include="OllamaSharp" />
     <PackageReference Include="MimeKit" />
     <PackageReference Include="ClosedXML" />
     <PackageReference Include="PstBuilder.All" />

@@ -27,7 +27,7 @@ tóm tắt và chấm điểm lưu trữ email từ file Outlook `.pst`. Ngôn n
   tên đồng nghiệp, tiêu đề hay nội dung email lấy từ kho thật. Test và ví dụ chỉ dùng dữ liệu giả
   (vd. `acmefirm.com`, `abc.com.vn`, `delta.vn`, "Tran Van An").
 - Trước mỗi commit: rà `git diff --cached` để chắc chắn chỉ có code/cấu hình/tài liệu và không lẫn định danh thật.
-- Không gửi nội dung email ra dịch vụ bên ngoài trừ qua provider AI người dùng đã cấu hình.
+- Không gửi nội dung email ra dịch vụ bên ngoài. App không gọi AI; AI chỉ đọc email qua MCP server cục bộ trong công cụ người dùng tự dùng (Claude Desktop/Code, Antigravity).
 
 ## Kiến trúc
 ```
@@ -40,12 +40,13 @@ src/MailVault.Cli         `mailvault.exe`: CLI (ingest/classify/domains/tag/set-
                           cho Claude for Teams (McpTools.cs — lớp mỏng gọi Core/Agent: WorkspaceOperations, JobManager)
 tests/MailVault.Tests     xUnit
 ```
-- Pipeline: Ingest (PST → `.eml` store + DB) → Threading → Classify (CLIENT > PROJECT > INTERNAL) → AI (IChatClient hoặc MCP) → Review → Export.
+- Pipeline: Ingest (PST → `.eml` store + DB) → Threading → Classify (CLIENT > PROJECT > INTERNAL) → AI (Claude qua MCP: claim/submit) → Review → Export.
 - Các bất biến toàn vẹn — giữ nguyên khi sửa code (có test trong `IntegrityTests`, `VerifyTests`, `IncrementalAnalysisTests`, `SafeguardTests`):
   - Mỗi item của folder PST phải là một trong ba: email (`email_occurrences`), item không phải email (`source_skips`), hoặc lỗi mở (`ingest_issues`). Folder chỉ được `done` khi không còn lỗi mở.
   - Dựng lại luồng không đổi thread id và không xoá assessment. Luồng có thêm email chuyển sang `NeedsUpdate`, và chỉ email mới được gửi cho AI.
   - Đổi rubric hoặc prompt thì nâng `AnalysisPrompt.Version`.
   - Thứ tự phân nhóm: gán tay → dự án đơn lẻ (từ khoá, hoặc bên liên quan trong thời gian dự án) → khách hàng (+ dự án thường xuyên) → dự án nội bộ → nội bộ. Gán tay không bao giờ bị quy tắc ghi đè (test trong `ProjectClassificationTests`).
+  - `McpClientInstaller` chỉ thêm/thay mục `mailvault` trong file cấu hình của công cụ AI: giữ các mục khác, không ghi nếu đã đúng, sao lưu trước khi ghi, không đụng file JSON lỗi.
   - Logic tool MCP nằm trong `Core/Agent` (có test trong `WorkspaceOperationsTests`). Thao tác chạy lâu đi qua `JobManager`, giữ `WorkspaceLock`. Thao tác ghi đều được audit.
   - Thay đổi schema phải là một migration mới thêm vào cuối `StateDatabase.Migrations`; không sửa migration cũ. DB được tự sao lưu trước khi nâng cấp.
 - Code vendored trong `src/MailVault.Ingestion/Vendor/XstReader` giữ header bản quyền Ms-PL; ghi chú thay đổi trong `THIRD-PARTY-NOTICES.md`.

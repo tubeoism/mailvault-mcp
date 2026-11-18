@@ -2,6 +2,14 @@
 
 All notable changes to Mail Vault CLI. Versions follow SemVer; this file is updated by release.bat.
 
+## v0.3.0 — 2026-11-18
+
+### Features
+- AI only through MCP, with one-click setup for Claude and Antigravity (865402c)
+- let Claude run the whole workflow through MCP (9b396cd)
+- edit engagements, their parties and manual classifications (7378710)
+- recurring and one-off engagements with parties and periods (aa10840)
+
 ## v0.2.0 — 2026-11-17
 
 ### Features

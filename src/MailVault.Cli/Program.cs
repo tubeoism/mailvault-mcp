@@ -28,6 +28,8 @@ using MailVault.Ingestion;
 //                 [--project <name> --role client|target|advisor|counterparty|other]
 //   mailvault set-group --thread ID[,ID…] --group CLIENT|PROJECT|INTERNAL [--client X] [--project Y] [--topic Z] [--note …]
 //   mailvault set-group --thread ID[,ID…] --clear
+//   mailvault mcp-install [--client all|claude-desktop|claude-code|antigravity] [--check]
+//                                             → add/update the "mailvault" MCP server in the AI tools (--check: report only)
 //   mailvault verify [--live false] [--files false] [--out report.xlsx]
 //                                             → integrity check: PST ↔ DB reconciliation, .eml store, threads, AI coverage
 //                                               (exit code 0 = clean, 4 = problems found)
@@ -175,6 +177,37 @@ switch (command)
         }
         catch (ArgumentException ex) { Console.Error.WriteLine(ex.Message); return 2; }
     }
+    case "mcp-install":
+    {
+        var installer = new MailVault.Core.Agent.McpClientInstaller(MailVault.Core.Agent.McpClientPaths.Current());
+        var spec = MailVault.Core.Agent.McpServerSpec.ForWorkspace(Environment.ProcessPath!, workspace.Root);
+        var which = (opts.Get("client") ?? "all").ToLowerInvariant();
+        var kinds = Enum.GetValues<MailVault.Core.Agent.McpClientKind>().Where(k => which == "all" || which == k switch
+        {
+            MailVault.Core.Agent.McpClientKind.ClaudeDesktop => "claude-desktop",
+            MailVault.Core.Agent.McpClientKind.ClaudeCode => "claude-code",
+            _ => "antigravity",
+        }).ToList();
+        if (kinds.Count == 0) { Console.Error.WriteLine("--client must be all, claude-desktop, claude-code or antigravity"); return 2; }
+        int failures = 0;
+        foreach (var k in kinds)
+        {
+            var name = MailVault.Core.Agent.McpClientInstaller.DisplayName(k);
+            if (opts.Get("check") == "true")
+            {
+                var st = installer.Inspect(k, spec);
+                Console.WriteLine($"{name,-16} {st.State}");
+                foreach (var f in st.Files) Console.WriteLine($"    {f.State,-11} {f.Path}{(f.Detail is null ? "" : " — " + f.Detail)}");
+                continue;
+            }
+            if (installer.ConfigFiles(k).Count == 0) { Console.WriteLine($"{name,-16} not installed — skipped"); continue; }
+            var r = installer.Install(k, spec);
+            if (r.Error is not null) failures++;
+            Console.WriteLine($"{name,-16} {(r.Error is not null ? "ERROR " + r.Error : r.Changed ? "updated: " + string.Join(", ", r.Written) : "already up to date")}");
+            foreach (var b in r.Backups) Console.WriteLine($"    backup: {b}");
+        }
+        return failures == 0 ? 0 : 1;
+    }
     case "verify":
     {
         var svc = new MailVault.Core.Integrity.IntegrityService(repo, workspace, new PstMailSourceFactory());
@@ -189,7 +222,7 @@ switch (command)
         return report.IsClean ? 0 : 4;
     }
     default:
-        Console.Error.WriteLine($"Unknown command '{command}'. Commands: mcp, progress, claim, submit, release, ingest, classify, domains, tag, set-group, export, export-pst, verify");
+        Console.Error.WriteLine($"Unknown command '{command}'. Commands: mcp, mcp-install, progress, claim, submit, release, ingest, classify, domains, tag, set-group, export, export-pst, verify");
         return 2;
 }
 

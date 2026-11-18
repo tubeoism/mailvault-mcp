@@ -7,10 +7,6 @@
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.15" />
     <PackageVersion Include="Dapper" Version="2.1.89" />
     <!-- AI -->
-    <PackageVersion Include="Microsoft.Extensions.AI" Version="10.11.0" />
-    <PackageVersion Include="Microsoft.Extensions.AI.OpenAI" Version="10.11.0" />
-    <PackageVersion Include="Anthropic" Version="13.9.0" />
-    <PackageVersion Include="OllamaSharp" Version="5.5.2" />
     <PackageVersion Include="ModelContextProtocol" Version="2.4.0" />
     <!-- Mail / docs -->
     <PackageVersion Include="MimeKit" Version="4.18.2" />
