@@ -19,5 +19,5 @@ Modifications made for Mail Vault CLI (each marked with a `(Mail Vault CLI)` com
 
 PstBuilder (MIT, PST writer — https://github.com/ml-ls/PST-Builder), MaterialDesignThemes / MaterialDesignInXamlToolkit (MIT),
 MimeKit (MIT), AngleSharp (MIT), ClosedXML (MIT), Dapper (Apache-2.0), Microsoft.Data.Sqlite (MIT),
-Microsoft.Extensions.* (MIT), Anthropic C# SDK (MIT), OllamaSharp (MIT), ModelContextProtocol (MIT),
+Microsoft.Extensions.* (MIT), ModelContextProtocol (MIT),
 CommunityToolkit.Mvvm (MIT), xUnit (Apache-2.0).

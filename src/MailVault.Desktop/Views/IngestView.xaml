@@ -158,9 +158,6 @@
                             <ComboBox ItemsSource="{Binding Source={x:Static vm:IngestViewModel.GroupFilterOptions}}" xmlns:vm="clr-namespace:MailVault.Desktop.ViewModels"
                                       DisplayMemberPath="Label" SelectedItem="{Binding SelectedGroupFilter}" Width="220" Margin="0,0,12,8"
                                       materialDesign:HintAssist.Hint="{DynamicResource Ingest.GroupFilter}" />
-                            <TextBox Text="{Binding AnalyzeLimit}" Width="200" Margin="0,0,12,8"
-                                     materialDesign:HintAssist.Hint="{DynamicResource Ingest.Limit}"
-                                     materialDesign:HintAssist.HelperText="{DynamicResource Ingest.LimitHelper}" />
                         </WrapPanel>
                         <Border Background="{DynamicResource MaterialDesign.Brush.Primary.Light}" CornerRadius="8" Padding="12,10" Margin="0,8,0,12">
                             <DockPanel>
@@ -184,13 +181,6 @@
                             </materialDesign:Chip>
                         </WrapPanel>
                         <WrapPanel>
-                            <Button Style="{StaticResource PrimaryButton}" Command="{Binding AnalyzeCommand}"
-                                    Visibility="{Binding IsMcpMode, Converter={StaticResource InvBoolToVis}}">
-                                <StackPanel Orientation="Horizontal">
-                                    <materialDesign:PackIcon Kind="CreationOutline" Margin="0,0,8,0" />
-                                    <TextBlock Text="{DynamicResource Ingest.Analyze}" />
-                                </StackPanel>
-                            </Button>
                             <Button Style="{StaticResource SecondaryButton}" Command="{Binding RetryFailedCommand}">
                                 <StackPanel Orientation="Horizontal">
                                     <materialDesign:PackIcon Kind="Restore" Margin="0,0,8,0" />
@@ -204,7 +194,7 @@
                                 </StackPanel>
                             </Button>
                         </WrapPanel>
-                        <Border Visibility="{Binding IsMcpMode, Converter={StaticResource BoolToVis}}" BorderThickness="1" CornerRadius="8" Padding="12"
+                        <Border BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,8,0,0"
                                 BorderBrush="{DynamicResource MaterialDesign.Brush.Primary}">
                             <DockPanel>
                                 <materialDesign:PackIcon Kind="RobotOutline" Width="24" Height="24" Margin="0,0,10,0" VerticalAlignment="Top"

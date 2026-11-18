@@ -63,7 +63,7 @@ public class PstExportTests
         foreach (var t in ws.Repo.QueryThreads())
         {
             var prompt = new AnalysisService(ws.Repo).BuildPrompt(t.Id)!.Value.UserPrompt;
-            bridge.Submit(t.Id, Analysis.FakeChatClient.Analysis(prompt, id => id == 2 ? 1 : 5));
+            bridge.Submit(t.Id, Analysis.FakeAgent.Analysis(prompt, id => id == 2 ? 1 : 5));
         }
 
         var outPath = Path.Combine(ws.Root, "out", "keep.pst");

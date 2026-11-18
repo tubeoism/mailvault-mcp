@@ -32,7 +32,7 @@ public sealed partial class IngestViewModel : ObservableObject
         new(ThreadGroup.Internal, Loc.T("Group.Internal")),
     ];
 
-    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(ScanCommand), nameof(ReclassifyCommand), nameof(AnalyzeCommand), nameof(VerifyCommand), nameof(CancelCommand), nameof(PauseCommand))]
+    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(ScanCommand), nameof(ReclassifyCommand), nameof(VerifyCommand), nameof(CancelCommand), nameof(PauseCommand))]
     public partial bool IsBusy { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(PauseLabel), nameof(PauseIcon))] public partial bool IsPaused { get; set; }
     [ObservableProperty] public partial double ProgressValue { get; set; }
@@ -41,11 +41,9 @@ public sealed partial class IngestViewModel : ObservableObject
     [ObservableProperty] public partial PipelineStats Stats { get; set; } = new();
     [ObservableProperty] public partial string EstimateText { get; set; } = "";
     [ObservableProperty] public partial GroupFilterOption SelectedGroupFilter { get; set; } = GroupFilterOptions[0];
-    [ObservableProperty] public partial int AnalyzeLimit { get; set; }
 
     public string PauseLabel => Loc.T(IsPaused ? "Ingest.Resume" : "Ingest.Pause");
     public MaterialDesignThemes.Wpf.PackIconKind PauseIcon => IsPaused ? MaterialDesignThemes.Wpf.PackIconKind.Play : MaterialDesignThemes.Wpf.PackIconKind.Pause;
-    public bool IsMcpMode => _state.Settings.Provider == AiProvider.ClaudeTeamsMcp;
 
     public IngestViewModel(AppState state, SourceRulesViewModel sources, IUiDialogs ui)
     {
@@ -64,17 +62,13 @@ public sealed partial class IngestViewModel : ObservableObject
         Sources.Clear();
         foreach (var s in _state.Repo.GetSources()) Sources.Add(s);
         Stats = _state.Repo.GetStats();
-        OnPropertyChanged(nameof(IsMcpMode));
         UpdateEstimate();
     }
 
     private void UpdateEstimate()
     {
-        var settings = _state.Settings.ToProviderSettings();
-        var est = new AnalysisService(_state.Repo).Estimate(settings, SelectedGroupFilter?.Value);
-        EstimateText = settings.Provider == AiProvider.ClaudeTeamsMcp
-            ? Loc.F("Ingest.EstimateMcp", est.Threads, est.Emails, est.InputTokens / 1000)
-            : Loc.F("Ingest.Estimate", est.Threads, est.Emails, est.InputTokens / 1000, est.OutputTokens / 1000, est.UsdCost, settings.Model);
+        var est = new AnalysisService(_state.Repo).Estimate(SelectedGroupFilter?.Value);
+        EstimateText = Loc.F("Ingest.EstimateMcp", est.Threads, est.Emails, est.InputTokens / 1000);
     }
 
     private bool CanStart() => !IsBusy;
@@ -109,43 +103,6 @@ public sealed partial class IngestViewModel : ObservableObject
             return Task.CompletedTask;
         });
         _ui.Info("", Loc.F("Ingest.ReclassifyDone", Stats.Client, Stats.Project, Stats.Internal));
-    }
-
-    [RelayCommand(CanExecute = nameof(CanStart))]
-    private async Task AnalyzeAsync()
-    {
-        var settings = _state.Settings.ToProviderSettings();
-        if (settings.Provider == AiProvider.ClaudeTeamsMcp)
-        {
-            _ui.Error(Loc.T("Ingest.McpTitle"), Loc.T("Ingest.McpHowTo"));
-            return;
-        }
-        if (Stats.Threads == 0) { _ui.Info("", Loc.T("Ingest.NoThreads")); return; }
-        UpdateEstimate();
-        if (!_ui.Confirm(Loc.T("Ingest.AnalyzeConfirmTitle"), Loc.F("Ingest.AnalyzeConfirm", EstimateText, settings.Provider))) return;
-
-        Microsoft.Extensions.AI.IChatClient client;
-        try { client = ChatClientFactory.Create(settings); }
-        catch (InvalidOperationException ex) { _ui.Error(Loc.T("Ingest.AnalyzeConfirmTitle"), ex.Message); return; }
-
-        AnalysisRunResult? result = null;
-        await RunAsync(async (progress, ct) =>
-        {
-            using (client)
-                result = await new AnalysisService(_state.Repo).RunAsync(new ChatClientThreadAnalyzer(client, settings),
-                    settings.MaxParallel, SelectedGroupFilter?.Value, progress, _pause, ct, AnalyzeLimit > 0 ? AnalyzeLimit : null);
-        });
-        if (result is null) return;
-        if (result.StoppedByQuota)
-        {
-            ProgressText = Loc.F("Ingest.QuotaStopped", result.Succeeded, result.StoppedReason);
-            _ui.Error(Loc.T("Ingest.QuotaTitle"), ProgressText);
-        }
-        else
-        {
-            ProgressText = Loc.F("Ingest.AnalyzeDone", result.Succeeded, result.Failed);
-            _ui.Info("", ProgressText);
-        }
     }
 
     [ObservableProperty] public partial string VerifyText { get; set; } = "";
