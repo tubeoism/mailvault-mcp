@@ -36,12 +36,26 @@ public sealed record McpServerSpec(string Command, IReadOnlyList<string> Args, s
 
     /// <param name="readOnly">Only the tools that never write (look-ups, search, status) are offered to the AI.</param>
     /// <param name="toolsets">Comma-separated tool groups (setup, curate…); null or empty = all.</param>
-    public static McpServerSpec ForWorkspace(string exePath, string workspace, bool readOnly = false, string? toolsets = null)
+    /// <param name="client">Channel label passed as <c>--client</c> (see <see cref="AgentChannel"/>); set per tool by
+    /// <see cref="McpClientInstaller.Install"/>.</param>
+    public static McpServerSpec ForWorkspace(string exePath, string workspace, bool readOnly = false, string? toolsets = null, string? client = null)
     {
         List<string> args = ["mcp", "--workspace", workspace];
+        if (!string.IsNullOrWhiteSpace(client)) args.AddRange(["--client", client]);
         if (!string.IsNullOrWhiteSpace(toolsets)) args.AddRange(["--toolsets", toolsets.Trim()]);
         if (readOnly) args.Add("--read-only");
         return new(exePath, args);
+    }
+
+    /// <summary>The same server, labelled for one tool (<c>--client claude-code</c> …); an existing label is replaced.</summary>
+    public McpServerSpec ForClient(McpClientKind kind)
+    {
+        var args = Args.ToList();
+        var i = args.IndexOf("--client");
+        if (i >= 0) args.RemoveRange(i, Math.Min(2, args.Count - i));
+        var at = args.Count >= 3 && args[1] == "--workspace" ? 3 : args.Count;
+        args.InsertRange(at, ["--client", AgentChannel.For(kind)]);
+        return this with { Args = args };
     }
 
     public JsonObject ToJson(bool withType = false)
@@ -61,6 +75,24 @@ public sealed record McpServerSpec(string Command, IReadOnlyList<string> Args, s
         if (cmd is null || !SamePath(cmd, Command)) return false;
         var args = (o["args"] as JsonArray)?.Select(a => a?.GetValue<string>() ?? "").ToList() ?? [];
         return args.Count == Args.Count && args.Zip(Args).All(p => p.First == p.Second || (LooksLikePath(p.Second) && SamePath(p.First, p.Second)));
+    }
+
+    /// <summary>Same entry except for the <c>--client</c> label (entries written before channels were recorded).</summary>
+    public bool MatchesIgnoringClient(JsonNode? entry)
+    {
+        if (entry is not JsonObject o) return false;
+        var copy = o.DeepClone().AsObject();
+        if (copy["args"] is JsonArray a)
+        {
+            var list = a.Select(x => x?.GetValue<string>() ?? "").ToList();
+            var i = list.IndexOf("--client");
+            if (i >= 0) list.RemoveRange(i, Math.Min(2, list.Count - i));
+            copy["args"] = new JsonArray(list.Select(x => (JsonNode?)JsonValue.Create(x)).ToArray());
+        }
+        var bare = Args.ToList();
+        var j = bare.IndexOf("--client");
+        if (j >= 0) bare.RemoveRange(j, Math.Min(2, bare.Count - j));
+        return (this with { Args = bare }).Matches(copy);
     }
 
     private static bool LooksLikePath(string s) => s.Contains('\\') || s.Contains('/');
@@ -167,6 +199,7 @@ public sealed class McpClientInstaller(McpClientPaths paths, Func<string, IReadO
 
     public McpClientStatus Inspect(McpClientKind kind, McpServerSpec spec)
     {
+        spec = spec.ForClient(kind);
         var files = ConfigFiles(kind);
         if (files.Count == 0) return new McpClientStatus(kind, DisplayName(kind), McpInstallState.NotDetected, []);
         var states = files.Select(f => InspectFile(f, spec)).ToList();
@@ -188,6 +221,18 @@ public sealed class McpClientInstaller(McpClientPaths paths, Func<string, IReadO
     private static bool HasLegacy(JsonObject? servers, McpServerSpec spec) =>
         spec.Name != McpServerSpec.LegacyName && servers is not null && McpServerSpec.IsLegacyEntry(servers[McpServerSpec.LegacyName]);
 
+    /// <summary>
+    /// True when the client's "mailvault-mcp" entry is this server for this workspace but has no (or another) --client
+    /// label: written before channels were recorded. The app relabels it at start-up.
+    /// </summary>
+    public bool NeedsClientLabel(McpClientKind kind, McpServerSpec spec)
+    {
+        var labelled = spec.ForClient(kind);
+        return ConfigFiles(kind).Any(f => File.Exists(f) && Read(f).Root is { } root
+            && (root["mcpServers"] as JsonObject)?[spec.Name] is { } entry
+            && !labelled.Matches(entry) && labelled.MatchesIgnoringClient(entry));
+    }
+
     /// <summary>True when a client still has the pre-rename "mailvault" entry (the app migrates it at start-up).</summary>
     public bool HasLegacyEntry(McpClientKind kind, McpServerSpec spec) =>
         ConfigFiles(kind).Any(f => File.Exists(f) && Read(f).Root is { } root && HasLegacy(root["mcpServers"] as JsonObject, spec));
@@ -207,6 +252,7 @@ public sealed class McpClientInstaller(McpClientPaths paths, Func<string, IReadO
 
     public McpInstallResult Install(McpClientKind kind, McpServerSpec spec)
     {
+        spec = spec.ForClient(kind);
         var files = ConfigFiles(kind);
         if (files.Count == 0) return new McpInstallResult(kind, false, McpInstallState.NotDetected, [], [], $"{DisplayName(kind)} is not installed.");
         if (kind == McpClientKind.ClaudeCode && paths.ClaudeCli is not null) return InstallWithClaudeCli(spec, files[0]);

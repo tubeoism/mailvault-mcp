@@ -47,7 +47,6 @@ public sealed class InsightService(Repository repo)
 {
     public const string Version = "2026.11-k2";   // k2: attachment text excerpts in the prompt
     public const int AttachmentExcerptChars = 2_500, MaxAttachmentsPerEmail = 4;
-    public const string ModelLabel = "claude-for-teams";
     public static readonly TimeSpan Lease = TimeSpan.FromMinutes(30);
     public const int MaxPromptChars = 150_000;
     public static readonly IReadOnlyList<string> FactKinds =
@@ -170,7 +169,7 @@ public sealed class InsightService(Repository repo)
     }
 
     /// <summary>Validates and stores one insight; returns warnings (e.g. unknown service lines that were ignored).</summary>
-    public IReadOnlyList<string> Submit(long threadId, ThreadInsight insight, string model = ModelLabel)
+    public IReadOnlyList<string> Submit(long threadId, ThreadInsight insight, string model = "cli")
     {
         var emailIds = repo.GetThreadEmails(threadId).Select(e => e.Id).ToHashSet();
         if (emailIds.Count == 0) throw new InsightValidationException($"Thread {threadId} not found or empty.");

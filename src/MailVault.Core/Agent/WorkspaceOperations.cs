@@ -97,6 +97,9 @@ public sealed record PurgePreview(int Emails, long Bytes, int BlockedByPendingTh
 /// </summary>
 public sealed partial class WorkspaceOperations(Repository repo, Workspace workspace)
 {
+    /// <summary>The AI tool calling (claude-code, claude-desktop, antigravity…), recorded on insights and profiles.</summary>
+    public Func<string> Channel { get; set; } = () => "cli";
+
     public const int MaxPage = 200;
 
     // ================================================================================== look-ups

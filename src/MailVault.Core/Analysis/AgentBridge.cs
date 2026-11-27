@@ -6,14 +6,16 @@ using MailVault.Core.Domain;
 namespace MailVault.Core.Analysis;
 
 /// <summary>
-/// Claim/submit protocol that lets an external agent (Claude Desktop/Code on a Claude for Teams seat) perform
-/// Stage 3, either through the MCP server or through plain CLI commands. Same schema and validation as the
-/// in-app IChatClient analyzer.
+/// Claim/submit protocol that lets an external agent (Claude Desktop, Claude Code, Antigravity) perform Stage 3,
+/// either through the MCP server or through plain CLI commands. Every submission is labelled with the agent's
+/// channel (<see cref="Agent.AgentChannel"/>).
 /// </summary>
-public sealed class AgentBridge(Repository repo)
+public sealed class AgentBridge(Repository repo, Func<string>? channel = null)
 {
-    public const string ModelLabel = "claude-for-teams";
     private readonly AnalysisService _analysis = new(repo);
+
+    /// <summary>The AI tool doing the work (e.g. claude-code); stored as the model label of each analysis.</summary>
+    public string Channel => channel?.Invoke() ?? "cli";
 
     public static readonly JsonSerializerOptions Json = new()
     {
@@ -67,7 +69,7 @@ public sealed class AgentBridge(Repository repo)
     {
         try
         {
-            var missing = _analysis.Submit(threadId, analysis, ModelLabel);
+            var missing = _analysis.Submit(threadId, analysis, Channel);
             return missing.Count == 0
                 ? $"OK: thread {threadId} saved ({analysis.EmailAssessments.Count} assessments)."
                 : $"OK with warnings: thread {threadId} saved; EmailId(s) {string.Join(", ", missing)} were not assessed and were kept by default.";

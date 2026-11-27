@@ -66,7 +66,13 @@ var db = new StateDatabase(workspace.DatabasePath);
 db.Migrate();
 var repo = new Repository(db);
 WorkspaceGuard.EnsureOutsideSources(workspace.Root, SourceList.ProtectedRoots(repo, sourceFolder is null ? [] : [sourceFolder]));
-var bridge = new AgentBridge(repo);
+// The AI tool behind an MCP session: --client (written by the installer), else the name the tool sends when it connects.
+ModelContextProtocol.Server.McpServer? mcpServer = null;
+var clientArg = opts.Get("client");
+string Channel() => command == "mcp"
+    ? MailVault.Core.Agent.AgentChannel.Normalize(clientArg ?? mcpServer?.ClientInfo?.Name)
+    : "cli";
+var bridge = new AgentBridge(repo, Channel);
 
 WorkspaceLock? jobLock = null;
 if (command is "ingest" or "classify" or "export" or "export-pst" or "reindex" or "fingerprint" or "extract-attachments" or "embed")
@@ -87,12 +93,12 @@ switch (command)
         var builder = Host.CreateApplicationBuilder();
         builder.Logging.ClearProviders();
         builder.Logging.AddConsole(o => o.LogToStandardErrorThreshold = LogLevel.Trace);
-        Repository.Actor = $"mcp/{Environment.UserName}";
+        Repository.SetActor(() => $"mcp:{Channel()}/{Environment.UserName}");
         IReadOnlySet<string> toolsets;
         try { toolsets = McpCatalog.ParseToolsets(opts.Get("toolsets")); }
         catch (ArgumentException ex) { Console.Error.WriteLine(ex.Message); return 2; }
         var readOnly = opts.Get("read-only") == "true";
-        var ctx = new McpContext(bridge, new MailVault.Core.Agent.WorkspaceOperations(repo, workspace),
+        var ctx = new McpContext(bridge, new MailVault.Core.Agent.WorkspaceOperations(repo, workspace) { Channel = Channel },
             new MailVault.Core.Agent.JobManager(workspace), new PstMailSourceFactory(), sourceFolder);
         builder.Services.AddSingleton(ctx);
         builder.Services
@@ -101,7 +107,9 @@ switch (command)
             .WithTools(McpCatalog.Tools(ctx, toolsets, readOnly))
             .WithPrompts(McpCatalog.Prompts(ctx, readOnly))
             .WithResources(McpCatalog.Resources(ctx));
-        await builder.Build().RunAsync();
+        var host = builder.Build();
+        mcpServer = host.Services.GetService<ModelContextProtocol.Server.McpServer>();
+        await host.RunAsync();
         return 0;
     }
     case "progress":

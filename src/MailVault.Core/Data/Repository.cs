@@ -103,7 +103,12 @@ public sealed class Repository
 
     // ------------------------------------------------------------------ audit
     /// <summary>Who made a change: the running program (desktop app, CLI, MCP server) and the Windows account.</summary>
-    public static string Actor { get; set; } = $"{System.Diagnostics.Process.GetCurrentProcess().ProcessName}/{Environment.UserName}";
+    private static Func<string> _actor = () => $"{System.Diagnostics.Process.GetCurrentProcess().ProcessName}/{Environment.UserName}";
+
+    /// <summary>Who is writing (audit log, holds): a fixed value, or one that changes (the MCP client is known only once it connects).</summary>
+    public static string Actor { get => _actor(); set => _actor = () => value; }
+
+    public static void SetActor(Func<string> actor) => _actor = actor;
 
     public sealed class AuditEntry
     {

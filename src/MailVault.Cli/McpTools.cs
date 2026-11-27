@@ -12,6 +12,9 @@ using MailVault.Core.Knowledge;
 /// <summary>Services shared by the MCP tools of one server process.</summary>
 internal sealed record McpContext(AgentBridge Bridge, WorkspaceOperations Ops, JobManager Jobs, IMailSourceFactory Sources, string? SourceFolder)
 {
+    /// <summary>Lease owner of claimed threads: "mcp:&lt;channel&gt;".</summary>
+    public string Owner => "mcp:" + Bridge.Channel;
+
     /// <summary>Compact JSON (tokens matter to the agent), enums as names, nulls omitted.</summary>
     public static readonly JsonSerializerOptions Json = new(AgentBridge.Json)
     {
@@ -60,7 +63,7 @@ internal sealed class MailVaultTools(McpContext ctx)
 
     // ------------------------------------------------------------------ overview & look-ups
     [McpServerTool(Name = "get_progress", ReadOnly = true), Description("Counts of emails/threads, groups, analysis progress, KEEP/DELETE, open ingest issues and the running job.")]
-    public string GetProgress() => McpContext.Run(() => new { Progress = Bridge.Progress(), Running = ctx.Jobs.Running });
+    public string GetProgress() => McpContext.Run(() => new { Progress = Bridge.Progress(), Running = ctx.Jobs.Running, Agent = Bridge.Channel });
 
     [McpServerTool(Name = "list_sources", ReadOnly = true), Description("Every scanned .pst: status (pending/running/done/partial/failed), item counts, duplicates, errors and the last error.")]
     public string ListSources() => McpContext.Run(() => Ops.ListSources());
@@ -163,7 +166,7 @@ internal sealed class MailVaultTools(McpContext ctx)
     public string ClaimThreads(
         [Description("Number of threads to claim (1-20).")] int count = 3,
         [Description("Optional group filter: CLIENT, PROJECT or INTERNAL.")] string? group = null)
-        => JsonSerializer.Serialize(Bridge.Claim(count, group, "mcp"), AgentBridge.Json);
+        => JsonSerializer.Serialize(Bridge.Claim(count, group, ctx.Owner), AgentBridge.Json);
 
     [McpServerTool(Name = "submit_analysis"),
      Description("Save the analysis of one claimed thread. Disposition is recomputed from RetentionScore and the configured threshold.")]
@@ -343,7 +346,7 @@ internal sealed class KnowledgeTools(McpContext ctx)
      Description("Lease up to `count` (1-10) analysed threads that keep at least one email and need a knowledge insight (none yet, older prompt, or re-analysed). Returns the Instructions (JSON shape and rules) and each thread's Prompt with its EmailIds. Optional filters: group, client.")]
     public string ClaimInsights([Description("Threads to claim (1-10).")] int count = 3,
         [Description("CLIENT, PROJECT or INTERNAL.")] string? group = null, [Description("Client name contains.")] string? client = null)
-        => McpContext.Run(() => Ops.ClaimInsights(count, group, client, "mcp"));
+        => McpContext.Run(() => Ops.ClaimInsights(count, group, client, ctx.Owner));
 
     [McpServerTool(Name = "submit_insights"),
      Description("Save the insight of one claimed thread: Issue, Approach, Outcome, ServiceLines (defined names only), Topics (3-8), Facts [{Kind, Text, Date yyyy-MM-dd|null, Actor, EmailId}] — every fact must cite an EmailId of that thread.")]
@@ -351,7 +354,7 @@ internal sealed class KnowledgeTools(McpContext ctx)
     {
         try
         {
-            var w = Ops.Insights.Submit(threadId, insight);
+            var w = Ops.Insights.Submit(threadId, insight, Ops.Channel());
             return w.Count == 0 ? $"OK: insight of thread {threadId} saved." : $"OK with warnings: {string.Join(" ", w)}";
         }
         catch (InsightValidationException ex) { throw new McpException(ex.Message); }
