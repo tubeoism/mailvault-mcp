@@ -13,6 +13,8 @@ public sealed class AppSettings
     public int Threshold { get; set; } = 3;
     public string Language { get; set; } = "vi";
     public ThemeMode Theme { get; set; } = ThemeMode.System;
+    /// <summary>Register the MCP server in read-only mode (the AI can look things up but not change anything).</summary>
+    public bool McpReadOnly { get; set; }
 
     public static string SettingsPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MailVault", "settings.json");
 

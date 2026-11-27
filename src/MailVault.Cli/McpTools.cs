@@ -31,14 +31,20 @@ internal sealed record McpContext(AgentBridge Bridge, WorkspaceOperations Ops, J
     }
 
     public const string ServerInstructions =
-        "Mail Vault CLI — Outlook archive curation (local workspace). Typical workflow: start_scan (PST → store) → list_domains / " +
-        "suggest_projects → tag_participants, upsert_project, set_project_parties → start_reclassify → claim_threads / submit_analysis " +
-        "(AI scoring with the rubric in the claim Instructions) → search_threads / get_thread / set_disposition (review) → start_export / " +
-        "start_export_pst → purge_deleted. Long operations return a job id: poll get_job. Group model: CLIENT/<client>/<recurring project | Chung>, " +
-        "PROJECT/<one-off engagement (KH: client)> or internal project, INTERNAL/<topic>. One-off engagements (M&A, due diligence) are " +
-        "recognised by their keywords or by their parties within their period. Rules: before changing many rules, tagging in bulk, " +
-        "classifying threads by hand or purging, show the user what you intend to do and wait for their confirmation. Never call " +
-        "purge_deleted with confirm=true unless the user explicitly approved that purge.";
+        "Mail Vault — the user's Outlook email archive as a local, private workspace (PST → deduplicated store → threads → " +
+        "classification → AI scoring → review → export). START every session or large task with get_setup_status and follow its " +
+        "Next/NextSteps. Guided skills (MCP prompts of the same name; full text via get_guide or resource mailvault://guide/<name>): " +
+        "mailvault-onboarding (first-time setup: firm, internal domains, scan, tagging, projects, threshold, retention) and " +
+        "mailvault-curate (AI scoring with claim_threads/submit_analysis, review, fixing misclassified threads). Ask the user at most " +
+        "1-3 questions per turn and offer a recommended default. Group model: CLIENT/<client>/<recurring project | Chung>, " +
+        "PROJECT/<one-off engagement (KH: client)> or internal project, INTERNAL/<topic>. Long operations return a job id: poll get_job. " +
+        "Safety: update_settings is two-phase (first call previews and returns confirm_token; apply only after the user approves). " +
+        "Before changing many rules, tagging in bulk, classifying threads by hand or purging, show the user what you intend and wait " +
+        "for confirmation. Never call purge_deleted with confirm=true unless the user explicitly approved that purge. Source .pst files " +
+        "are read-only and never modified.";
+
+    public const string ReadOnlyNote =
+        " This server runs READ-ONLY: only look-up tools are available; tell the user to use the full configuration to change anything.";
 }
 
 [McpServerToolType]
@@ -86,9 +92,6 @@ internal sealed class MailVaultTools(McpContext ctx)
 
     [McpServerTool(Name = "get_audit_log", ReadOnly = true), Description("Latest recorded changes: manual KEEP/DELETE, purges, rule changes, manual classifications, threshold changes.")]
     public string GetAuditLog([Description("Entries (1-1000).")] int limit = 100) => McpContext.Run(() => Ops.AuditLog(limit));
-
-    [McpServerTool(Name = "get_settings", ReadOnly = true), Description("Workspace path, KEEP threshold, prompt version and the party period margins.")]
-    public string GetSettings() => McpContext.Run(() => Ops.Settings());
 
     // ------------------------------------------------------------------ rules & tagging
     [McpServerTool(Name = "get_rules", ReadOnly = true), Description("All classification rules: internal domains, clients, neutral parties, projects (kind, client, keywords, period, parties) and internal topics.")]
@@ -232,27 +235,40 @@ internal sealed class MailVaultPrompts(McpContext ctx)
         $"Use the MailVault tools to analyse {count} threads. Call claim_threads with count={count}, then for each thread " +
         "apply the rubric below to its Prompt and call submit_analysis. Report a one-line summary per thread at the end.\n\n" +
         ctx.Bridge.Instructions;
+}
 
-    [McpServerPrompt(Name = "tag_domains"), Description("Tag the untagged external domains as clients, internal, neutral or project parties.")]
-    public string TagDomains() =>
-        "Call list_domains with tag=NONE. Group the domains and propose a tag for each (CLIENT with a client name — use the suggested " +
-        "code and contact names; NEUTRAL for auditors, vendors, banks used generally, notifications; PROJECT_PARTY when the domain only " +
-        "appears in a one-off engagement such as an M&A or due diligence — check suggest_projects). Present the proposal as a table and " +
-        "wait for the user's confirmation or corrections. Then call tag_participants once, then start_reclassify and report the new " +
-        "group counts from get_job.";
+/// <summary>Guided setup: status checklist, workspace settings (two-phase), setup decisions and the skill texts.</summary>
+[McpServerToolType]
+internal sealed class SetupTools(McpContext ctx)
+{
+    private WorkspaceOperations Ops => ctx.Ops;
 
-    [McpServerPrompt(Name = "review_unclassified"), Description("Find threads the rules do not place well and fix them with rules or manual classification.")]
-    public string ReviewUnclassified() =>
-        "Call search_threads with group=INTERNAL and also with group=UNCLASSIFIED, and look for threads with external participants or " +
-        "client/project wording. Read a few with get_thread. Prefer fixing rules (tag_participants, upsert_project, set_project_parties) " +
-        "when a pattern repeats; use set_thread_classification only for genuine one-offs, with a note. Propose the changes to the user " +
-        "first; after applying them, run start_reclassify (dry_run=true first to show what will move).";
+    [McpServerTool(Name = "get_setup_status", ReadOnly = true),
+     Description("Where the workspace setup stands: every step (firm, internal_domains, scan, tag_domains, projects, threshold, retention, analysis) with state Done/Pending/Attention/Skipped, details, the guided skill and tools for it, the next step and the current settings. Call it first in every session.")]
+    public string GetSetupStatus() => McpContext.Run(() => Ops.SetupStatus());
 
-    [McpServerPrompt(Name = "setup_engagement"), Description("Set up a one-off engagement (M&A, due diligence…) with its parties and period.")]
-    public string SetupEngagement([Description("Engagement name or code name, if known.")] string? name = null) =>
-        (name is null ? "Call suggest_projects to find candidate engagements." : $"Search for '{name}' with search_threads and search_emails.") +
-        " For the engagement, identify: a project name (e.g. 'DD - Project Phoenix'), the client, the parties (client, target, " +
-        "advisors such as law firms and banks, counterparties — domains or addresses), the period (first/last activity, yyyy-MM-dd) " +
-        "and code-name keywords. Present them to the user for confirmation. Then call upsert_project (kind=oneoff), " +
-        "set_project_parties, preview_classification on a few sample threads, and start_reclassify.";
+    [McpServerTool(Name = "get_settings", ReadOnly = true),
+     Description("Workspace path, prompt version, party period margins and every workspace setting (key, value, default, whether it is set, allowed values).")]
+    public string GetSettings() => McpContext.Run(() => Ops.Settings());
+
+    [McpServerTool(Name = "update_settings", Idempotent = true),
+     Description("Change workspace settings in two phases. First call WITHOUT confirm_token: validates and returns a preview (from → to) plus a confirm_token; nothing changes. Show the preview to the user; only after explicit approval call again with the SAME changes and the confirm_token. Keys: firm.name (text), firm.language (vi|en), ai.threshold (1-5, recomputes AI dispositions), retention.purge_enabled (true|false).")]
+    public string UpdateSettings(
+        [Description("Settings to change: key → new value, e.g. {\"ai.threshold\": \"3\"}.")] Dictionary<string, string?> changes,
+        [Description("Token from the preview call; omit to preview.")] string? confirmToken = null)
+        => McpContext.Run(() => Ops.UpdateSettings(changes, confirmToken));
+
+    [McpServerTool(Name = "mark_setup_step", Idempotent = true),
+     Description("Record the user's decision on a setup step that is a choice rather than data: projects (done|skipped), threshold (done) or retention (done); pending reopens it. Returns the updated setup status.")]
+    public string MarkSetupStep([Description("projects, threshold or retention.")] string step,
+        [Description("done, skipped (projects only) or pending.")] string state)
+        => McpContext.Run(() => Ops.MarkSetupStep(step, state));
+
+    [McpServerTool(Name = "get_guide", ReadOnly = true),
+     Description("The guided skills (step-by-step playbooks for the AI). Without name: the list with descriptions. With name: the full instructions to follow, including reference notes.")]
+    public string GetGuide([Description("Skill name, e.g. mailvault-onboarding.")] string? name = null) => McpContext.Run(() =>
+        name is null
+            ? SkillCatalog.All.Select(s => new { s.Name, s.Description })
+            : (object)(SkillCatalog.Find(name)?.FullText() ?? throw new ArgumentException(
+                $"Unknown guide '{name}'. Available: {string.Join(", ", SkillCatalog.All.Select(s => s.Name))}.")));
 }

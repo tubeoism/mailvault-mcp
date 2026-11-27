@@ -120,6 +120,13 @@ public sealed class Repository
         c.Execute("INSERT INTO audit_log(at_utc,actor,action,entity,entity_id,detail) VALUES(@now,@Actor,@action,@entity,@entityId,@detail)",
             new { now = DateTime.UtcNow, Actor, action, entity, entityId, detail }, tx);
 
+    /// <summary>Records one change made outside the repository's own write methods (settings, setup decisions).</summary>
+    public void RecordAudit(string action, string entity = "", string entityId = "", string detail = "")
+    {
+        using var c = Db.Open();
+        Audit(c, null, action, entity, entityId, detail);
+    }
+
     public IReadOnlyList<AuditEntry> GetAuditLog(int limit = 1000)
     {
         using var c = Db.Open();

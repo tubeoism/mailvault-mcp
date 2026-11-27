@@ -95,7 +95,7 @@ public sealed record PurgePreview(int Emails, long Bytes, int BlockedByPendingTh
 /// rules (clients, engagements and their parties, topics), classify threads by hand, review dispositions and purge.
 /// Writes are short SQLite transactions recorded in <c>audit_log</c>; long operations go through <see cref="JobManager"/>.
 /// </summary>
-public sealed class WorkspaceOperations(Repository repo, Workspace workspace)
+public sealed partial class WorkspaceOperations(Repository repo, Workspace workspace)
 {
     public const int MaxPage = 200;
 
@@ -225,6 +225,7 @@ public sealed class WorkspaceOperations(Repository repo, Workspace workspace)
         PromptVersion = AnalysisPrompt.Version,
         PartyLeadDays = ProjectRule.LeadDays,
         PartyTailDays = ProjectRule.TailDays,
+        Settings = Setup.WorkspaceSettings.GetAll(repo),
     };
 
     // ================================================================================== rules & tagging

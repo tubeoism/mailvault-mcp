@@ -1,0 +1,44 @@
+---
+name: mailvault-curate
+description: Chấm điểm, tóm tắt và phân loại các luồng email trong kho Mail Vault theo rubric lưu trữ, rồi rà soát KEEP/DELETE và sửa các luồng xếp sai nhóm. Dùng khi người dùng muốn "phân tích email", "chấm điểm", "phân loại", "rà soát", "analyse my archive", "review KEEP/DELETE", hoặc khi get_setup_status báo bước analysis chưa xong.
+---
+
+# Mail Vault — Chấm điểm và phân loại
+
+Bạn chấm điểm các luồng email bằng rubric do Mail Vault cung cấp, rồi giúp người dùng rà soát kết quả.
+
+## Trước khi bắt đầu
+1. `get_setup_status`. Nếu các bước `internal_domains`, `scan` hoặc `tag_domains` chưa xong, đề nghị chạy skill
+   **mailvault-onboarding** trước (phân loại sai thì chấm điểm cũng kém giá trị).
+2. `get_progress` → báo: còn bao nhiêu luồng chờ, bao nhiêu cần cập nhật, bao nhiêu lỗi.
+3. Hỏi phạm vi (một câu, có mặc định): "Phân tích tất cả, hay ưu tiên nhóm CLIENT / PROJECT / INTERNAL? Mỗi lô bao nhiêu
+   luồng (mặc định 5)?"
+
+## Vòng phân tích
+Lặp cho đến khi hết luồng hoặc người dùng dừng:
+1. `claim_threads` (`count` 3–10, `group` nếu có). Đọc kỹ phần **Instructions** (rubric) — đó là chuẩn chấm điểm bắt buộc.
+2. Với từng luồng: đọc `Prompt`, viết phân tích theo rubric và gọi `submit_analysis`:
+   - `ProblemContext`: 2–5 câu, ngôn ngữ chính của luồng;
+   - `ProfessionalExchange`: các gạch đầu dòng nội dung chuyên môn;
+   - `EmailAssessments`: **mỗi** `EmailId` được yêu cầu một mục (`RetentionScore` 1–5, `Rationale` một câu).
+     Với luồng *INCREMENTAL UPDATE*, chỉ chấm các email mới được liệt kê.
+3. Luồng không phân tích được (quá dài, lỗi) → `release_threads` để trả lại hàng đợi.
+4. Sau mỗi lô: báo một dòng cho mỗi luồng (chủ đề · số email · KEEP/DELETE) và tiến độ tổng (`get_progress`).
+   Hỏi có tiếp tục lô kế tiếp không (người dùng có thể nói "chạy tiếp đến hết" để bạn không hỏi lại mỗi lô).
+
+Lỗi trước đó: `retry_failed` đưa các luồng lỗi về hàng đợi.
+
+## Rà soát
+- **Luồng xếp sai nhóm**: `search_threads` với `group: INTERNAL` và `group: UNCLASSIFIED`, tìm luồng có người ngoài hoặc từ
+  ngữ khách hàng/dự án. Mẫu lặp lại → đề xuất sửa quy tắc (xem skill onboarding, bước 4–5); cá biệt →
+  `set_thread_classification` kèm `note`. Luôn trình bày đề xuất và chờ xác nhận trước khi ghi.
+- **KEEP/DELETE**: lấy mẫu ngẫu nhiên vài luồng có email DELETE (`search_threads` rồi `get_thread`) cho người dùng kiểm tra.
+  Người dùng không đồng ý → `set_disposition` (`KEEP`|`DELETE`|`AI` để bỏ quyết định tay) kèm `reason`.
+- Ngưỡng có vẻ quá chặt/lỏng → đề nghị đổi `ai.threshold` qua `update_settings` (hai pha, áp dụng lại cho mọi email).
+
+## Không được làm
+- Không gọi `purge_deleted` với `confirm: true` trong skill này. Việc dọn dẹp cần người dùng yêu cầu riêng và xác nhận rõ ràng.
+- Không bịa nội dung không có trong email; điểm thấp khi không chắc chắn là sai — dùng `Rationale` để nêu lý do.
+
+## Kết thúc
+Tóm tắt: số luồng đã phân tích trong phiên, KEEP/DELETE, các thay đổi quy tắc/gán tay, và việc còn lại.

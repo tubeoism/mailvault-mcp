@@ -15,7 +15,15 @@ public sealed record McpServerSpec(string Command, IReadOnlyList<string> Args, s
 {
     public const string DefaultName = "mailvault";
 
-    public static McpServerSpec ForWorkspace(string exePath, string workspace) => new(exePath, ["mcp", "--workspace", workspace]);
+    /// <param name="readOnly">Only the tools that never write (look-ups, search, status) are offered to the AI.</param>
+    /// <param name="toolsets">Comma-separated tool groups (setup, curate…); null or empty = all.</param>
+    public static McpServerSpec ForWorkspace(string exePath, string workspace, bool readOnly = false, string? toolsets = null)
+    {
+        List<string> args = ["mcp", "--workspace", workspace];
+        if (!string.IsNullOrWhiteSpace(toolsets)) args.AddRange(["--toolsets", toolsets.Trim()]);
+        if (readOnly) args.Add("--read-only");
+        return new(exePath, args);
+    }
 
     public JsonObject ToJson(bool withType = false)
     {

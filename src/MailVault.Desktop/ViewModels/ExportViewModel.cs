@@ -117,6 +117,7 @@ public sealed partial class ExportViewModel : ObservableObject
             n = new ExportService(_state.Repo, _state.Workspace).PurgeDeleted();
         }
         catch (WorkspaceBusyException ex) { _ui.Error(Loc.T("Export.PurgeTitle"), Loc.F("Common.WorkspaceBusy", ex.Holder)); return; }
+        catch (InvalidOperationException) { _ui.Error(Loc.T("Export.PurgeTitle"), Loc.T("Export.PurgeDisabled")); return; }
         ResultText = Loc.F("Export.Purged", n);
         _ui.Info("", ResultText);
         Refresh();

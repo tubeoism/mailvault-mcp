@@ -98,64 +98,17 @@
                     </StackPanel>
                 </materialDesign:Card>
 
-                <!-- AI card: Claude through MCP -->
+                <!-- KEEP threshold (AI setup moved to the AI assistant page) -->
                 <materialDesign:Card Grid.Column="1" Style="{StaticResource Card}">
                     <StackPanel>
                         <StackPanel Orientation="Horizontal">
-                            <materialDesign:PackIcon Kind="CreationOutline" Width="22" Height="22" VerticalAlignment="Center" Margin="0,0,8,4"
+                            <materialDesign:PackIcon Kind="ScaleBalance" Width="22" Height="22" VerticalAlignment="Center" Margin="0,0,8,4"
                                                      Foreground="{DynamicResource MaterialDesign.Brush.Primary}" />
-                            <TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Mcp.Title}" />
+                            <TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Ai.ThresholdCard}" />
                         </StackPanel>
-                        <TextBlock Style="{StaticResource Hint}" Text="{DynamicResource Mcp.Help}" TextWrapping="Wrap" />
+                        <TextBlock Style="{StaticResource Hint}" Text="{DynamicResource Ai.ThresholdCardHelp}" TextWrapping="Wrap" />
 
-                        <ItemsControl ItemsSource="{Binding McpClients}" Margin="0,8,0,0">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <DockPanel Margin="0,4">
-                                        <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0"
-                                                Command="{Binding DataContext.InstallMcpCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                CommandParameter="{Binding}" IsEnabled="{Binding CanInstall}" Content="{Binding ActionText}" />
-                                        <Grid>
-                                            <materialDesign:PackIcon Kind="CheckCircle" Width="20" Height="20" VerticalAlignment="Center"
-                                                                     Foreground="{DynamicResource MaterialDesign.Brush.Primary}"
-                                                                     Visibility="{Binding IsOk, Converter={StaticResource BoolToVis}}" />
-                                            <materialDesign:PackIcon Kind="CircleOutline" Width="20" Height="20" VerticalAlignment="Center" Opacity="0.6"
-                                                                     Visibility="{Binding IsOk, Converter={StaticResource InvBoolToVis}}" />
-                                        </Grid>
-                                        <StackPanel Margin="10,0,0,0" VerticalAlignment="Center" ToolTip="{Binding Files}">
-                                            <TextBlock Text="{Binding Name}" FontWeight="Medium" />
-                                            <TextBlock Text="{Binding StateText}" Style="{StaticResource Hint}" />
-                                            <TextBlock Text="{Binding Detail}" Style="{StaticResource Hint}" TextWrapping="Wrap"
-                                                       Visibility="{Binding Detail, Converter={StaticResource EmptyToVis}, ConverterParameter=Invert}" />
-                                        </StackPanel>
-                                    </DockPanel>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <WrapPanel Margin="0,8,0,0">
-                            <Button Style="{StaticResource PrimaryButton}" Command="{Binding InstallAllMcpCommand}" IsEnabled="{Binding HasMcpExe}"
-                                    ToolTip="{DynamicResource Mcp.InstallAllTooltip}">
-                                <StackPanel Orientation="Horizontal">
-                                    <materialDesign:PackIcon Kind="Connection" Margin="0,0,8,0" />
-                                    <TextBlock Text="{DynamicResource Mcp.InstallAll}" />
-                                </StackPanel>
-                            </Button>
-                            <Button Style="{StaticResource TextButton}" Command="{Binding RefreshMcpCommand}">
-                                <StackPanel Orientation="Horizontal">
-                                    <materialDesign:PackIcon Kind="Refresh" Margin="0,0,8,0" />
-                                    <TextBlock Text="{DynamicResource Common.Refresh}" />
-                                </StackPanel>
-                            </Button>
-                            <Button Style="{StaticResource TextButton}" Command="{Binding CopyMcpConfigCommand}">
-                                <StackPanel Orientation="Horizontal">
-                                    <materialDesign:PackIcon Kind="ContentCopy" Margin="0,0,8,0" />
-                                    <TextBlock Text="{DynamicResource Ai.CopyMcp}" />
-                                </StackPanel>
-                            </Button>
-                        </WrapPanel>
-                        <TextBlock Text="{Binding McpStatus}" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,4,0,0" />
-
-                        <TextBlock Text="{DynamicResource Ai.Threshold}" Margin="0,20,0,0" Style="{StaticResource MaterialDesignBodyMediumTextBlock}" />
+                        <TextBlock Text="{DynamicResource Ai.Threshold}" Margin="0,12,0,0" Style="{StaticResource MaterialDesignBodyMediumTextBlock}" />
                         <DockPanel>
                             <Border DockPanel.Dock="Right" Width="36" Height="36" CornerRadius="18" Margin="12,0,0,0"
                                     Background="{Binding Threshold, Converter={StaticResource ScoreBrush}}">

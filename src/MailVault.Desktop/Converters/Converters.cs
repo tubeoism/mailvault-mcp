@@ -6,6 +6,13 @@ using MailVault.Core.Domain;
 
 namespace MailVault.Desktop.Converters;
 
+/// <summary>true ⇄ false (two-way), e.g. for the second radio button of a boolean choice.</summary>
+public sealed class InverseBoolConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => value is not true;
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => value is not true;
+}
+
 public sealed class InverseBoolToVisibilityConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>

@@ -14,7 +14,9 @@ using MailVault.Ingestion;
 
 // MailVault agent bridge.
 //   mailvault --version                        → print version
-//   mailvault [mcp]                       → MCP stdio server (Claude Desktop / Claude Code)
+//   mailvault [mcp] [--toolsets setup,curate] [--read-only]
+//                                             → MCP stdio server (Claude Desktop / Claude Code / Antigravity);
+//                                               --read-only offers only the tools that never write
 //   MailVault.Cli progress                    → JSON progress
 //   mailvault claim [--count N] [--group CLIENT|PROJECT|INTERNAL]
 //   mailvault submit --thread ID [--file analysis.json]   (JSON on stdin when --file is omitted)
@@ -28,8 +30,12 @@ using MailVault.Ingestion;
 //                 [--project <name> --role client|target|advisor|counterparty|other]
 //   mailvault set-group --thread ID[,ID…] --group CLIENT|PROJECT|INTERNAL [--client X] [--project Y] [--topic Z] [--note …]
 //   mailvault set-group --thread ID[,ID…] --clear
-//   mailvault mcp-install [--client all|claude-desktop|claude-code|antigravity] [--check]
+//   mailvault mcp-install [--client all|claude-desktop|claude-code|antigravity] [--check] [--read-only] [--toolsets …]
 //                                             → add/update the "mailvault" MCP server in the AI tools (--check: report only)
+//   mailvault skills-install [--check] [--zip <folder>]
+//                                             → guided skills into Claude Code (~/.claude/skills); --zip writes one .zip per
+//                                               skill for upload in Claude Desktop (Settings → Capabilities → Skills)
+//   mailvault setup-status                    → setup checklist and the next step (JSON)
 //   mailvault verify [--live false] [--files false] [--out report.xlsx]
 //                                             → integrity check: PST ↔ DB reconciliation, .eml store, threads, AI coverage
 //                                               (exit code 0 = clean, 4 = problems found)
@@ -74,13 +80,19 @@ switch (command)
         builder.Logging.ClearProviders();
         builder.Logging.AddConsole(o => o.LogToStandardErrorThreshold = LogLevel.Trace);
         Repository.Actor = $"mcp/{Environment.UserName}";
-        builder.Services.AddSingleton(new McpContext(bridge, new MailVault.Core.Agent.WorkspaceOperations(repo, workspace),
-            new MailVault.Core.Agent.JobManager(workspace), new PstMailSourceFactory(), sourceFolder));
+        IReadOnlySet<string> toolsets;
+        try { toolsets = McpCatalog.ParseToolsets(opts.Get("toolsets")); }
+        catch (ArgumentException ex) { Console.Error.WriteLine(ex.Message); return 2; }
+        var readOnly = opts.Get("read-only") == "true";
+        var ctx = new McpContext(bridge, new MailVault.Core.Agent.WorkspaceOperations(repo, workspace),
+            new MailVault.Core.Agent.JobManager(workspace), new PstMailSourceFactory(), sourceFolder);
+        builder.Services.AddSingleton(ctx);
         builder.Services
-            .AddMcpServer(o => o.ServerInstructions = McpContext.ServerInstructions)
+            .AddMcpServer(o => o.ServerInstructions = McpContext.ServerInstructions + (readOnly ? McpContext.ReadOnlyNote : ""))
             .WithStdioServerTransport()
-            .WithTools<MailVaultTools>()
-            .WithPrompts<MailVaultPrompts>();
+            .WithTools(McpCatalog.Tools(ctx, toolsets, readOnly))
+            .WithPrompts(McpCatalog.Prompts(ctx, readOnly))
+            .WithResources(McpCatalog.Resources(ctx));
         await builder.Build().RunAsync();
         return 0;
     }
@@ -180,7 +192,10 @@ switch (command)
     case "mcp-install":
     {
         var installer = new MailVault.Core.Agent.McpClientInstaller(MailVault.Core.Agent.McpClientPaths.Current());
-        var spec = MailVault.Core.Agent.McpServerSpec.ForWorkspace(Environment.ProcessPath!, workspace.Root);
+        try { McpCatalog.ParseToolsets(opts.Get("toolsets")); }
+        catch (ArgumentException ex) { Console.Error.WriteLine(ex.Message); return 2; }
+        var spec = MailVault.Core.Agent.McpServerSpec.ForWorkspace(Environment.ProcessPath!, workspace.Root,
+            readOnly: opts.Get("read-only") == "true", toolsets: opts.Get("toolsets"));
         var which = (opts.Get("client") ?? "all").ToLowerInvariant();
         var kinds = Enum.GetValues<MailVault.Core.Agent.McpClientKind>().Where(k => which == "all" || which == k switch
         {
@@ -208,6 +223,29 @@ switch (command)
         }
         return failures == 0 ? 0 : 1;
     }
+    case "skills-install":
+    {
+        var installer = MailVault.Core.Agent.SkillInstaller.Current();
+        if (opts.Get("zip") is { } zipFolder && zipFolder != "true")
+        {
+            foreach (var z in installer.ExportPackages(Path.GetFullPath(zipFolder))) Console.WriteLine($"package: {z}");
+            return 0;
+        }
+        if (opts.Get("check") == "true")
+        {
+            foreach (var st in installer.Inspect()) Console.WriteLine($"{st.Name,-24} {st.State,-11} {st.Folder}");
+            return 0;
+        }
+        var r = installer.InstallClaudeCode();
+        foreach (var w in r.Written) Console.WriteLine($"written: {w}");
+        foreach (var b in r.Backups) Console.WriteLine($"backup:  {b}");
+        if (r.Error is not null) { Console.Error.WriteLine("ERROR " + r.Error); return 1; }
+        if (!r.Changed) Console.WriteLine("Claude Code skills already up to date.");
+        return 0;
+    }
+    case "setup-status":
+        Console.WriteLine(JsonSerializer.Serialize(new MailVault.Core.Agent.WorkspaceOperations(repo, workspace).SetupStatus(), McpContext.Json));
+        return 0;
     case "verify":
     {
         var svc = new MailVault.Core.Integrity.IntegrityService(repo, workspace, new PstMailSourceFactory());
@@ -222,7 +260,7 @@ switch (command)
         return report.IsClean ? 0 : 4;
     }
     default:
-        Console.Error.WriteLine($"Unknown command '{command}'. Commands: mcp, mcp-install, progress, claim, submit, release, ingest, classify, domains, tag, set-group, export, export-pst, verify");
+        Console.Error.WriteLine($"Unknown command '{command}'. Commands: mcp, mcp-install, skills-install, setup-status, progress, claim, submit, release, ingest, classify, domains, tag, set-group, export, export-pst, verify");
         return 2;
 }
 

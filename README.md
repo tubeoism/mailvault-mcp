@@ -12,18 +12,23 @@ File `.pst` gốc chỉ được đọc, không bao giờ bị sửa.
 
 ## Giao diện
 Material Design 3 (MaterialDesignInXamlToolkit 5.4 — MaterialDesign3.Defaults, bảng màu M3 seed #6750A4): navigation rail M3
-bên trái (Ctrl+1…4), top app bar, thẻ outlined/elevated, thông báo
+bên trái (Ctrl+1…6), top app bar, thẻ outlined/elevated, thông báo
 snackbar, trạng thái rỗng có hướng dẫn. Nút ☀/🌙 trên thanh tiêu đề đổi giao diện Theo Windows → Sáng → Tối (áp dụng ngay);
 nút VI/EN đổi ngôn ngữ Tiếng Việt / English (ứng dụng tự khởi động lại). Chuỗi giao diện nằm trong
 `src/MailVault.Desktop/Resources/Strings.vi.xaml` và `Strings.en.xaml`.
 
-## Quy trình sử dụng (4 bước)
+## Quy trình sử dụng
+Trang **Tổng quan** (mở đầu tiên) hiện danh sách các bước thiết lập — tên công ty, domain nội bộ, quét, gắn nhãn,
+dự án, ngưỡng giữ, chính sách lưu trữ, phân tích AI — tính trực tiếp từ dữ liệu workspace; đây cũng chính là danh sách
+trợ lý AI đọc qua `get_setup_status`, nên làm trên app hay qua AI đều cập nhật cùng một chỗ. Thẻ *Hồ sơ workspace* lưu tên
+công ty, ngôn ngữ tóm tắt và chính sách cho email XÓA: **giữ ở tầng lạnh** (khuyến nghị khi dùng kho làm tri thức/bằng
+chứng — chức năng dọn bị tắt) hoặc cho phép dọn sau khi xác nhận.
+
 1. **Nguồn dữ liệu & Quy tắc** — chọn thư mục `.pst`, workspace (mặc định `D:\Data\email-processing`), khai báo
    tên miền nội bộ, khách hàng (tên miền **hoặc địa chỉ cụ thể**, vd. Gmail của khách), dự án (từ khóa/regex),
    bên **Trung lập** (kiểm toán, nhà cung cấp, máy scan…), chủ đề nội bộ (có nhập/xuất Excel). Mục **Phát hiện tên miền**
    liệt kê mọi tên miền/địa chỉ đã gặp kèm gợi ý mã khách hàng từ tiêu đề để gắn nhãn nhanh.
-   Bấm **Cài cho tất cả công cụ** ở thẻ *Phân tích AI bằng Claude (MCP)* để kết nối Claude Desktop / Claude Code /
-   Antigravity IDE (xem bên dưới). Bấm **Lưu**.
+   Đặt ngưỡng GIỮ. Bấm **Lưu**.
 2. **Quét & Phân nhóm** — một nút chạy toàn bộ trích xuất, khử trùng lặp (SHA-256), dựng luồng, phân nhóm.
    Có Tạm dừng/Tiếp tục/Hủy; tiến độ lưu liên tục nên tắt máy giữa chừng vẫn chạy tiếp được. Phân tích AI diễn ra
    trong Claude (qua MCP); thẻ AI ở bước này hiện số luồng/email/token còn chờ và tiến độ.
@@ -32,7 +37,9 @@ nút VI/EN đổi ngôn ngữ Tiếng Việt / English (ứng dụng tự khởi
 4. **Xuất dữ liệu** — **đóng gói email GIỮ vào PST mới** (mỗi nhóm một file `…_KhachHang.pst`, `…_DuAn.pst`,
    `…_NoiBo.pst`; mỗi khách hàng/dự án/chủ đề một thư mục con; file > ~3,4 GB tự tách phần), hoặc
    `Output/<NHÓM>/<Tên>/<YYYY-MM-DD>_<Tiêu đề>/` (Thread_Digest.md + .eml + đính kèm), `Email_Catalog.xlsx`,
-   `Disposition_Audit_Log.xlsx`; tùy chọn dọn email XÓA khỏi workspace.
+   `Disposition_Audit_Log.xlsx`; tùy chọn dọn email XÓA khỏi workspace (khi chính sách lưu trữ cho phép).
+
+Trang **Trợ lý AI** kết nối Claude Desktop / Claude Code / Antigravity IDE (xem bên dưới) và cài bộ skill dẫn hướng.
 
 **Hết hạn mức Claude giữa chừng?** Mỗi luồng được lưu ngay khi Claude gửi kết quả. Luồng đã nhận nhưng chưa gửi được tự
 trả về hàng chờ sau 30 phút (hoặc ngay khi gọi `release_threads`) — lần sau chạy tiếp, không làm lại.
@@ -42,7 +49,7 @@ trả về hàng chờ sau 30 phút (hoặc ngay khi gọi `release_threads`) �
 máy chủ MCP cục bộ `mailvault` (`mailvault.exe mcp`, chạy qua stdio), bằng tài khoản hoặc seat của bạn. Đây không phải
 "custom connector", nên vẫn dùng được khi admin chặn thêm connector trên claude.ai (trừ khi tổ chức chặn cả MCP cục bộ).
 
-**Cài một chạm:** ở bước 1, thẻ *Phân tích AI bằng Claude (MCP)*, có thể bấm **Cài đặt** cho từng công cụ hoặc
+**Cài một chạm:** ở trang *Trợ lý AI*, có thể bấm **Cài đặt** cho từng công cụ hoặc
 **Cài cho tất cả công cụ**. Cách tương đương trên dòng lệnh:
 ```bash
 mailvault.exe mcp-install --check
@@ -65,6 +72,10 @@ Cách cài:
 
 Sau khi cài, khởi động lại công cụ để nạp máy chủ mới.
 
+**Chế độ chỉ đọc:** đánh dấu *Chế độ chỉ đọc* ở trang Trợ lý AI (hoặc `mcp-install --read-only`) rồi bấm Cập nhật —
+máy chủ chỉ đưa cho AI các tool tra cứu (tìm kiếm, đọc luồng, tiến độ), không có tool nào ghi dữ liệu. `--toolsets setup,curate`
+chọn nhóm tool cần dùng (mặc định: tất cả).
+
 **Cấu hình tay**, ví dụ cho `.mcp.json` của một dự án (nút *Sao chép cấu hình MCP* tạo sẵn đoạn này):
 ```json
 {
@@ -76,12 +87,13 @@ Sau khi cài, khởi động lại công cụ để nạp máy chủ mới.
   }
 }
 ```
-Sau đó yêu cầu Claude: *"Dùng Mail Vault phân tích 10 luồng email nhóm CLIENT"* (hoặc chọn prompt `analyze_batch`).
+Sau đó yêu cầu Claude: *"Hãy giúp tôi thiết lập Mail Vault"* hoặc *"Dùng Mail Vault phân tích 10 luồng email nhóm CLIENT"*.
 Qua MCP, Claude thao tác được gần như toàn bộ quy trình. Các thao tác chạy lâu là **job nền**: tool trả về `job_id`, sau đó theo dõi bằng `get_job`.
 
 | Nhóm | Tools |
 |---|---|
-| Tra cứu | `get_progress`, `list_sources`, `search_threads`, `get_thread`, `search_emails`, `get_audit_log`, `get_settings` |
+| Thiết lập | `get_setup_status` (gọi đầu tiên: các bước, bước tiếp theo, skill gợi ý), `get_settings`, `update_settings` (hai pha), `mark_setup_step`, `get_guide` |
+| Tra cứu | `get_progress`, `list_sources`, `search_threads`, `get_thread`, `search_emails`, `get_audit_log` |
 | Quy tắc & gắn nhãn | `get_rules`, `list_domains`, `tag_participants`, `list_projects`, `upsert_project`, `remove_project`, `set_project_parties`, `suggest_projects`, `set_internal_topic`, `remove_internal_topic` |
 | Phân nhóm | `preview_classification`, `set_thread_classification`, `clear_thread_classification`, `start_reclassify` (có `dry_run`) |
 | AI | `claim_threads`, `submit_analysis`, `release_threads`, `retry_failed`, `reanalyze_threads`, `set_threshold` |
@@ -89,11 +101,21 @@ Qua MCP, Claude thao tác được gần như toàn bộ quy trình. Các thao t
 | Job | `get_job`, `list_jobs`, `cancel_job` |
 | Dọn | `purge_deleted` — mặc định chỉ xem trước; với `confirm=true` thì sao lưu DB rồi mới xoá |
 
-**Prompt có sẵn:**
-- `analyze_batch`: phân tích và chấm điểm một lô luồng.
-- `tag_domains`: gắn nhãn các domain chưa có nhãn.
-- `review_unclassified`: rà các luồng xếp chưa đúng.
-- `setup_engagement`: dựng một dự án đơn lẻ, gồm các bên liên quan và thời gian.
+**Ghi hai pha:** `update_settings` gọi lần đầu chỉ trả về bản xem trước (giá trị cũ → mới) và một `confirm_token`;
+chỉ khi gọi lại đúng các thay đổi đó kèm token (sau khi bạn đồng ý) thì mới ghi. Token dùng một lần, hết hạn sau 15 phút.
+
+**Bộ skill dẫn hướng** (nguồn duy nhất trong thư mục `skills/`, được nhúng vào app):
+- `mailvault-onboarding`: hỏi đáp từng bước để thiết lập workspace (hoặc làm tiếp phần còn thiếu).
+- `mailvault-curate`: chấm điểm theo lô, rà soát KEEP/DELETE, sửa luồng xếp sai nhóm.
+
+| Công cụ | Cách nhận skill |
+|---|---|
+| Claude Code | Trang Trợ lý AI → **Cài cho Claude Code** (hoặc `mailvault.exe skills-install`): ghi vào `~/.claude/skills/mailvault-*`; bản khác được sao lưu vào `~/.claude/skills/.mailvault-backups/` trước |
+| Claude Desktop | **Xuất gói cho Claude Desktop** (hoặc `mailvault.exe skills-install --zip <thư mục>`) rồi tải từng `.zip` lên *Settings → Capabilities → Skills*; hoặc chọn prompt cùng tên |
+| Antigravity / công cụ khác | Prompt MCP cùng tên, tool `get_guide`, resource `mailvault://guide/<tên>` |
+
+Prompt khác: `analyze_batch` (phân tích một lô luồng). Resource: `mailvault://setup` (trạng thái thiết lập),
+`mailvault://thread/{id}` (một luồng).
 
 Ví dụ yêu cầu:
 - *"Liệt kê các domain chưa gắn nhãn có trên 20 email và đề xuất nhãn."*
@@ -101,7 +123,7 @@ Ví dụ yêu cầu:
 - *"Gán luồng 1234 vào dự án DD - Project Phoenix."*
 - *"Xuất PST các email cần giữ."*
 
-Claude được hướng dẫn hỏi bạn trước khi gắn nhãn hàng loạt, phân nhóm thủ công hay dọn email. Mọi thay đổi đều được ghi vào `audit_log`.
+Claude được hướng dẫn gọi `get_setup_status` đầu phiên, hỏi tối đa 1–3 câu mỗi lượt kèm phương án mặc định, và hỏi bạn trước khi gắn nhãn hàng loạt, phân nhóm thủ công hay dọn email. Mọi thay đổi đều được ghi vào `audit_log`.
 
 ## Dự án: khách hàng thường xuyên và dự án đơn lẻ
 Mỗi dự án có một trong ba loại:
@@ -129,6 +151,9 @@ mailvault.exe export --out "D:\Data\email-processing\Output"
 mailvault.exe export-pst --out "D:\Data\email-processing\Output\Keep.pst"
 mailvault.exe domains --min 2
 mailvault.exe verify                     # kiểm tra toàn vẹn, xuất Output\Reconciliation_Report_*.xlsx
+mailvault.exe setup-status               # các bước thiết lập và bước tiếp theo (JSON)
+mailvault.exe skills-install             # cài bộ skill vào Claude Code (--check: chỉ xem; --zip <thư mục>: gói cho Claude Desktop)
+mailvault.exe mcp-install --read-only    # đăng ký máy chủ MCP chỉ đọc cho các công cụ AI
 ```
 
 ## Toàn vẹn dữ liệu
