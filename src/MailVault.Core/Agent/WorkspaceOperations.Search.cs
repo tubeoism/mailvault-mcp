@@ -42,16 +42,23 @@ public sealed partial class WorkspaceOperations
                 var tp = svc.SearchThreads(query, filters, s, limit, offset);
                 (page, total, shown, complete, citations) = (tp, tp.Total, tp.Items.Count, tp.IndexComplete, tp.Items.Select(i => i.Citation).ToList());
                 break;
+            case "attachments" or "attachment" or "files":
+                var ap = svc.SearchAttachments(query, filters, s, limit, offset);
+                (page, total, shown, complete, citations) = (ap, ap.Total, ap.Items.Count, ap.IndexComplete, ap.Items.Select(i => i.Citation).ToList());
+                break;
             case null or "" or "emails" or "email":
                 var ep = svc.SearchEmails(query, filters, s, limit, offset);
                 (page, total, shown, complete, citations) = (ep, ep.Total, ep.Items.Count, ep.IndexComplete, ep.Items.Select(i => i.Citation).ToList());
                 break;
             default:
-                throw new ArgumentException("scope must be emails or threads.");
+                throw new ArgumentException("scope must be emails, threads or attachments.");
         }
         var warnings = new List<string>();
         if (!complete) warnings.Add("The search index is still incomplete: emails stored before it existed are not searchable yet. Run start_reindex (a background job) once.");
         if (!includeCold) warnings.Add("Emails marked DELETE (cold tier) are hidden; pass include_cold=true to search them too.");
+        var att = new Attachments.AttachmentService(repo, workspace).Progress();
+        if (att.Pending > 0 && scope?.Trim().ToLowerInvariant() is "attachments" or "attachment" or "files" or "threads" or "thread")
+            warnings.Add($"{att.Pending:N0} email(s) with attachments have not been read yet: their attachment text is not searchable (start_extract_attachments).");
         var next = new List<string>();
         if (total == 0) next.Add("No match: try fewer or other words, the other scope, include_cold=true, or a wider period.");
         else

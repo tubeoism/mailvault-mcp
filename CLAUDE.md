@@ -66,6 +66,9 @@ docs/design/              Thiết kế "Email Knowledge Vault" (lộ trình GĐ0
     insight thì nâng nó (không nâng `AnalysisPrompt.Version`). Mọi fact phải dẫn `EmailId` thuộc luồng; mọi trích dẫn trong hồ sơ
     phải thuộc phạm vi đối tượng (`ProfileService.Submit` kiểm tra). Lưu hồ sơ luôn giữ bản trước trong `profile_versions`.
     Truy vấn Dapper có cột tính toán thì map vào lớp có setter (`Knowledge/Rows`), không map thẳng vào record vị trí.
+  - Tệp đính kèm: chỉ đọc từ `.eml` trong kho, trong bộ nhớ (không ghi file tạm). Nội dung khử trùng lặp theo SHA-256
+    (`attachment_texts`), mỗi email quét một lần cho mỗi `AttachmentTextExtractor.Version` — đổi cách trích thì nâng nó. Không
+    bỏ qua im lặng: mọi tệp có trạng thái (ok/empty/unsupported/too_large/failed). Purge xoá cả nội dung đã trích không còn dùng.
   - Thay đổi schema phải là một migration mới thêm vào cuối `StateDatabase.Migrations`; không sửa migration cũ. DB được tự sao lưu trước khi nâng cấp.
 - Code vendored trong `src/MailVault.Ingestion/Vendor/XstReader` giữ header bản quyền Ms-PL; ghi chú thay đổi trong `THIRD-PARTY-NOTICES.md`.
 

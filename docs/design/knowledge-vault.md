@@ -1,6 +1,6 @@
 # Mail Vault → "Email Knowledge Vault": thiết kế tổng thể & lộ trình
 
-> Trạng thái: **GĐ0–GĐ3 đã triển khai**, GĐ4–5 đề xuất · Ngày: 2026-11-27 · Áp dụng từ v0.3.x. Tài liệu sống — cập nhật khi từng giai đoạn được triển khai.
+> Trạng thái: **GĐ0–GĐ4 đã triển khai**, GĐ5 đề xuất · Ngày: 2026-11-27 · Áp dụng từ v0.3.x. Tài liệu sống — cập nhật khi từng giai đoạn được triển khai.
 >
 > Ghi chú triển khai GĐ0 (khác bản đề xuất):
 > - Không thêm migration M8: trạng thái thiết lập được **suy ra từ dữ liệu** (nguồn đã quét, quy tắc, tiến độ phân tích) để
@@ -36,6 +36,15 @@
 > - Hồ sơ "Stale" tính động: có insight trong phạm vi mới hơn thời điểm lưu hồ sơ.
 > - `find_precedents` dùng truy vấn OR trên `insight_fts` (bỏ từ phổ biến) — chưa phải tìm theo ngữ nghĩa (GĐ5).
 > - Desktop hiển thị hồ sơ dạng Markdown thô; xuất Word để trợ lý AI làm khi cần.
+>
+> Ghi chú triển khai GĐ4:
+> - Migration v11: `attachment_texts` (khử trùng lặp theo SHA-256 nội dung tệp, `attachment_fts`), `attachments` (tệp của từng
+>   email, theo thứ tự), `attachment_scans` (email đã quét với phiên bản trích nào).
+> - Trích trong Core (không phải Ingestion): PdfPig (Apache-2.0) cho PDF, DocumentFormat.OpenXml (MIT) cho docx/xlsx/pptx,
+>   MimeKit cho email đính kèm; không OCR, không đọc định dạng nhị phân cũ (.doc/.xls/.ppt) và file nén.
+> - Tìm theo luồng gộp cả kết quả trong tệp đính kèm; prompt insight có thêm đoạn đầu nội dung tệp của email GIỮ, nên
+>   `InsightService.Version` được nâng lên `2026.11-k2`.
+> - Chưa làm: xem tệp gốc ngay trong app (vẫn mở qua `.eml`), hiển thị HTML bằng WebView2.
 
 ## Bối cảnh
 Mail Vault hiện là công cụ **dọn dẹp**: PST → kho `.eml` khử trùng lặp → luồng → phân nhóm (CLIENT/PROJECT/INTERNAL) → AI chấm điểm 1–5 qua MCP → KEEP/DELETE → export/purge. Khi triển khai MCP, người dùng thấy giá trị lớn hơn: biến kho email thành **nguồn tri thức chuyên môn** truy vấn được (tra cứu vụ việc cũ, lập hồ sơ khách hàng/dự án/mảng dịch vụ, nhận diện "cách xử lý" phù hợp) và **kho bằng chứng** (trích xuất email gốc khi tranh chấp).

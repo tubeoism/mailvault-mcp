@@ -39,6 +39,11 @@ Nếu kho đã quét, gợi ý từ `list_domains` (domain có nhiều email nh�
 Workspace tạo trước khi có tính năng tìm kiếm cần dựng chỉ mục một lần: `start_reindex` (job nền, có thể mất vài phút với
 kho lớn) → `get_job`. Email mới được đưa vào chỉ mục tự động khi quét.
 
+### 3c. `attachments` — Nội dung tệp đính kèm (tuỳ chọn, nên làm)
+`start_extract_attachments` (job nền, chạy tiếp được nếu dừng giữa chừng) đọc chữ trong PDF, Word, Excel, PowerPoint, file
+văn bản và email đính kèm để tìm kiếm và để AI dùng khi phân tích. Không có OCR: PDF scan/ảnh chụp sẽ ở trạng thái `empty`.
+Kho lớn có thể chạy theo lô (`max_emails`). File lớn hơn `attachments.max_mb` (mặc định 25 MB) được ghi nhận nhưng không đọc.
+
 ### 4. `tag_domains` — Khách hàng và bên trung lập
 1. `list_domains` với `tag: NONE` (mặc định `minEmails: 2`, tăng lên nếu danh sách quá dài).
 2. Nhóm domain và đề xuất nhãn thành **bảng** (domain · số email · đề xuất · tên khách hàng):

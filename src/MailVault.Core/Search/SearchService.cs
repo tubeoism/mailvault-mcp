@@ -26,6 +26,10 @@ public sealed record ThreadSearchHit(string Citation, long ThreadId, string Subj
 
 public sealed record SearchPage<T>(string Query, int Total, int Offset, IReadOnlyList<T> Items, bool IndexComplete);
 
+/// <param name="Citation">E&lt;email id&gt;/T&lt;thread id&gt;#A&lt;ordinal&gt;: the attachment of that email.</param>
+public sealed record AttachmentSearchHit(string Citation, long EmailId, long? ThreadId, int Ordinal, string FileName, DateTime? Sent,
+    string From, string Subject, string Snippet, string Group, string? Client, string? Project);
+
 /// <summary>
 /// Ranked full-text search (SQLite FTS5, BM25) over the emails (subject, quote-stripped body, people, attachment names)
 /// and the threads (subject, AI summary and exchange, client/project/topic). Purged emails are never returned; emails the
@@ -41,6 +45,8 @@ public sealed class SearchService(Repository repo)
     // Column weights: a hit in the subject or people counts more than one in a long body.
     private const string EmailRank = "bm25(email_fts, 8.0, 1.0, 3.0, 3.0, 1.0, 1.0, 3.0)";
     private const string ThreadRank = "bm25(thread_fts, 8.0, 3.0, 1.5, 4.0, 4.0, 3.0)";
+    // An attachment match counts a little less than one in the email itself (documents are long).
+    private const string AttachmentRank = "(bm25(attachment_fts) * 0.8)";
 
     /// <summary>False while emails stored before the search index existed have not been indexed yet (run <see cref="Rebuild"/>).</summary>
     public bool IndexComplete => repo.GetSetting(IndexSetting) == IndexVersion;
@@ -116,6 +122,10 @@ public sealed class SearchService(Repository repo)
                 SELECT e.thread_id, {EmailRank} FROM email_fts JOIN emails e ON e.id = email_fts.rowid
                 LEFT JOIN threads t ON t.id = e.thread_id LEFT JOIN assessments a ON a.email_id = e.id
                 WHERE email_fts MATCH @q AND e.thread_id IS NOT NULL AND {emailWhere}
+                UNION ALL
+                SELECT e.thread_id, {AttachmentRank} FROM attachment_fts JOIN attachments x ON x.text_id = attachment_fts.rowid
+                JOIN emails e ON e.id = x.email_id LEFT JOIN threads t ON t.id = e.thread_id LEFT JOIN assessments a ON a.email_id = e.id
+                WHERE attachment_fts MATCH @q AND e.thread_id IS NOT NULL AND {emailWhere}
             ), best AS (SELECT tid, MIN(rank) AS rank, COUNT(*) AS n FROM hits GROUP BY tid)
             """;
         using var c = repo.Db.Open();
@@ -140,9 +150,72 @@ public sealed class SearchService(Repository repo)
                          WHERE email_fts MATCH @q AND e.purged = 0 AND e.thread_id IN @missing ORDER BY {EmailRank}
                          """, new { q = fts, missing }))
                 snippets.TryAdd(tid, snip);
+        missing = ids.Where(id => !snippets.ContainsKey(id)).ToList();
+        if (missing.Count > 0)
+            foreach (var (tid, file, snip) in c.Query<(long Tid, string File, string Snippet)>($"""
+                         SELECT e.thread_id, x.file_name, snippet(attachment_fts, 0, {Hl}) FROM attachment_fts
+                         JOIN attachments x ON x.text_id = attachment_fts.rowid JOIN emails e ON e.id = x.email_id
+                         WHERE attachment_fts MATCH @q AND e.purged = 0 AND e.thread_id IN @missing ORDER BY bm25(attachment_fts)
+                         """, new { q = fts, missing }))
+                snippets.TryAdd(tid, $"📎 {file}: {snip}");
         var items = page.Select(r => new ThreadSearchHit($"T{r.Id}", r.Id, r.Subject, Clean(snippets.GetValueOrDefault(r.Id)), GroupText(r.Grp),
             r.Client, r.Project, r.Topic, r.First, r.Last, r.Emails, r.Matches, r.Analysed)).ToList();
         return new SearchPage<ThreadSearchHit>(fts, total, Math.Max(0, offset), items, IndexComplete);
+    }
+
+    /// <summary>Attachments whose text matches (PDF, Word, Excel, PowerPoint, text…), one row per attachment of a live email.</summary>
+    public SearchPage<AttachmentSearchHit> SearchAttachments(string query, SearchFilters? filters = null, SearchSort sort = SearchSort.Relevance,
+        int limit = 20, int offset = 0)
+    {
+        var fts = SearchQuery.Build(query);
+        var (where, p) = EmailFilters(filters ?? new SearchFilters());
+        p.Add("q", fts);
+        p.Add("limit", Math.Clamp(limit, 1, MaxPage));
+        p.Add("offset", Math.Max(0, offset));
+        var order = sort switch
+        {
+            SearchSort.Newest => "e.sent_utc DESC, x.id DESC",
+            SearchSort.Oldest => "e.sent_utc, x.id",
+            _ => "rank, e.sent_utc DESC",
+        };
+        const string from = """
+            FROM attachment_fts JOIN attachments x ON x.text_id = attachment_fts.rowid JOIN emails e ON e.id = x.email_id
+            LEFT JOIN threads t ON t.id = e.thread_id LEFT JOIN assessments a ON a.email_id = e.id
+            """;
+        using var c = repo.Db.Open();
+        var total = c.ExecuteScalar<int>($"SELECT COUNT(*) {from} WHERE attachment_fts MATCH @q AND {where}", p);
+        var page = c.Query<(long Id, double Rank)>($"SELECT x.id, bm25(attachment_fts) AS rank {from} WHERE attachment_fts MATCH @q AND {where} ORDER BY {order} LIMIT @limit OFFSET @offset", p)
+            .Select(r => r.Id).ToList();
+        if (page.Count == 0) return new SearchPage<AttachmentSearchHit>(fts, total, Math.Max(0, offset), [], IndexComplete);
+        var rows = c.Query<AttachmentRow>($"""
+            SELECT x.id, x.email_id, x.ordinal, x.file_name, e.thread_id, e.sent_utc AS sent, e.sender_name, e.sender_address, e.subject,
+                   snippet(attachment_fts, 0, {Hl}) AS snippet, t."group" AS grp, t.client_name AS client, t.project_name AS project
+            {from} WHERE attachment_fts MATCH @q AND x.id IN @ids
+            """, new { q = fts, ids = page }).ToDictionary(r => r.Id);
+        var items = page.Where(rows.ContainsKey).Select(id => rows[id].ToHit()).ToList();
+        return new SearchPage<AttachmentSearchHit>(fts, total, Math.Max(0, offset), items, IndexComplete);
+    }
+
+    private sealed class AttachmentRow
+    {
+        public long Id { get; set; }
+        public long EmailId { get; set; }
+        public long Ordinal { get; set; }
+        public string FileName { get; set; } = "";
+        public long? ThreadId { get; set; }
+        public DateTime? Sent { get; set; }
+        public string? SenderName { get; set; }
+        public string? SenderAddress { get; set; }
+        public string Subject { get; set; } = "";
+        public string? Snippet { get; set; }
+        public int? Grp { get; set; }
+        public string? Client { get; set; }
+        public string? Project { get; set; }
+
+        public AttachmentSearchHit ToHit() => new(
+            (ThreadId is { } t ? $"E{EmailId}/T{t}" : $"E{EmailId}") + $"#A{Ordinal}", EmailId, ThreadId, (int)Ordinal, FileName, Sent,
+            string.IsNullOrWhiteSpace(SenderName) ? SenderAddress ?? "?" : $"{SenderName} <{SenderAddress}>", Subject, Clean(Snippet),
+            Grp is { } g ? GroupText(g) : "UNCLASSIFIED", Client, Project);
     }
 
     private static (string Where, DynamicParameters P) EmailFilters(SearchFilters f)

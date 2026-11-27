@@ -257,7 +257,7 @@ internal sealed class SetupTools(McpContext ctx)
     public string GetSettings() => McpContext.Run(() => Ops.Settings());
 
     [McpServerTool(Name = "update_settings", Idempotent = true),
-     Description("Change workspace settings in two phases. First call WITHOUT confirm_token: validates and returns a preview (from → to) plus a confirm_token; nothing changes. Show the preview to the user; only after explicit approval call again with the SAME changes and the confirm_token. Keys: firm.name (text), firm.language (vi|en), ai.threshold (1-5, recomputes AI dispositions), retention.purge_enabled (true|false).")]
+     Description("Change workspace settings in two phases. First call WITHOUT confirm_token: validates and returns a preview (from → to) plus a confirm_token; nothing changes. Show the preview to the user; only after explicit approval call again with the SAME changes and the confirm_token. Keys: firm.name (text), firm.language (vi|en), ai.threshold (1-5, recomputes AI dispositions), retention.purge_enabled (true|false), attachments.max_mb (1-500).")]
     public string UpdateSettings(
         [Description("Settings to change: key → new value, e.g. {\"ai.threshold\": \"3\"}.")] Dictionary<string, string?> changes,
         [Description("Token from the preview call; omit to preview.")] string? confirmToken = null)
@@ -285,10 +285,10 @@ internal sealed class KnowledgeTools(McpContext ctx)
     private WorkspaceOperations Ops => ctx.Ops;
 
     [McpServerTool(Name = "search", ReadOnly = true),
-     Description("Ranked full-text search (BM25) of the archive. scope=emails (default): subject, body without quoted replies, sender/recipients and attachment names. scope=threads: thread subject and AI summary plus all its emails, one row per thread. Accents are optional (hop dong = hợp đồng). Syntax: words must all match; \"exact phrase\"; a OR b; -word excludes; word* prefix. Snippets mark matches with [ ]. Emails marked DELETE (cold tier) are hidden unless include_cold=true. Each item has a Citation (E<id>/T<id>) to quote in answers.")]
+     Description("Ranked full-text search (BM25) of the archive. scope=emails (default): subject, body without quoted replies, sender/recipients and attachment names. scope=attachments: the text inside attachments (PDF, Word, Excel, PowerPoint, text, attached emails; citation E<id>/T<id>#A<ordinal>, read with get_attachment_text). scope=threads: thread subject and AI summary plus all its emails and their attachments, one row per thread. Accents are optional (hop dong = hợp đồng). Syntax: words must all match; \"exact phrase\"; a OR b; -word excludes; word* prefix. Snippets mark matches with [ ]. Emails marked DELETE (cold tier) are hidden unless include_cold=true. Each item has a Citation (E<id>/T<id>) to quote in answers.")]
     public string Search(
         [Description("What to look for, e.g. \"chuyển giá\" 2023 or hop dong -mau.")] string query,
-        [Description("emails (default) or threads.")] string? scope = null,
+        [Description("emails (default), attachments or threads.")] string? scope = null,
         [Description("CLIENT, PROJECT, INTERNAL or UNCLASSIFIED.")] string? group = null,
         [Description("Client name contains.")] string? client = null,
         [Description("Project name contains.")] string? project = null,
@@ -394,6 +394,17 @@ internal sealed class KnowledgeTools(McpContext ctx)
     [McpServerTool(Name = "export_profile"),
      Description("Write a saved profile as a Markdown file (default folder: workspace Output\\Profiles). Returns the path.")]
     public string ExportProfile(string kind, string name, string? folder = null) => McpContext.Run(() => new { Path = Ops.ExportProfile(kind, name, folder) });
+
+    [McpServerTool(Name = "get_attachment_text", ReadOnly = true),
+     Description("Attachments of an email. Without ordinal: each attachment's name, type, size and text status (ok, empty = no text layer/no OCR, unsupported, too_large, failed, pending = not read yet). With ordinal (the #A<n> of a citation): the attachment's extracted text.")]
+    public string GetAttachmentText(long emailId, [Description("Attachment number (0-based).")] int? ordinal = null,
+        [Description("Max characters (200-200000).")] int maxChars = 50000)
+        => McpContext.Run(() => Ops.GetAttachmentText(emailId, ordinal, maxChars));
+
+    [McpServerTool(Name = "start_extract_attachments"),
+     Description("Background job: read the text of attachments not read yet (PDF text layer, Word, Excel, PowerPoint, text, HTML, attached emails; no OCR), deduplicated by file content, emails kept by the review first. Resumable; new mail is picked up by the next run. max_emails limits one run. Returns a job id for get_job.")]
+    public string StartExtractAttachments([Description("Stop after this many emails (default: all).")] int? maxEmails = null)
+        => McpContext.Run(() => Ops.StartExtractAttachments(ctx.Jobs, maxEmails));
 
     [McpServerTool(Name = "start_reindex"),
      Description("Background job: (re)build the full-text search index from every stored email and thread. Needed once on a workspace created before search existed (get_setup_status step search_index); new mail is indexed automatically. Returns a job id for get_job.")]

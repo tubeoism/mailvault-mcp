@@ -28,6 +28,8 @@ Tóm tắt lại thành 2–3 dòng và xin xác nhận.
 ## 2. Tìm email ứng viên
 - `search` (`scope: threads` trước, rồi `emails`) với từ khoá của vấn đề, tên bên liên quan, `domain`, khoảng `from`/`to`.
   Thử từ đồng nghĩa và cả `include_cold: true` — email bị đánh giá XÓA vẫn có thể là bằng chứng quan trọng.
+- Tìm cả trong **tệp đính kèm** (`search` `scope: attachments`, đọc bằng `get_attachment_text`): hợp đồng, phụ lục, báo
+  giá, biên bản thường là bằng chứng chính. Tệp nằm nguyên trong file `.eml` của gói bằng chứng.
 - Đọc kỹ bằng `get_thread` / `get_email`. Ưu tiên: thoả thuận/cam kết, báo giá/phí, xác nhận phạm vi, thời hạn, phản đối,
   thông báo, biên bản, tệp đính kèm hợp đồng.
 - Trình bày **danh sách ứng viên dạng bảng**: trích dẫn · ngày · người gửi → nhận · tiêu đề · vì sao liên quan.

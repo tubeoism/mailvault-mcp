@@ -26,6 +26,7 @@ public static class WorkspaceSettings
     public const string Language = "firm.language";
     public const string Threshold = "ai.threshold";
     public const string PurgeEnabled = "retention.purge_enabled";
+    public const string AttachmentMaxMb = "attachments.max_mb";
 
     public static IReadOnlyList<SettingDefinition> All { get; } =
     [
@@ -33,6 +34,7 @@ public static class WorkspaceSettings
         new(Language, "choice", "vi", "Main language for AI summaries, profiles and answers.", Choices: ["vi", "en"]),
         new(Threshold, "int", "3", "KEEP threshold: an email scored >= threshold (1-5) is kept. Changing it recomputes every AI disposition.", Min: 1, Max: 5),
         new(PurgeEnabled, "bool", "true", "Allow purge_deleted to delete the workspace .eml copies of DELETE emails. false keeps them as a cold tier."),
+        new(AttachmentMaxMb, "int", "25", "Attachments larger than this (MB) are not read for text (recorded as too_large).", Min: 1, Max: 500),
     ];
 
     public static SettingDefinition Find(string key) =>

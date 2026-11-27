@@ -7,6 +7,8 @@
     <PackageReference Include="Dapper" />
     <PackageReference Include="MimeKit" />
     <PackageReference Include="ClosedXML" />
+    <PackageReference Include="DocumentFormat.OpenXml" />
+    <PackageReference Include="PdfPig" />
     <PackageReference Include="PstBuilder.All" />
   </ItemGroup>
   <ItemGroup>
