@@ -64,7 +64,7 @@ public sealed class PstExportService(Data.Repository repo, Workspace workspace)
     public PstExportSummary Export(PstExportOptions options, IProgress<PipelineProgress>? progress, CancellationToken ct)
     {
         var full = Path.GetFullPath(options.OutputPath);
-        WorkspaceGuard.EnsureOutsideSource(full, Workspace.DefaultSourceFolder);
+        WorkspaceGuard.EnsureOutsideSources(full, Sources.SourceList.ProtectedRoots(repo));
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
 
         List<(Row Row, ThreadRecord Thread)> items;

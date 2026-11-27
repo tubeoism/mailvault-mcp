@@ -276,7 +276,7 @@ public sealed partial class ProfileService(Repository repo)
     public string Export(string kind, string name, string folder)
     {
         var p = Get(kind, name) ?? throw new ArgumentException($"No profile for {kind} '{name}' yet.");
-        WorkspaceGuard.EnsureOutsideSource(folder, Workspace.DefaultSourceFolder);
+        WorkspaceGuard.EnsureOutsideSources(folder, Sources.SourceList.ProtectedRoots(repo));
         Directory.CreateDirectory(folder);
         var safe = new string(p.Name.Select(ch => char.IsLetterOrDigit(ch) || ch is '-' or '_' ? ch : '_').ToArray()).Trim('_');
         var path = Path.Combine(folder, $"{p.Kind}_{(safe.Length == 0 ? "profile" : safe)}_v{p.Version}.md");

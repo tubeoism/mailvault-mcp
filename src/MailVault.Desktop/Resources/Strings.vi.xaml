@@ -69,14 +69,7 @@
     <sys:String x:Key="Src.Saved">Đã lưu. Vào trang Nguồn &amp; Quét, bấm “Phân nhóm lại” để áp dụng quy tắc mới.</sys:String>
     <sys:String x:Key="Src.Unsaved">Chưa lưu</sys:String>
     <sys:String x:Key="Src.DataCard">Nguồn email</sys:String>
-    <sys:String x:Key="Src.SourceFolder">Thư mục chứa file .pst</sys:String>
-    <sys:String x:Key="Src.SourceHelper">Chỉ đọc — file gốc không bao giờ bị thay đổi.</sys:String>
-    <sys:String x:Key="Src.PickSource">Chọn thư mục chứa file .pst</sys:String>
     <sys:String x:Key="Src.OutlookWarning">Đóng Outlook trước khi quét. Outlook đang mở có thể khóa hoặc tự ghi vào file .pst.</sys:String>
-    <sys:String x:Key="Src.SelectAll">Chọn tất cả</sys:String>
-    <sys:String x:Key="Src.SelectNone">Bỏ chọn</sys:String>
-    <sys:String x:Key="Src.SelectedCount">Đã chọn {0} / {1} file</sys:String>
-    <sys:String x:Key="Src.Files">Danh sách file .pst</sys:String>
     <sys:String x:Key="Src.File">File</sys:String>
     <sys:String x:Key="Src.Size">Dung lượng</sys:String>
     <sys:String x:Key="Src.Workspace">Thư mục làm việc</sys:String>
@@ -187,7 +180,7 @@
 
     <!-- Step 2 -->
     <sys:String x:Key="Ingest.Title">Nguồn &amp; Quét</sys:String>
-    <sys:String x:Key="Ingest.Subtitle">Chọn file .pst rồi bấm Quét. App đọc email, bỏ bản trùng, ghép thành cuộc hội thoại và xếp nhóm. Có thể tạm dừng bất cứ lúc nào; lần sau quét tiếp từ chỗ đã dừng.</sys:String>
+    <sys:String x:Key="Ingest.Subtitle">Thêm nguồn rồi bấm Quét. App đọc email, bỏ bản trùng, ghép thành cuộc hội thoại và xếp nhóm. Có thể tạm dừng bất cứ lúc nào; lần sau quét tiếp từ chỗ đã dừng.</sys:String>
     <sys:String x:Key="Ingest.Scan">Quét</sys:String>
     <sys:String x:Key="Ingest.ScanTooltip">Đọc các file đã chọn (phần đã đọc trước đó được bỏ qua)</sys:String>
     <sys:String x:Key="Ingest.Reclassify">Phân nhóm lại</sys:String>
@@ -197,7 +190,7 @@
     <sys:String x:Key="Ingest.Resume">Tiếp tục</sys:String>
     <sys:String x:Key="Ingest.Paused">Đã tạm dừng — bấm Tiếp tục.</sys:String>
     <sys:String x:Key="Ingest.Cancelled">Đã hủy. Tiến độ đã lưu — có thể chạy tiếp bất cứ lúc nào.</sys:String>
-    <sys:String x:Key="Ingest.NoSources">Chưa chọn file .pst nào.</sys:String>
+    <sys:String x:Key="Ingest.NoSources">Chưa có nguồn nào được chọn. Thêm thư mục hoặc file ở trên.</sys:String>
     <sys:String x:Key="Ingest.SomeFailed">Một số file chưa đọc được</sys:String>
     <sys:String x:Key="Ingest.ScanDone">Xong: {0:N0} email (đã bỏ trùng), {1:N0} cuộc hội thoại.</sys:String>
     <sys:String x:Key="Ingest.ReclassifyDone">Đã phân nhóm lại: {0:N0} khách hàng · {1:N0} dự án · {2:N0} nội bộ.</sys:String>
@@ -208,7 +201,7 @@
     <sys:String x:Key="Ingest.VerifyClean">Dữ liệu khớp: mọi mục trong file .pst đều đã được ghi nhận.</sys:String>
     <sys:String x:Key="Ingest.VerifyProblems">Có điểm cần xem — chi tiết trong báo cáo:</sys:String>
     <sys:String x:Key="Ingest.OpenReport">Mở báo cáo</sys:String>
-    <sys:String x:Key="Ingest.EmptySources">Chưa quét file nào. Chọn file ở trên rồi bấm Quét.</sys:String>
+    <sys:String x:Key="Ingest.EmptySources">Chưa quét file nào. Thêm nguồn ở trên rồi bấm Quét.</sys:String>
     <sys:String x:Key="Ingest.Col.Status">Trạng thái</sys:String>
     <sys:String x:Key="Ingest.Col.Total">Tổng mục</sys:String>
     <sys:String x:Key="Ingest.Col.Processed">Đã xử lý</sys:String>
@@ -603,7 +596,7 @@
     <sys:String x:Key="Help.Overview.Title">Trang Tổng quan</sys:String>
     <sys:String x:Key="Help.Overview.Body" xml:space="preserve">Bốn ô trên cùng là bốn chặng: Thiết lập, Quét email, Phân nhóm, AI phân tích. Ô có viền xanh là chặng đang làm.&#10;&#10;Thẻ "Việc tiếp theo" chỉ một việc cần làm ngay; bấm "Làm ngay" để mở đúng chỗ.&#10;&#10;Các con số: số email (đã bỏ bản trùng), số cuộc hội thoại, số cuộc AI đã phân tích, số email GIỮ và XÓA.&#10;&#10;Muốn xem mọi bước, mở "Xem tất cả các bước" ở cuối trang.</sys:String>
     <sys:String x:Key="Help.Sources.Title">Nguồn &amp; Quét</sys:String>
-    <sys:String x:Key="Help.Sources.Body" xml:space="preserve">Chọn thư mục có file .pst và đánh dấu file cần đọc, rồi bấm Quét.&#10;&#10;Khi quét, app: đọc từng email (chỉ đọc), bỏ bản trùng, ghép email thành cuộc hội thoại, rồi xếp nhóm theo quy tắc.&#10;&#10;Bạn có thể Tạm dừng hoặc Hủy; lần quét sau tiếp tục từ chỗ đã dừng. Nên đóng Outlook trước khi quét.&#10;&#10;"Phân nhóm lại" áp dụng quy tắc mới mà không phải quét lại. "Kiểm tra dữ liệu" đối chiếu file .pst với dữ liệu đã quét và xuất báo cáo Excel.</sys:String>
+    <sys:String x:Key="Help.Sources.Body" xml:space="preserve">Thêm nguồn: bấm “Thêm thư mục…” (đọc cả thư mục con) hoặc “Thêm tệp…” để chọn từng file .pst/.ost, từ nhiều nơi khác nhau. Bỏ chọn một mục để tạm không quét; gỡ khỏi danh sách không xóa file.&#10;&#10;Khi quét, app: đọc từng email (chỉ đọc), bỏ bản trùng, ghép email thành cuộc hội thoại, rồi xếp nhóm theo quy tắc.&#10;&#10;Bạn có thể Tạm dừng hoặc Hủy; lần quét sau tiếp tục từ chỗ đã dừng. Nên đóng Outlook trước khi quét.&#10;&#10;"Phân nhóm lại" áp dụng quy tắc mới mà không phải quét lại. "Kiểm tra dữ liệu" đối chiếu file .pst với dữ liệu đã quét và xuất báo cáo Excel.</sys:String>
     <sys:String x:Key="Help.Rules.Title">Phân nhóm</sys:String>
     <sys:String x:Key="Help.Rules.Body" xml:space="preserve">Mỗi cuộc hội thoại được xếp vào một nhóm:&#10;• Khách hàng: có người của khách hàng tham gia.&#10;• Dự án: thuộc một dự án đơn lẻ (M&amp;A, DD…) hoặc dự án nội bộ.&#10;• Nội bộ: chỉ người trong công ty, xếp theo chủ đề.&#10;&#10;Cách làm nhanh: mở tab "Phát hiện tên miền", bấm "Quét danh sách", gắn nhãn cho các tên miền hay gặp, rồi bấm "Áp dụng nhãn".&#10;&#10;Sau khi lưu quy tắc, bấm "Phân nhóm lại" ở trang Nguồn &amp; Quét để áp dụng.</sys:String>
     <sys:String x:Key="Help.ManualGroup.Title">Nhóm gán tay</sys:String>
@@ -636,5 +629,22 @@
     <sys:String x:Key="Search.AiBadge">AI</sys:String>
     <sys:String x:Key="Search.DispScore">{0} · điểm {1}</sys:String>
     <sys:String x:Key="Evidence.EmailsAndDate">{0} email · {1}</sys:String>
-    <sys:String x:Key="Verify.Other">Kiểm tra khác</sys:String>
+    <sys:String x:Key="Sources.Title">Nguồn email</sys:String>
+    <sys:String x:Key="Sources.Help">Thêm cả thư mục (gồm thư mục con) hoặc từng file .pst/.ost, từ bất kỳ đâu. Bỏ chọn để tạm không quét. Gỡ khỏi danh sách không xóa file gốc.</sys:String>
+    <sys:String x:Key="Sources.AddFolder">Thêm thư mục…</sys:String>
+    <sys:String x:Key="Sources.AddFiles">Thêm tệp…</sys:String>
+    <sys:String x:Key="Sources.AddFolderTitle">Chọn thư mục chứa file .pst</sys:String>
+    <sys:String x:Key="Sources.AddFilesTitle">Chọn file .pst hoặc .ost</sys:String>
+    <sys:String x:Key="Sources.FileFilter">File dữ liệu Outlook (.pst, .ost)</sys:String>
+    <sys:String x:Key="Sources.Kind.Folder">Thư mục</sys:String>
+    <sys:String x:Key="Sources.Kind.File">Tệp</sys:String>
+    <sys:String x:Key="Sources.Details">{0:N0} file · {1:N2} GB</sys:String>
+    <sys:String x:Key="Sources.Missing">Không còn tìm thấy</sys:String>
+    <sys:String x:Key="Sources.Empty">Chưa có nguồn nào. Bấm “Thêm thư mục…” hoặc “Thêm tệp…”.</sys:String>
+    <sys:String x:Key="Sources.Summary">Lần quét tới đọc {0:N0} file · {1:N2} GB.</sys:String>
+    <sys:String x:Key="Sources.EnabledTip">Quét mục này</sys:String>
+    <sys:String x:Key="Sources.RemoveTip">Gỡ khỏi danh sách (không xóa file)</sys:String>
+    <sys:String x:Key="Sources.Removed">Đã gỡ {0} khỏi danh sách. File gốc vẫn còn nguyên.</sys:String>
+    <sys:String x:Key="Sources.NothingAdded">Không có mục mới: đã có trong danh sách hoặc không phải file .pst/.ost.</sys:String>
+    <sys:String x:Key="Sources.WorkspaceInside">Không thể thêm {0}: thư mục làm việc đang nằm bên trong nó. Nguồn chỉ được đọc, nên hãy chuyển thư mục làm việc ra chỗ khác trước (Cài đặt → Chung).</sys:String>
 </ResourceDictionary>

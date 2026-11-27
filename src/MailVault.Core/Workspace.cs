@@ -19,8 +19,6 @@ public sealed class Workspace
         return file.ReadWorkspaceFolder() ?? DefaultRoot;
     }
 
-    public const string DefaultSourceFolder = @"D:\Data\Email Archive by Year";
-
     public string Root { get; }
     public string DatabasePath => Path.Combine(Root, Data.StateDatabase.FileName);
     public string StoreRoot => Path.Combine(Root, "store");
@@ -76,6 +74,12 @@ public static class WorkspaceGuard
         if (IsInside(target, sourceFolder))
             throw new InvalidOperationException(
                 $"Thư mục làm việc/xuất '{target}' không được nằm trong thư mục nguồn chỉ-đọc '{sourceFolder}'.");
+    }
+
+    /// <summary>Throws when <paramref name="target"/> is inside any of <paramref name="sourceFolders"/>.</summary>
+    public static void EnsureOutsideSources(string target, IEnumerable<string> sourceFolders)
+    {
+        foreach (var s in sourceFolders) EnsureOutsideSource(target, s);
     }
 
     public static bool IsInside(string path, string folder)

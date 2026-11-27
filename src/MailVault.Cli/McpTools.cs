@@ -10,7 +10,7 @@ using MailVault.Core.Ingestion;
 using MailVault.Core.Knowledge;
 
 /// <summary>Services shared by the MCP tools of one server process.</summary>
-internal sealed record McpContext(AgentBridge Bridge, WorkspaceOperations Ops, JobManager Jobs, IMailSourceFactory Sources, string SourceFolder)
+internal sealed record McpContext(AgentBridge Bridge, WorkspaceOperations Ops, JobManager Jobs, IMailSourceFactory Sources, string? SourceFolder)
 {
     /// <summary>Compact JSON (tokens matter to the agent), enums as names, nulls omitted.</summary>
     public static readonly JsonSerializerOptions Json = new(AgentBridge.Json)

@@ -9,21 +9,12 @@ using MailVault.Desktop.Services;
 
 namespace MailVault.Desktop.ViewModels;
 
-public sealed partial class SourceFileItem : ObservableObject
-{
-    public required string Path { get; init; }
-    public string Name => System.IO.Path.GetFileName(Path);
-    public required string SizeText { get; init; }
-    [ObservableProperty] public partial bool Include { get; set; }
-}
-
-/// <summary>Source files (shown on the Sources &amp; scan page) and the grouping rules (step 2).</summary>
+/// <summary>Step 2 — the grouping rules.</summary>
 public sealed partial class SourceRulesViewModel : ObservableObject
 {
     private readonly AppState _state;
     private readonly IUiDialogs _ui;
 
-    public ObservableCollection<SourceFileItem> SourceFiles { get; } = [];
     public ObservableCollection<InternalDomainRule> InternalDomains { get; } = [];
     public ObservableCollection<ClientDomainRule> ClientDomains { get; } = [];
     public ObservableCollection<ProjectRule> ProjectRules { get; } = [];
@@ -59,19 +50,13 @@ public sealed partial class SourceRulesViewModel : ObservableObject
     public ObservableCollection<NeutralParticipantRule> Neutral { get; } = [];
     public DomainDiscoveryViewModel Discovery { get; }
 
-    [ObservableProperty] public partial string SourceFolder { get; set; }
     [ObservableProperty] public partial bool IsDirty { get; set; }
-
-    public string SelectedSourcesText => Loc.F("Src.SelectedCount", SourceFiles.Count(f => f.Include), SourceFiles.Count);
 
     public SourceRulesViewModel(AppState state, IUiDialogs ui)
     {
         _state = state;
         _ui = ui;
-        var s = state.Settings;
-        SourceFolder = s.SourceFolder;
         Discovery = new DomainDiscoveryViewModel(state, ui, LoadRules);
-        RefreshSources();
         LoadRules();
         IsDirty = false;
         state.WorkspaceChanged += () =>
@@ -87,52 +72,6 @@ public sealed partial class SourceRulesViewModel : ObservableObject
             SelectedProject.Parties = [.. SelectedProjectParties];
             IsDirty = true;
         };
-    }
-
-    protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
-    {
-        base.OnPropertyChanged(e);
-        if (e.PropertyName is nameof(SourceFolder))
-            IsDirty = true;
-    }
-
-    public IReadOnlyList<string> SelectedSources() => SourceFiles.Where(f => f.Include).Select(f => f.Path).ToList();
-
-    [RelayCommand]
-    private void BrowseSource()
-    {
-        if (_ui.PickFolder(Loc.T("Src.PickSource"), SourceFolder) is { } f) { SourceFolder = f; RefreshSources(); }
-    }
-
-    [RelayCommand]
-    private void RefreshSources()
-    {
-        SourceFiles.Clear();
-        if (Directory.Exists(SourceFolder))
-        {
-            var excluded = _state.Settings.ExcludedSources;
-            foreach (var f in Directory.GetFiles(SourceFolder, "*.*")
-                         .Where(p => p.EndsWith(".pst", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".ost", StringComparison.OrdinalIgnoreCase))
-                         .Order())
-            {
-                var fi = new FileInfo(f);
-                var item = new SourceFileItem
-                {
-                    Path = f, SizeText = $"{fi.Length / 1024d / 1024 / 1024:N1} GB",
-                    Include = !excluded.Contains(fi.Name, StringComparer.OrdinalIgnoreCase),
-                };
-                item.PropertyChanged += (_, _) => { IsDirty = true; OnPropertyChanged(nameof(SelectedSourcesText)); };
-                SourceFiles.Add(item);
-            }
-        }
-        OnPropertyChanged(nameof(SelectedSourcesText));
-    }
-
-    [RelayCommand]
-    private void SelectAllSources(string? value)
-    {
-        var on = value != "false";
-        foreach (var f in SourceFiles) f.Include = on;
     }
 
     private void LoadRules()
@@ -162,10 +101,6 @@ public sealed partial class SourceRulesViewModel : ObservableObject
     private void SaveAll()
     {
         _state.Repo.SaveRules(CurrentRules());
-        var s = _state.Settings;
-        s.SourceFolder = SourceFolder;
-        s.ExcludedSources = SourceFiles.Where(f => !f.Include).Select(f => f.Name).ToList();
-        s.Save();
         IsDirty = false;
         _ui.Info("", Loc.T("Src.Saved"));
     }

@@ -18,17 +18,23 @@ public sealed class AppState
     }
 
     /// <summary>Folders that hold the read-only .pst sources: the workspace and every export must stay outside them.</summary>
-    public IReadOnlyList<string> ProtectedSourceFolders =>
-        new[] { Settings.SourceFolder, Workspace.DefaultSourceFolder }.Where(f => !string.IsNullOrWhiteSpace(f)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    public IReadOnlyList<string> ProtectedSourceFolders => Repo is null
+        ? LegacySourceFolder
+        : Core.Sources.SourceList.ProtectedRoots(Repo, LegacySourceFolder);
+
+    private IReadOnlyList<string> LegacySourceFolder => string.IsNullOrWhiteSpace(Settings.SourceFolder) ? [] : [Settings.SourceFolder];
 
     public void Open(string folder)
     {
-        var ws = new Workspace(folder, ProtectedSourceFolders);   // throws if inside the read-only source folder
+        var ws = new Workspace(folder, ProtectedSourceFolders);   // throws if inside a read-only source folder
         ws.EnsureCreated();
         var db = new StateDatabase(ws.DatabasePath);
         db.Migrate();
+        var repo = new Repository(db);
+        // The new workspace's own sources are protected too.
+        WorkspaceGuard.EnsureOutsideSources(ws.Root, Core.Sources.SourceList.ProtectedRoots(repo));
         Workspace = ws;
-        Repo = new Repository(db);
+        Repo = repo;
         Settings.WorkspaceFolder = ws.Root;
         WorkspaceChanged?.Invoke();
     }

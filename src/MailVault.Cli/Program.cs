@@ -6,6 +6,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Server;
 using MailVault.Core;
+using MailVault.Core.Sources;
 using MailVault.Core.Analysis;
 using MailVault.Core.Data;
 using MailVault.Core.Export;
@@ -57,12 +58,14 @@ if (args.Length > 0 && args[0] is "--version" or "-v" or "version")
 var opts = Cli.Parse(args);
 var command = opts.Command;
 var workspacePath = opts.Get("workspace") ?? Workspace.ResolveDefault();
-var sourceFolder = Environment.GetEnvironmentVariable("MAILVAULT_SOURCE") ?? Workspace.DefaultSourceFolder;
-var workspace = new Workspace(workspacePath, [sourceFolder]);
+// Optional extra source folder (read-only): scanned when the workspace has no source list yet, always protected.
+var sourceFolder = Environment.GetEnvironmentVariable("MAILVAULT_SOURCE");
+var workspace = new Workspace(workspacePath, sourceFolder is null ? [] : [sourceFolder]);
 workspace.EnsureCreated();
 var db = new StateDatabase(workspace.DatabasePath);
 db.Migrate();
 var repo = new Repository(db);
+WorkspaceGuard.EnsureOutsideSources(workspace.Root, SourceList.ProtectedRoots(repo, sourceFolder is null ? [] : [sourceFolder]));
 var bridge = new AgentBridge(repo);
 
 WorkspaceLock? jobLock = null;
@@ -130,9 +133,12 @@ switch (command)
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
         if (command == "ingest")
         {
-            var sources = (opts.Get("source") ?? sourceFolder).Split(';', StringSplitOptions.RemoveEmptyEntries)
-                .SelectMany(s => Directory.Exists(s) ? Directory.GetFiles(s, "*.pst").Order(StringComparer.OrdinalIgnoreCase).ToArray() : new[] { s })
-                .ToList();
+            // --source a;b (files or folders, searched with sub-folders), else the workspace's source list, else MAILVAULT_SOURCE.
+            var sources = opts.Get("source") is { } given
+                ? given.Split(';', StringSplitOptions.RemoveEmptyEntries).SelectMany(s => Directory.Exists(s) ? SourceList.FilesOf(s) : [s]).ToList()
+                : SourceList.Load(repo).Count > 0 ? SourceList.FilesToScan(SourceList.Load(repo)).ToList()
+                : sourceFolder is null ? [] : SourceList.FilesOf(sourceFolder).ToList();
+            if (sources.Count == 0) { Console.Error.WriteLine("No .pst files: pass --source <file|folder>[;…] or add sources in the desktop app."); return 2; }
             if (opts.Get("exclude") is { } ex)
                 sources = sources.Where(s => !Path.GetFileName(s).Contains(ex, StringComparison.OrdinalIgnoreCase)).ToList();
             await pipeline.IngestAsync(sources, progress, null, cts.Token);

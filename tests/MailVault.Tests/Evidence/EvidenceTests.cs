@@ -195,7 +195,10 @@ public class EvidenceTests
     {
         using var env = await SeedAsync();
         var jobs = new JobManager(env.Ws.Workspace);
+        // Any folder on the source list is read-only.
+        var listed = Path.Combine(Path.GetTempPath(), "mailvault-src-" + Guid.NewGuid().ToString("N"));
+        MailVault.Core.Sources.SourceList.Save(env.Ws.Repo, [new(listed)]);
         Assert.Throws<InvalidOperationException>(() =>
-            env.Ops.StartEvidenceExport(jobs, null, [1], Path.Combine(Workspace.DefaultSourceFolder, "Evidence"), null));
+            env.Ops.StartEvidenceExport(jobs, null, [1], Path.Combine(listed, "Evidence"), null));
     }
 }

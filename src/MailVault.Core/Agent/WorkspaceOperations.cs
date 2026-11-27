@@ -595,15 +595,23 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
     }
 
     // ================================================================================== jobs
-    public JobInfo StartScan(JobManager jobs, IMailSourceFactory factory, string sourceFolder, IReadOnlyList<string>? paths, string? exclude)
+    /// <summary>
+    /// Scans <paramref name="paths"/> (files, or folders searched with their sub-folders) or, when none are given, the
+    /// workspace's source list (<see cref="Sources.SourceList"/>), falling back to <paramref name="sourceFolder"/>.
+    /// </summary>
+    public JobInfo StartScan(JobManager jobs, IMailSourceFactory factory, string? sourceFolder, IReadOnlyList<string>? paths, string? exclude)
     {
-        var files = (paths is { Count: > 0 } ? paths : [sourceFolder])
-            .SelectMany(s => Directory.Exists(s) ? Directory.GetFiles(s, "*.pst").Order(StringComparer.OrdinalIgnoreCase).ToArray() : [s])
+        IEnumerable<string> candidates = paths is { Count: > 0 }
+            ? paths.SelectMany(p => Directory.Exists(p) ? Sources.SourceList.FilesOf(p) : [p])
+            : Sources.SourceList.Load(repo).Count > 0
+                ? Sources.SourceList.FilesToScan(Sources.SourceList.Load(repo))
+                : string.IsNullOrWhiteSpace(sourceFolder) ? [] : Sources.SourceList.FilesOf(sourceFolder);
+        var files = candidates
             .Where(f => string.IsNullOrWhiteSpace(exclude) || !Path.GetFileName(f).Contains(exclude, StringComparison.OrdinalIgnoreCase))
             .ToList();
         var missing = files.Where(f => !File.Exists(f)).ToList();
         if (missing.Count > 0) throw new ArgumentException("Not found: " + string.Join(", ", missing));
-        if (files.Count == 0) throw new ArgumentException("No .pst files to scan.");
+        if (files.Count == 0) throw new ArgumentException("No .pst files to scan: add files or folders to the source list (desktop app, Sources & scan) or pass paths.");
         return jobs.Start("scan", (progress, ct) =>
         {
             var p = new IngestionPipeline(repo, workspace, factory);
@@ -640,7 +648,7 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
     public JobInfo StartExport(JobManager jobs, string? outputFolder, bool includePending, bool extractAttachments)
     {
         var root = string.IsNullOrWhiteSpace(outputFolder) ? workspace.OutputRoot : Path.GetFullPath(outputFolder);
-        WorkspaceGuard.EnsureOutsideSource(root, Workspace.DefaultSourceFolder);
+        WorkspaceGuard.EnsureOutsideSources(root, Sources.SourceList.ProtectedRoots(repo));
         return jobs.Start("export", (progress, ct) =>
             new ExportService(repo, workspace).Export(new ExportOptions(root, extractAttachments, includePending), progress, ct));
     }
@@ -650,7 +658,7 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
         var target = string.IsNullOrWhiteSpace(path)
             ? Path.Combine(workspace.OutputRoot, $"MailVault_Keep_{DateTime.Now:yyyyMMdd_HHmm}.pst")
             : Path.GetFullPath(path);
-        WorkspaceGuard.EnsureOutsideSource(target, Workspace.DefaultSourceFolder);
+        WorkspaceGuard.EnsureOutsideSources(target, Sources.SourceList.ProtectedRoots(repo));
         return jobs.Start("export-pst", (progress, ct) =>
             new PstExportService(repo, workspace).Export(new PstExportOptions(target, includePending), progress, ct));
     }

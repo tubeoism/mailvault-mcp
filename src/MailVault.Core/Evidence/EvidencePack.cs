@@ -67,7 +67,7 @@ public sealed class EvidencePackService(Repository repo, Workspace workspace)
         label = string.IsNullOrWhiteSpace(label) ? hold?.Name ?? "Evidence" : label.Trim();
 
         var root = Path.GetFullPath(outputRoot);
-        WorkspaceGuard.EnsureOutsideSource(root, Workspace.DefaultSourceFolder);
+        WorkspaceGuard.EnsureOutsideSources(root, Sources.SourceList.ProtectedRoots(repo));
         var folder = Path.Combine(root, $"Evidence_{Safe(label)}_{DateTime.Now:yyyyMMdd_HHmmss}");
         var emlDir = Path.Combine(folder, "emails");
         Directory.CreateDirectory(emlDir);

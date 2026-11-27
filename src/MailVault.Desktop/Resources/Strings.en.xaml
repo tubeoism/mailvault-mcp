@@ -69,14 +69,7 @@
     <sys:String x:Key="Src.Saved">Saved. On the Sources &amp; scan page, click “Regroup” to apply the new rules.</sys:String>
     <sys:String x:Key="Src.Unsaved">Unsaved</sys:String>
     <sys:String x:Key="Src.DataCard">Email sources</sys:String>
-    <sys:String x:Key="Src.SourceFolder">Folder with the .pst files</sys:String>
-    <sys:String x:Key="Src.SourceHelper">Read-only — the original files are never changed.</sys:String>
-    <sys:String x:Key="Src.PickSource">Choose the folder containing .pst files</sys:String>
     <sys:String x:Key="Src.OutlookWarning">Close Outlook before scanning. While open, Outlook can lock or write to the .pst files.</sys:String>
-    <sys:String x:Key="Src.SelectAll">Select all</sys:String>
-    <sys:String x:Key="Src.SelectNone">Select none</sys:String>
-    <sys:String x:Key="Src.SelectedCount">{0} of {1} files selected</sys:String>
-    <sys:String x:Key="Src.Files">.pst files</sys:String>
     <sys:String x:Key="Src.File">File</sys:String>
     <sys:String x:Key="Src.Size">Size</sys:String>
     <sys:String x:Key="Src.Workspace">Working folder</sys:String>
@@ -187,7 +180,7 @@
 
     <!-- Step 2 -->
     <sys:String x:Key="Ingest.Title">Sources &amp; scan</sys:String>
-    <sys:String x:Key="Ingest.Subtitle">Pick your .pst files, then click Scan. The app reads the email, drops duplicates, builds conversations and groups them. You can pause at any time; the next scan continues where it stopped.</sys:String>
+    <sys:String x:Key="Ingest.Subtitle">Add your sources, then click Scan. The app reads the email, drops duplicates, builds conversations and groups them. You can pause at any time; the next scan continues where it stopped.</sys:String>
     <sys:String x:Key="Ingest.Scan">Scan</sys:String>
     <sys:String x:Key="Ingest.ScanTooltip">Read the selected files (anything already read is skipped)</sys:String>
     <sys:String x:Key="Ingest.Reclassify">Regroup</sys:String>
@@ -197,7 +190,7 @@
     <sys:String x:Key="Ingest.Resume">Resume</sys:String>
     <sys:String x:Key="Ingest.Paused">Paused — click Resume.</sys:String>
     <sys:String x:Key="Ingest.Cancelled">Cancelled. Progress is saved — you can continue at any time.</sys:String>
-    <sys:String x:Key="Ingest.NoSources">No .pst file is selected.</sys:String>
+    <sys:String x:Key="Ingest.NoSources">No source is selected. Add a folder or files above.</sys:String>
     <sys:String x:Key="Ingest.SomeFailed">Some files could not be read</sys:String>
     <sys:String x:Key="Ingest.ScanDone">Done: {0:N0} emails (duplicates removed), {1:N0} conversations.</sys:String>
     <sys:String x:Key="Ingest.ReclassifyDone">Regrouped: {0:N0} client · {1:N0} project · {2:N0} internal.</sys:String>
@@ -208,7 +201,7 @@
     <sys:String x:Key="Ingest.VerifyClean">All good: every item in the .pst files is accounted for.</sys:String>
     <sys:String x:Key="Ingest.VerifyProblems">Some points need a look — details in the report:</sys:String>
     <sys:String x:Key="Ingest.OpenReport">Open report</sys:String>
-    <sys:String x:Key="Ingest.EmptySources">Nothing scanned yet. Pick files above, then click Scan.</sys:String>
+    <sys:String x:Key="Ingest.EmptySources">Nothing scanned yet. Add sources above, then click Scan.</sys:String>
     <sys:String x:Key="Ingest.Col.Status">Status</sys:String>
     <sys:String x:Key="Ingest.Col.Total">Items</sys:String>
     <sys:String x:Key="Ingest.Col.Processed">Processed</sys:String>
@@ -603,7 +596,7 @@
     <sys:String x:Key="Help.Overview.Title">The Overview page</sys:String>
     <sys:String x:Key="Help.Overview.Body" xml:space="preserve">The four tiles at the top are the four stages: Set up, Scan email, Grouping, AI analysis. The one with a blue border is the current stage.&#10;&#10;The "Next step" card shows the one thing to do now; "Go" opens the right place.&#10;&#10;The figures: emails (duplicates removed), conversations, conversations analysed by the AI, emails to KEEP and to DELETE.&#10;&#10;To see every step, open "Show all steps" at the bottom.</sys:String>
     <sys:String x:Key="Help.Sources.Title">Sources &amp; scan</sys:String>
-    <sys:String x:Key="Help.Sources.Body" xml:space="preserve">Pick the folder with your .pst files, tick the files to read, then click Scan.&#10;&#10;A scan reads each email (read-only), drops duplicates, joins emails into conversations and groups them by your rules.&#10;&#10;You can Pause or Cancel; the next scan continues where it stopped. Close Outlook before scanning.&#10;&#10;"Regroup" applies new rules without scanning again. "Check the data" compares the .pst files with the scanned data and writes an Excel report.</sys:String>
+    <sys:String x:Key="Help.Sources.Body" xml:space="preserve">Add sources: click “Add folder…” (sub-folders are read too) or “Add files…” to pick single .pst/.ost files, from as many places as you like. Untick an item to skip it for now; removing it from the list never deletes the file.&#10;&#10;A scan reads each email (read-only), drops duplicates, joins emails into conversations and groups them by your rules.&#10;&#10;You can Pause or Cancel; the next scan continues where it stopped. Close Outlook before scanning.&#10;&#10;"Regroup" applies new rules without scanning again. "Check the data" compares the .pst files with the scanned data and writes an Excel report.</sys:String>
     <sys:String x:Key="Help.Rules.Title">Grouping</sys:String>
     <sys:String x:Key="Help.Rules.Body" xml:space="preserve">Each conversation goes into one group:&#10;• Client: someone from a client takes part.&#10;• Project: it belongs to a one-off engagement (M&amp;A, DD…) or an internal project.&#10;• Internal: only people from your firm, sorted by topic.&#10;&#10;Quickest way: open the "Domain discovery" tab, click "Scan list", label the domains you see most, then click "Apply labels".&#10;&#10;After saving the rules, click "Regroup" on the Sources &amp; scan page to apply them.</sys:String>
     <sys:String x:Key="Help.ManualGroup.Title">Groups set by hand</sys:String>
@@ -636,5 +629,22 @@
     <sys:String x:Key="Search.AiBadge">AI</sys:String>
     <sys:String x:Key="Search.DispScore">{0} · score {1}</sys:String>
     <sys:String x:Key="Evidence.EmailsAndDate">{0} emails · {1}</sys:String>
-    <sys:String x:Key="Verify.Other">Other check</sys:String>
+    <sys:String x:Key="Sources.Title">Email sources</sys:String>
+    <sys:String x:Key="Sources.Help">Add whole folders (with sub-folders) or single .pst/.ost files, from anywhere. Untick to skip for now. Removing from the list never deletes the file.</sys:String>
+    <sys:String x:Key="Sources.AddFolder">Add folder…</sys:String>
+    <sys:String x:Key="Sources.AddFiles">Add files…</sys:String>
+    <sys:String x:Key="Sources.AddFolderTitle">Choose a folder with .pst files</sys:String>
+    <sys:String x:Key="Sources.AddFilesTitle">Choose .pst or .ost files</sys:String>
+    <sys:String x:Key="Sources.FileFilter">Outlook data files (.pst, .ost)</sys:String>
+    <sys:String x:Key="Sources.Kind.Folder">Folder</sys:String>
+    <sys:String x:Key="Sources.Kind.File">File</sys:String>
+    <sys:String x:Key="Sources.Details">{0:N0} files · {1:N2} GB</sys:String>
+    <sys:String x:Key="Sources.Missing">Not found any more</sys:String>
+    <sys:String x:Key="Sources.Empty">No source yet. Click “Add folder…” or “Add files…”.</sys:String>
+    <sys:String x:Key="Sources.Summary">The next scan reads {0:N0} files · {1:N2} GB.</sys:String>
+    <sys:String x:Key="Sources.EnabledTip">Scan this item</sys:String>
+    <sys:String x:Key="Sources.RemoveTip">Remove from the list (the file is not deleted)</sys:String>
+    <sys:String x:Key="Sources.Removed">Removed {0} from the list. The file itself is untouched.</sys:String>
+    <sys:String x:Key="Sources.NothingAdded">Nothing new: already in the list or not a .pst/.ost file.</sys:String>
+    <sys:String x:Key="Sources.WorkspaceInside">Cannot add {0}: the working folder is inside it. Sources are read-only, so move the working folder elsewhere first (Settings → General).</sys:String>
 </ResourceDictionary>

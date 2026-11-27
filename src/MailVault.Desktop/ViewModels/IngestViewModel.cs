@@ -17,15 +17,15 @@ public sealed record GroupFilterOption(ThreadGroup? Value, string Label);
 public sealed partial class IngestViewModel : ObservableObject
 {
     private readonly AppState _state;
-    private readonly SourceRulesViewModel _sources;
+    private readonly SourceListViewModel _sources;
     private readonly IUiDialogs _ui;
     private CancellationTokenSource? _cts;
     private readonly PauseToken _pause = new();
 
     public ObservableCollection<SourceInfo> Sources { get; } = [];
 
-    /// <summary>The source files to read (shown on this page above the scan progress).</summary>
-    public SourceRulesViewModel SourceList => _sources;
+    /// <summary>The sources to read (shown on this page above the scan progress).</summary>
+    public SourceListViewModel SourceList => _sources;
 
     public static IReadOnlyList<GroupFilterOption> GroupFilterOptions { get; } =
     [
@@ -48,7 +48,7 @@ public sealed partial class IngestViewModel : ObservableObject
     public string PauseLabel => Loc.T(IsPaused ? "Ingest.Resume" : "Ingest.Pause");
     public MaterialDesignThemes.Wpf.PackIconKind PauseIcon => IsPaused ? MaterialDesignThemes.Wpf.PackIconKind.Play : MaterialDesignThemes.Wpf.PackIconKind.Pause;
 
-    public IngestViewModel(AppState state, SourceRulesViewModel sources, IUiDialogs ui)
+    public IngestViewModel(AppState state, SourceListViewModel sources, IUiDialogs ui)
     {
         _state = state;
         _sources = sources;
@@ -79,7 +79,7 @@ public sealed partial class IngestViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanStart))]
     private async Task ScanAsync()
     {
-        var files = _sources.SelectedSources();
+        var files = _sources.FilesToScan();
         if (files.Count == 0) { _ui.Info("", Loc.T("Ingest.NoSources")); return; }
         await RunAsync(async (progress, ct) =>
         {

@@ -62,7 +62,7 @@ public sealed partial class ExportService(Repository repo, Workspace workspace)
 
     public ExportSummary Export(ExportOptions options, IProgress<PipelineProgress>? progress, CancellationToken ct)
     {
-        WorkspaceGuard.EnsureOutsideSource(options.OutputRoot, Workspace.DefaultSourceFolder);
+        WorkspaceGuard.EnsureOutsideSources(options.OutputRoot, Sources.SourceList.ProtectedRoots(repo));
         Directory.CreateDirectory(options.OutputRoot);
 
         int threads = 0, kept = 0, deleted = 0, pending = 0;
