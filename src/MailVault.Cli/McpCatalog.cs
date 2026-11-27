@@ -9,8 +9,8 @@ using MailVault.Core.Agent;
 /// </summary>
 internal static class McpCatalog
 {
-    public const string Setup = "setup", Curate = "curate";
-    public static IReadOnlyList<string> AllToolsets { get; } = [Setup, Curate];
+    public const string Setup = "setup", Curate = "curate", Knowledge = "knowledge";
+    public static IReadOnlyList<string> AllToolsets { get; } = [Setup, Knowledge, Curate];
 
     /// <summary>Parses <c>--toolsets setup,curate</c>; empty = all. Unknown names are an error so a typo never hides tools silently.</summary>
     public static IReadOnlySet<string> ParseToolsets(string? value)
@@ -27,6 +27,7 @@ internal static class McpCatalog
     {
         var tools = new List<McpServerTool>();
         if (toolsets.Contains(Setup)) tools.AddRange(FromType(new SetupTools(ctx)));
+        if (toolsets.Contains(Knowledge)) tools.AddRange(FromType(new KnowledgeTools(ctx)));
         if (toolsets.Contains(Curate)) tools.AddRange(FromType(new MailVaultTools(ctx)));
         return readOnly ? tools.Where(t => t.ProtocolTool.Annotations?.ReadOnlyHint == true).ToList() : tools;
     }
@@ -64,6 +65,11 @@ internal static class McpCatalog
             {
                 UriTemplate = "mailvault://setup", Name = "setup-status", Title = "Mail Vault setup status",
                 Description = "Setup checklist of the workspace and the recommended next step (JSON).", MimeType = "application/json",
+            }),
+            McpServerResource.Create((long emailId) => McpContext.Out(ctx.Ops.GetEmail(emailId)), new McpServerResourceCreateOptions
+            {
+                UriTemplate = "mailvault://email/{emailId}", Name = "email", Title = "Mail Vault email",
+                Description = "One email in full with its source (.pst, folder) and classification (JSON).", MimeType = "application/json",
             }),
             McpServerResource.Create((long threadId) => McpContext.Out(ctx.Ops.GetThread(threadId, 0, 100, 3000)), new McpServerResourceCreateOptions
             {

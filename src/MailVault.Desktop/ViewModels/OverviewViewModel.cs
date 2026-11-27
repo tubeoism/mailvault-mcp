@@ -35,7 +35,7 @@ public sealed class SetupStepRow
 /// </summary>
 public sealed partial class OverviewViewModel : ObservableObject
 {
-    public const int OverviewTab = 0, SourcesTab = 1, IngestTab = 2, ReviewTab = 3, ExportTab = 4, AssistantTab = 5;
+    public const int OverviewTab = 0, SourcesTab = 1, IngestTab = 2, ReviewTab = 3, SearchTab = 4, ExportTab = 5, AssistantTab = 6;
 
     private readonly AppState _state;
     private readonly IUiDialogs _ui;
@@ -82,6 +82,7 @@ public sealed partial class OverviewViewModel : ObservableObject
                 {
                     SetupStatus.Firm or SetupStatus.Retention => null,
                     SetupStatus.Scan or SetupStatus.Analysis => IngestTab,
+                    SetupStatus.SearchIndex => SearchTab,
                     _ => SourcesTab,
                 },
             });

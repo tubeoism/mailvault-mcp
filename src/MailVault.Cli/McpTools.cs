@@ -35,7 +35,8 @@ internal sealed record McpContext(AgentBridge Bridge, WorkspaceOperations Ops, J
         "classification → AI scoring → review → export). START every session or large task with get_setup_status and follow its " +
         "Next/NextSteps. Guided skills (MCP prompts of the same name; full text via get_guide or resource mailvault://guide/<name>): " +
         "mailvault-onboarding (first-time setup: firm, internal domains, scan, tagging, projects, threshold, retention) and " +
-        "mailvault-curate (AI scoring with claim_threads/submit_analysis, review, fixing misclassified threads). Ask the user at most " +
+        "mailvault-curate (AI scoring with claim_threads/submit_analysis, review, fixing misclassified threads) and mailvault-research " +
+        "(answer professional questions from past correspondence with search/get_thread/get_email, citing E<id>/T<id>). Ask the user at most " +
         "1-3 questions per turn and offer a recommended default. Group model: CLIENT/<client>/<recurring project | Chung>, " +
         "PROJECT/<one-off engagement (KH: client)> or internal project, INTERNAL/<topic>. Long operations return a job id: poll get_job. " +
         "Safety: update_settings is two-phase (first call previews and returns confirm_token; apply only after the user approves). " +
@@ -61,7 +62,7 @@ internal sealed class MailVaultTools(McpContext ctx)
     public string ListSources() => McpContext.Run(() => Ops.ListSources());
 
     [McpServerTool(Name = "search_threads", ReadOnly = true),
-     Description("Find conversation threads. Filters combine (AND). Returns total + a page of threads with group, client, project, AI status and KEEP/DELETE counts.")]
+     Description("List/filter conversation threads by classification, status, client, project, period or participant domain (text = simple contains on subject/summary). For finding content by words use `search` instead. Returns total + a page of threads with group, client, project, AI status and KEEP/DELETE counts.")]
     public string SearchThreads(
         [Description("Text in subject, client, project, topic or AI summary.")] string? text = null,
         [Description("CLIENT, PROJECT, INTERNAL or UNCLASSIFIED.")] string? group = null,
@@ -85,7 +86,7 @@ internal sealed class MailVaultTools(McpContext ctx)
         [Description("Max characters of body per email (200-50000).")] int maxChars = 3000)
         => McpContext.Run(() => Ops.GetThread(threadId, emailOffset, emailLimit, maxChars));
 
-    [McpServerTool(Name = "search_emails", ReadOnly = true), Description("Find individual emails by text (subject/body), sender, participant domain and date range; returns email and thread ids with a snippet.")]
+    [McpServerTool(Name = "search_emails", ReadOnly = true), Description("List individual emails by sender, participant domain and date range (text = simple contains on subject/body, newest first). For ranked full-text search use `search`. Returns email and thread ids with a snippet.")]
     public string SearchEmails(string? text = null, string? sender = null, string? domain = null,
         [Description("yyyy-MM-dd")] string? from = null, [Description("yyyy-MM-dd")] string? to = null, int limit = 50, int offset = 0)
         => McpContext.Run(() => Ops.SearchEmails(text, sender, domain, from, to, limit, offset));
@@ -271,4 +272,41 @@ internal sealed class SetupTools(McpContext ctx)
             ? SkillCatalog.All.Select(s => new { s.Name, s.Description })
             : (object)(SkillCatalog.Find(name)?.FullText() ?? throw new ArgumentException(
                 $"Unknown guide '{name}'. Available: {string.Join(", ", SkillCatalog.All.Select(s => s.Name))}.")));
+}
+
+/// <summary>Knowledge: ranked full-text search over the archive and reading emails in full.</summary>
+[McpServerToolType]
+internal sealed class KnowledgeTools(McpContext ctx)
+{
+    private WorkspaceOperations Ops => ctx.Ops;
+
+    [McpServerTool(Name = "search", ReadOnly = true),
+     Description("Ranked full-text search (BM25) of the archive. scope=emails (default): subject, body without quoted replies, sender/recipients and attachment names. scope=threads: thread subject and AI summary plus all its emails, one row per thread. Accents are optional (hop dong = hợp đồng). Syntax: words must all match; \"exact phrase\"; a OR b; -word excludes; word* prefix. Snippets mark matches with [ ]. Emails marked DELETE (cold tier) are hidden unless include_cold=true. Each item has a Citation (E<id>/T<id>) to quote in answers.")]
+    public string Search(
+        [Description("What to look for, e.g. \"chuyển giá\" 2023 or hop dong -mau.")] string query,
+        [Description("emails (default) or threads.")] string? scope = null,
+        [Description("CLIENT, PROJECT, INTERNAL or UNCLASSIFIED.")] string? group = null,
+        [Description("Client name contains.")] string? client = null,
+        [Description("Project name contains.")] string? project = null,
+        [Description("From this date: yyyy, yyyy-MM or yyyy-MM-dd.")] string? from = null,
+        [Description("Up to and including this period: yyyy, yyyy-MM or yyyy-MM-dd.")] string? to = null,
+        [Description("Sender address or name contains (emails scope).")] string? sender = null,
+        [Description("A participant's domain or address contains this, e.g. delta.vn (emails scope).")] string? domain = null,
+        [Description("true = only emails with attachments, false = only without (emails scope).")] bool? hasAttachments = null,
+        [Description("Also search emails marked DELETE (cold tier).")] bool includeCold = false,
+        [Description("relevance (default), newest or oldest.")] string? sort = null,
+        [Description("Page size (1-200).")] int limit = 20,
+        [Description("Rows to skip.")] int offset = 0)
+        => McpContext.Run(() => Ops.Search(query, scope, group, client, project, from, to, sender, domain, hasAttachments, includeCold, sort, limit, offset));
+
+    [McpServerTool(Name = "get_email", ReadOnly = true),
+     Description("One email in full: Message-ID, date, from/to/cc, subject, Outlook folder, attachment names, body (with the quoted earlier messages unless include_quoted=false), its thread and classification, AI score/decision, and the source .pst file(s), folder and item key it was read from.")]
+    public string GetEmail([Description("Email id (the E<id> of a citation).")] long emailId,
+        [Description("Max characters of body (200-200000).")] int maxChars = 20000,
+        [Description("Include the quoted earlier messages in the body.")] bool includeQuoted = true)
+        => McpContext.Run(() => Ops.GetEmail(emailId, maxChars, includeQuoted));
+
+    [McpServerTool(Name = "start_reindex"),
+     Description("Background job: (re)build the full-text search index from every stored email and thread. Needed once on a workspace created before search existed (get_setup_status step search_index); new mail is indexed automatically. Returns a job id for get_job.")]
+    public string StartReindex() => McpContext.Run(() => Ops.StartReindex(ctx.Jobs));
 }

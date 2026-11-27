@@ -311,5 +311,56 @@ public sealed class StateDatabase
         UPDATE threads SET project_kind = CASE WHEN "group"=1 AND project_name IS NOT NULL THEN 'recurring'
                                                WHEN "group"=2 THEN 'internal' END;
         """,
+        // v8: full-text search (FTS5, external content: the text stays in emails/threads; diacritics folded so Vietnamese
+        // can be typed without accents). Triggers keep the index in step from now on; rows that existed before this
+        // version are indexed once by SearchIndex.Rebuild (a background job), recorded in the search.index setting.
+        """
+        CREATE VIRTUAL TABLE email_fts USING fts5(
+            subject, body_delta, sender_name, sender_address, to_list, cc_list, attachment_names,
+            content='emails', content_rowid='id', tokenize='unicode61 remove_diacritics 2');
+        CREATE TRIGGER email_fts_ai AFTER INSERT ON emails BEGIN
+            INSERT INTO email_fts(rowid, subject, body_delta, sender_name, sender_address, to_list, cc_list, attachment_names)
+            VALUES (new.id, new.subject, new.body_delta, new.sender_name, new.sender_address, new.to_list, new.cc_list, new.attachment_names);
+        END;
+        CREATE TRIGGER email_fts_ad AFTER DELETE ON emails BEGIN
+            INSERT INTO email_fts(email_fts, rowid, subject, body_delta, sender_name, sender_address, to_list, cc_list, attachment_names)
+            VALUES ('delete', old.id, old.subject, old.body_delta, old.sender_name, old.sender_address, old.to_list, old.cc_list, old.attachment_names);
+        END;
+        CREATE TRIGGER email_fts_au AFTER UPDATE OF subject, body_delta, sender_name, sender_address, to_list, cc_list, attachment_names ON emails
+        WHEN old.subject IS NOT new.subject OR old.body_delta IS NOT new.body_delta OR old.sender_name IS NOT new.sender_name
+          OR old.sender_address IS NOT new.sender_address OR old.to_list IS NOT new.to_list OR old.cc_list IS NOT new.cc_list
+          OR old.attachment_names IS NOT new.attachment_names
+        BEGIN
+            INSERT INTO email_fts(email_fts, rowid, subject, body_delta, sender_name, sender_address, to_list, cc_list, attachment_names)
+            VALUES ('delete', old.id, old.subject, old.body_delta, old.sender_name, old.sender_address, old.to_list, old.cc_list, old.attachment_names);
+            INSERT INTO email_fts(rowid, subject, body_delta, sender_name, sender_address, to_list, cc_list, attachment_names)
+            VALUES (new.id, new.subject, new.body_delta, new.sender_name, new.sender_address, new.to_list, new.cc_list, new.attachment_names);
+        END;
+
+        CREATE VIRTUAL TABLE thread_fts USING fts5(
+            subject, problem_context, professional_exchange_json, client_name, project_name, internal_topic,
+            content='threads', content_rowid='id', tokenize='unicode61 remove_diacritics 2');
+        CREATE TRIGGER thread_fts_ai AFTER INSERT ON threads BEGIN
+            INSERT INTO thread_fts(rowid, subject, problem_context, professional_exchange_json, client_name, project_name, internal_topic)
+            VALUES (new.id, new.subject, new.problem_context, new.professional_exchange_json, new.client_name, new.project_name, new.internal_topic);
+        END;
+        CREATE TRIGGER thread_fts_ad AFTER DELETE ON threads BEGIN
+            INSERT INTO thread_fts(thread_fts, rowid, subject, problem_context, professional_exchange_json, client_name, project_name, internal_topic)
+            VALUES ('delete', old.id, old.subject, old.problem_context, old.professional_exchange_json, old.client_name, old.project_name, old.internal_topic);
+        END;
+        CREATE TRIGGER thread_fts_au AFTER UPDATE OF subject, problem_context, professional_exchange_json, client_name, project_name, internal_topic ON threads
+        WHEN old.subject IS NOT new.subject OR old.problem_context IS NOT new.problem_context
+          OR old.professional_exchange_json IS NOT new.professional_exchange_json OR old.client_name IS NOT new.client_name
+          OR old.project_name IS NOT new.project_name OR old.internal_topic IS NOT new.internal_topic
+        BEGIN
+            INSERT INTO thread_fts(thread_fts, rowid, subject, problem_context, professional_exchange_json, client_name, project_name, internal_topic)
+            VALUES ('delete', old.id, old.subject, old.problem_context, old.professional_exchange_json, old.client_name, old.project_name, old.internal_topic);
+            INSERT INTO thread_fts(rowid, subject, problem_context, professional_exchange_json, client_name, project_name, internal_topic)
+            VALUES (new.id, new.subject, new.problem_context, new.professional_exchange_json, new.client_name, new.project_name, new.internal_topic);
+        END;
+        -- An empty workspace is complete as soon as the triggers exist.
+        INSERT INTO settings(key, value) SELECT 'search.index', '1' WHERE NOT EXISTS (SELECT 1 FROM emails) AND NOT EXISTS (SELECT 1 FROM threads)
+            ON CONFLICT(key) DO UPDATE SET value=excluded.value;
+        """,
     ];
 }
