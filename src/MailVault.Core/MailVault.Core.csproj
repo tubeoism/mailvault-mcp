@@ -12,4 +12,8 @@
   <ItemGroup>
     <InternalsVisibleTo Include="MailVault.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Guided skills (single source: /skills) shared by the MCP prompts/resources and the skill installer. -->
+    <EmbeddedResource Include="..\..\skills\**\*.md" LogicalName="skills/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

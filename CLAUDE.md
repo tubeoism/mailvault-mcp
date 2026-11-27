@@ -39,6 +39,9 @@ src/MailVault.Desktop     WPF (net10.0-windows), Material Design 3 (MaterialDesi
 src/MailVault.Cli         `mailvault.exe`: CLI (ingest/classify/domains/tag/set-group/export/export-pst/verify) + MCP server stdio
                           cho Claude for Teams (McpTools.cs — lớp mỏng gọi Core/Agent: WorkspaceOperations, JobManager)
 tests/MailVault.Tests     xUnit
+skills/                   Bộ skill dẫn hướng (SKILL.md + references), nguồn duy nhất — nhúng vào Core (SkillCatalog), phát
+                          ra MCP prompts/resources, cài vào Claude Code (SkillInstaller) và đóng gói .zip cho Claude Desktop
+docs/design/              Thiết kế "Email Knowledge Vault" (lộ trình GĐ0–5)
 ```
 - Pipeline: Ingest (PST → `.eml` store + DB) → Threading → Classify (CLIENT > PROJECT > INTERNAL) → AI (Claude qua MCP: claim/submit) → Review → Export.
 - Các bất biến toàn vẹn — giữ nguyên khi sửa code (có test trong `IntegrityTests`, `VerifyTests`, `IncrementalAnalysisTests`, `SafeguardTests`):
@@ -48,6 +51,11 @@ tests/MailVault.Tests     xUnit
   - Thứ tự phân nhóm: gán tay → dự án đơn lẻ (từ khoá, hoặc bên liên quan trong thời gian dự án) → khách hàng (+ dự án thường xuyên) → dự án nội bộ → nội bộ. Gán tay không bao giờ bị quy tắc ghi đè (test trong `ProjectClassificationTests`).
   - `McpClientInstaller` chỉ thêm/thay mục `mailvault` trong file cấu hình của công cụ AI: giữ các mục khác, không ghi nếu đã đúng, sao lưu trước khi ghi, không đụng file JSON lỗi.
   - Logic tool MCP nằm trong `Core/Agent` (có test trong `WorkspaceOperationsTests`). Thao tác chạy lâu đi qua `JobManager`, giữ `WorkspaceLock`. Thao tác ghi đều được audit.
+  - Trạng thái thiết lập (`Core/Setup/SetupStatus`) suy ra từ dữ liệu; chỉ các quyết định (projects, threshold, retention)
+    lưu dạng `setup.ack.<bước>`. Setting cho AI sửa phải khai báo trong `WorkspaceSettings`; `update_settings` ghi hai pha
+    (`ConfirmTokens`), mọi thay đổi đều audit. `retention.purge_enabled=false` chặn purge ở `ExportService.PurgeDeleted`.
+  - Tool MCP được gom theo toolset (`McpCatalog`); chế độ `--read-only` chỉ giữ tool có `ReadOnly = true` — tool ghi dữ liệu
+    không bao giờ được đánh dấu ReadOnly. Sửa skill trong `skills/` (không sửa bản đã cài).
   - Thay đổi schema phải là một migration mới thêm vào cuối `StateDatabase.Migrations`; không sửa migration cũ. DB được tự sao lưu trước khi nâng cấp.
 - Code vendored trong `src/MailVault.Ingestion/Vendor/XstReader` giữ header bản quyền Ms-PL; ghi chú thay đổi trong `THIRD-PARTY-NOTICES.md`.
 

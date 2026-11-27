@@ -11,10 +11,12 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly ThemeService _theme;
     private readonly IUiDialogs _ui;
 
+    public OverviewViewModel Overview { get; }
     public SourceRulesViewModel Sources { get; }
     public IngestViewModel Ingest { get; }
     public ReviewViewModel Review { get; }
     public ExportViewModel Export { get; }
+    public AssistantViewModel Assistant { get; }
     public SnackbarMessageQueue Snackbar { get; }
 
     [ObservableProperty] public partial int SelectedTab { get; set; }
@@ -25,16 +27,19 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>M3 navigation-rail destinations: filled icon when selected, outlined otherwise.</summary>
     public IReadOnlyList<NavItem> NavItems { get; } =
     [
+        new(Loc.T("Nav.Overview"), PackIconKind.ViewDashboard, PackIconKind.ViewDashboardOutline),
         new(Loc.T("Nav.Step1"), PackIconKind.FolderCog, PackIconKind.FolderCogOutline),
         new(Loc.T("Nav.Step2"), PackIconKind.DatabaseSearch, PackIconKind.DatabaseSearchOutline),
         new(Loc.T("Nav.Step3"), PackIconKind.ClipboardCheck, PackIconKind.ClipboardCheckOutline),
         new(Loc.T("Nav.Step4"), PackIconKind.PackageVariantClosed, PackIconKind.PackageVariantClosed),
+        new(Loc.T("Nav.Assistant"), PackIconKind.RobotHappy, PackIconKind.RobotHappyOutline),
     ];
 
-    public MainViewModel(SourceRulesViewModel sources, IngestViewModel ingest, ReviewViewModel review, ExportViewModel export,
-        AppSettings settings, ThemeService theme, IUiDialogs ui, SnackbarMessageQueue snackbar)
+    public MainViewModel(OverviewViewModel overview, SourceRulesViewModel sources, IngestViewModel ingest, ReviewViewModel review,
+        ExportViewModel export, AssistantViewModel assistant, AppSettings settings, ThemeService theme, IUiDialogs ui, SnackbarMessageQueue snackbar)
     {
-        Sources = sources; Ingest = ingest; Review = review; Export = export;
+        Overview = overview; Sources = sources; Ingest = ingest; Review = review; Export = export; Assistant = assistant;
+        Overview.Navigate = tab => SelectedTab = tab;
         _settings = settings; _theme = theme; _ui = ui; Snackbar = snackbar;
         _theme.Changed += () => { OnPropertyChanged(nameof(ThemeIcon)); OnPropertyChanged(nameof(ThemeTooltip)); };
     }
@@ -43,13 +48,15 @@ public sealed partial class MainViewModel : ObservableObject
     {
         switch (value)
         {
-            case 1: Ingest.Refresh(); break;
-            case 2: Review.Reload(); break;
-            case 3: Export.Refresh(); break;
+            case OverviewViewModel.OverviewTab: Overview.Refresh(); break;
+            case OverviewViewModel.IngestTab: Ingest.Refresh(); break;
+            case OverviewViewModel.ReviewTab: Review.Reload(); break;
+            case OverviewViewModel.ExportTab: Export.Refresh(); break;
+            case OverviewViewModel.AssistantTab: Assistant.RefreshCommand.Execute(null); break;
         }
     }
 
-    /// <summary>Ctrl+1…4 keyboard shortcuts for the four steps.</summary>
+    /// <summary>Ctrl+1…6 keyboard shortcuts for the pages.</summary>
     [RelayCommand]
     private void SelectTab(string index) => SelectedTab = int.Parse(index, System.Globalization.CultureInfo.InvariantCulture);
 

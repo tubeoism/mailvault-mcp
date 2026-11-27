@@ -16,6 +16,7 @@
 
             <BooleanToVisibilityConverter x:Key="BoolToVis" />
             <conv:InverseBoolToVisibilityConverter x:Key="InvBoolToVis" />
+            <conv:InverseBoolConverter x:Key="InvBool" />
             <conv:ScoreToBrushConverter x:Key="ScoreBrush" />
             <conv:GroupToTextConverter x:Key="GroupText" />
             <conv:NullOrEmptyToVisibilityConverter x:Key="EmptyToVis" />

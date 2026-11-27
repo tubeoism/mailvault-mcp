@@ -1,6 +1,15 @@
 # Mail Vault → "Email Knowledge Vault": thiết kế tổng thể & lộ trình
 
-> Trạng thái: **Đề xuất** · Ngày: 2026-11-27 · Áp dụng từ v0.3.x. Tài liệu sống — cập nhật khi từng giai đoạn được triển khai.
+> Trạng thái: **GĐ0 đã triển khai**, GĐ1–5 đề xuất · Ngày: 2026-11-27 · Áp dụng từ v0.3.x. Tài liệu sống — cập nhật khi từng giai đoạn được triển khai.
+>
+> Ghi chú triển khai GĐ0 (khác bản đề xuất):
+> - Không thêm migration M8: trạng thái thiết lập được **suy ra từ dữ liệu** (nguồn đã quét, quy tắc, tiến độ phân tích) để
+>   không bao giờ lệch thực tế; chỉ các quyết định (projects, threshold, retention) lưu ở bảng `settings` khoá `setup.ack.<bước>`.
+> - Setting của workspace hiện có: `firm.name`, `firm.language`, `ai.threshold`, `retention.purge_enabled`. Toolset và chế độ
+>   chỉ đọc là tham số khởi động máy chủ MCP (`--toolsets`, `--read-only`), lưu ở cấu hình app/công cụ AI, không ở DB.
+> - Mặc định `retention.purge_enabled=true` để không đổi hành vi cũ; onboarding khuyến nghị chuyển sang tầng lạnh.
+> - Ba prompt cũ (`tag_domains`, `review_unclassified`, `setup_engagement`) được gộp vào skill `mailvault-onboarding` /
+>   `mailvault-curate`; `analyze_batch` giữ lại.
 
 ## Bối cảnh
 Mail Vault hiện là công cụ **dọn dẹp**: PST → kho `.eml` khử trùng lặp → luồng → phân nhóm (CLIENT/PROJECT/INTERNAL) → AI chấm điểm 1–5 qua MCP → KEEP/DELETE → export/purge. Khi triển khai MCP, người dùng thấy giá trị lớn hơn: biến kho email thành **nguồn tri thức chuyên môn** truy vấn được (tra cứu vụ việc cũ, lập hồ sơ khách hàng/dự án/mảng dịch vụ, nhận diện "cách xử lý" phù hợp) và **kho bằng chứng** (trích xuất email gốc khi tranh chấp).

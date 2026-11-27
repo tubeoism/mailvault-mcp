@@ -48,6 +48,8 @@ public partial class App : Application
         services.AddSingleton(theme);
         services.AddSingleton(new SnackbarMessageQueue(TimeSpan.FromSeconds(5)));
         services.AddSingleton<IUiDialogs, UiDialogs>();
+        services.AddSingleton<OverviewViewModel>();
+        services.AddSingleton<AssistantViewModel>();
         services.AddSingleton<SourceRulesViewModel>();
         services.AddSingleton<IngestViewModel>();
         services.AddSingleton<ReviewViewModel>();

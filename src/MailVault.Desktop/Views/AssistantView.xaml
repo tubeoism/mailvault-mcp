@@ -1,0 +1,165 @@
+<UserControl x:Class="MailVault.Desktop.Views.AssistantView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes">
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Padding="24,16,24,8">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Style="{StaticResource TextButton}" Command="{Binding RefreshCommand}" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <materialDesign:PackIcon Kind="Refresh" Margin="0,0,8,0" />
+                        <TextBlock Text="{DynamicResource Common.Refresh}" />
+                    </StackPanel>
+                </Button>
+                <StackPanel>
+                    <TextBlock Style="{StaticResource PageTitle}" Text="{DynamicResource Assistant.Title}" />
+                    <TextBlock Style="{StaticResource PageSubtitle}" Text="{DynamicResource Assistant.Subtitle}" TextWrapping="Wrap" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="16,0,16,16">
+            <Grid MaxWidth="1240" HorizontalAlignment="Left">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <!-- 1. MCP server in the AI tools -->
+                <materialDesign:Card Style="{StaticResource Card}" VerticalAlignment="Top">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <materialDesign:PackIcon Kind="Connection" Width="22" Height="22" VerticalAlignment="Center" Margin="0,0,8,4"
+                                                     Foreground="{DynamicResource MaterialDesign.Brush.Primary}" />
+                            <TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Mcp.Title}" />
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource Hint}" Text="{DynamicResource Mcp.Help}" TextWrapping="Wrap" />
+
+                        <ItemsControl ItemsSource="{Binding McpClients}" Margin="0,8,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="0,4">
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0"
+                                                Command="{Binding DataContext.InstallMcpCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                CommandParameter="{Binding}" IsEnabled="{Binding CanInstall}" Content="{Binding ActionText}" />
+                                        <Grid>
+                                            <materialDesign:PackIcon Kind="CheckCircle" Width="20" Height="20" VerticalAlignment="Center"
+                                                                     Foreground="{DynamicResource MaterialDesign.Brush.Primary}"
+                                                                     Visibility="{Binding IsOk, Converter={StaticResource BoolToVis}}" />
+                                            <materialDesign:PackIcon Kind="CircleOutline" Width="20" Height="20" VerticalAlignment="Center" Opacity="0.6"
+                                                                     Visibility="{Binding IsOk, Converter={StaticResource InvBoolToVis}}" />
+                                        </Grid>
+                                        <StackPanel Margin="10,0,0,0" VerticalAlignment="Center" ToolTip="{Binding Files}">
+                                            <TextBlock Text="{Binding Name}" FontWeight="Medium" />
+                                            <TextBlock Text="{Binding StateText}" Style="{StaticResource Hint}" />
+                                            <TextBlock Text="{Binding Detail}" Style="{StaticResource Hint}" TextWrapping="Wrap"
+                                                       Visibility="{Binding Detail, Converter={StaticResource EmptyToVis}, ConverterParameter=Invert}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <CheckBox IsChecked="{Binding ReadOnly}" Margin="0,12,0,0">
+                            <StackPanel>
+                                <TextBlock Text="{DynamicResource Assistant.ReadOnly}" FontWeight="Medium" />
+                                <TextBlock Text="{DynamicResource Assistant.ReadOnlyHelp}" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0" />
+                            </StackPanel>
+                        </CheckBox>
+
+                        <WrapPanel Margin="0,8,0,0">
+                            <Button Style="{StaticResource PrimaryButton}" Command="{Binding InstallAllMcpCommand}" IsEnabled="{Binding HasMcpExe}"
+                                    ToolTip="{DynamicResource Mcp.InstallAllTooltip}">
+                                <StackPanel Orientation="Horizontal">
+                                    <materialDesign:PackIcon Kind="Connection" Margin="0,0,8,0" />
+                                    <TextBlock Text="{DynamicResource Mcp.InstallAll}" />
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource TextButton}" Command="{Binding CopyMcpConfigCommand}" IsEnabled="{Binding HasMcpExe}">
+                                <StackPanel Orientation="Horizontal">
+                                    <materialDesign:PackIcon Kind="ContentCopy" Margin="0,0,8,0" />
+                                    <TextBlock Text="{DynamicResource Ai.CopyMcp}" />
+                                </StackPanel>
+                            </Button>
+                        </WrapPanel>
+                        <TextBlock Text="{Binding McpStatus}" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                    </StackPanel>
+                </materialDesign:Card>
+
+                <!-- 2. Guided skills -->
+                <materialDesign:Card Grid.Column="1" Style="{StaticResource Card}" VerticalAlignment="Top">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <materialDesign:PackIcon Kind="SignDirection" Width="22" Height="22" VerticalAlignment="Center" Margin="0,0,8,4"
+                                                     Foreground="{DynamicResource MaterialDesign.Brush.Primary}" />
+                            <TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Skill.Title}" />
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource Hint}" Text="{DynamicResource Skill.Help}" TextWrapping="Wrap" />
+
+                        <ItemsControl ItemsSource="{Binding Skills}" Margin="0,8,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="0,4">
+                                        <Grid VerticalAlignment="Top" Margin="0,2,0,0">
+                                            <materialDesign:PackIcon Kind="CheckCircle" Width="20" Height="20"
+                                                                     Foreground="{DynamicResource MaterialDesign.Brush.Primary}"
+                                                                     Visibility="{Binding IsOk, Converter={StaticResource BoolToVis}}" />
+                                            <materialDesign:PackIcon Kind="CircleOutline" Width="20" Height="20" Opacity="0.6"
+                                                                     Visibility="{Binding IsOk, Converter={StaticResource InvBoolToVis}}" />
+                                        </Grid>
+                                        <StackPanel Margin="10,0,0,0" ToolTip="{Binding Description}">
+                                            <TextBlock Text="{Binding Name}" FontWeight="Medium" FontFamily="Consolas" />
+                                            <TextBlock Text="{Binding StateText}" Style="{StaticResource Hint}" Margin="0" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <WrapPanel Margin="0,8,0,0">
+                            <Button Style="{StaticResource PrimaryButton}" Command="{Binding InstallSkillsCommand}" ToolTip="{DynamicResource Skill.InstallTooltip}">
+                                <StackPanel Orientation="Horizontal">
+                                    <materialDesign:PackIcon Kind="Download" Margin="0,0,8,0" />
+                                    <TextBlock Text="{DynamicResource Skill.Install}" />
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource TextButton}" Command="{Binding ExportSkillsCommand}" ToolTip="{DynamicResource Skill.ExportTooltip}">
+                                <StackPanel Orientation="Horizontal">
+                                    <materialDesign:PackIcon Kind="FolderZipOutline" Margin="0,0,8,0" />
+                                    <TextBlock Text="{DynamicResource Skill.Export}" />
+                                </StackPanel>
+                            </Button>
+                        </WrapPanel>
+                        <TextBlock Text="{Binding SkillsStatus}" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                    </StackPanel>
+                </materialDesign:Card>
+
+                <!-- 3. How to start -->
+                <materialDesign:Card Grid.Row="1" Grid.ColumnSpan="2" Style="{StaticResource Card}">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <materialDesign:PackIcon Kind="ChatProcessingOutline" Width="22" Height="22" VerticalAlignment="Center" Margin="0,0,8,4"
+                                                     Foreground="{DynamicResource MaterialDesign.Brush.Primary}" />
+                            <TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Assistant.HowTitle}" />
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource Hint}" Text="{DynamicResource Assistant.HowHelp}" TextWrapping="Wrap" />
+                        <Border Margin="0,8,0,0" Padding="12" CornerRadius="8" Background="{DynamicResource MaterialDesign.Brush.Primary.Light}">
+                            <TextBlock Text="{DynamicResource Assistant.StarterText}" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource MaterialDesign.Brush.Primary.Light.Foreground}" />
+                        </Border>
+                        <Button Style="{StaticResource TextButton}" Command="{Binding CopyStarterCommand}" HorizontalAlignment="Left" Margin="0,8,0,0">
+                            <StackPanel Orientation="Horizontal">
+                                <materialDesign:PackIcon Kind="ContentCopy" Margin="0,0,8,0" />
+                                <TextBlock Text="{DynamicResource Assistant.CopyStarter}" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </materialDesign:Card>
+            </Grid>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>
