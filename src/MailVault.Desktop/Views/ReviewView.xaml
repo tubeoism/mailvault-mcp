@@ -1,11 +1,15 @@
 <UserControl x:Class="MailVault.Desktop.Views.ReviewView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes">
+             xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+             xmlns:controls="clr-namespace:MailVault.Desktop.Controls">
     <DockPanel>
         <Border DockPanel.Dock="Top" Padding="24,16,24,4">
             <StackPanel>
-                <TextBlock Style="{StaticResource PageTitle}" Text="{DynamicResource Review.Title}" />
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource PageTitle}" Text="{DynamicResource Review.Title}" VerticalAlignment="Center" />
+                    <controls:HelpButton Topic="Review" />
+                </StackPanel>
                 <TextBlock Style="{StaticResource PageSubtitle}" Text="{DynamicResource Review.Subtitle}" />
             </StackPanel>
         </Border>
@@ -34,7 +38,7 @@
                         <DockPanel Margin="0,0,0,4">
                             <TextBlock DockPanel.Dock="Right" Text="{Binding ListStatus}" VerticalAlignment="Center" Style="{StaticResource MaterialDesignBodySmallTextBlock}" Opacity="0.7" />
                             <ComboBox ItemsSource="{Binding GroupFilterOptions}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedGroupFilter}" Width="200"
-                                      HorizontalAlignment="Left" materialDesign:HintAssist.Hint="{DynamicResource Ingest.GroupFilter}" />
+                                      HorizontalAlignment="Left" materialDesign:HintAssist.Hint="{DynamicResource Search.Group}" />
                         </DockPanel>
                     </StackPanel>
                     <ListBox ItemsSource="{Binding ThreadsView}" SelectedItem="{Binding SelectedThread}" HorizontalContentAlignment="Stretch"
@@ -66,12 +70,12 @@
                                         <TextBlock Text="{Binding Subject}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
                                         <TextBlock FontSize="12" Opacity="0.7">
                                             <Run Text="{Binding LastSentUtc, Mode=OneWay, StringFormat=d}" /><Run Text=" · " />
-                                            <Run Text="{Binding EmailCount, Mode=OneWay}" /><Run Text=" email" />
+                                            <Run Text="{Binding EmailCount, Mode=OneWay, StringFormat={}{0:N0}}" /><Run Text=" " /><Run Text="{DynamicResource Review.EmailsUnit}" />
                                         </TextBlock>
                                     </StackPanel>
                                     <Border Grid.Column="1" Width="26" Height="26" CornerRadius="13" Margin="8,0,0,0" VerticalAlignment="Center"
                                             Background="{Binding MaxScore, Converter={StaticResource ScoreBrush}}" ToolTip="{DynamicResource Review.ScoreTooltip}">
-                                        <TextBlock Text="{Binding MaxScore, TargetNullValue=–}" Foreground="White" FontSize="12" FontWeight="Bold"
+                                        <TextBlock Text="{Binding MaxScore, TargetNullValue=–}" Foreground="{StaticResource ScoreForeground}" FontSize="12" FontWeight="Bold"
                                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Border>
                                 </Grid>
@@ -158,7 +162,7 @@
                                             </Grid.ColumnDefinitions>
                                             <Border Width="36" Height="36" CornerRadius="18" VerticalAlignment="Top"
                                                     Background="{Binding ScoreValue, Converter={StaticResource ScoreBrush}}" ToolTip="{DynamicResource Review.ScoreTooltip}">
-                                                <TextBlock Text="{Binding Score}" Foreground="White" FontWeight="Bold" FontSize="15"
+                                                <TextBlock Text="{Binding Score}" Foreground="{StaticResource ScoreForeground}" FontWeight="Bold" FontSize="15"
                                                            HorizontalAlignment="Center" VerticalAlignment="Center" />
                                             </Border>
                                             <StackPanel Grid.Column="1" Margin="12,0">
@@ -220,7 +224,7 @@
                                 <Run Text="{DynamicResource Review.To}" /><Run Text=": " /><Run Text="{Binding SelectedEmail.Email.ToList, Mode=OneWay}" />
                             </TextBlock>
                             <TextBlock TextWrapping="Wrap" Opacity="0.75" FontSize="13">
-                                <Run Text="Cc: " /><Run Text="{Binding SelectedEmail.Email.CcList, Mode=OneWay}" />
+                                <Run Text="{DynamicResource Review.Cc}" /><Run Text=": " /><Run Text="{Binding SelectedEmail.Email.CcList, Mode=OneWay}" />
                             </TextBlock>
                             <TextBlock TextWrapping="Wrap" Opacity="0.6" FontSize="12">
                                 <Run Text="{DynamicResource Review.Folder}" /><Run Text=": " /><Run Text="{Binding SelectedEmail.Email.FolderPath, Mode=OneWay}" />

@@ -7,16 +7,23 @@ using MailVault.Desktop.Services;
 
 namespace MailVault.Desktop.ViewModels;
 
-/// <summary>One line of the setup checklist.</summary>
+/// <summary>Pages of the navigation rail, in order.</summary>
+public static class Tabs
+{
+    public const int Overview = 0, Sources = 1, Rules = 2, Review = 3, Export = 4, Search = 5, Profiles = 6, Evidence = 7, Settings = 8;
+}
+
+/// <summary>Where a setup step is done: a page, and for the settings page the section.</summary>
+public sealed record StepTarget(int Tab, int? Section = null);
+
+/// <summary>One setup step (detail list).</summary>
 public sealed class SetupStepRow
 {
     public required string Id { get; init; }
-    public required int Number { get; init; }
     public required SetupStepState State { get; init; }
     public required bool Required { get; init; }
     public required bool CanAcknowledge { get; init; }
-    /// <summary>Page that holds the step (null = done on the overview itself).</summary>
-    public int? Tab { get; init; }
+    public required StepTarget Target { get; init; }
 
     public string Title => Loc.T("Setup.Step." + Id);
     public string Description => Loc.T("Setup.Desc." + Id);
@@ -24,126 +31,136 @@ public sealed class SetupStepRow
     public bool IsDone => State is SetupStepState.Done or SetupStepState.Skipped;
     public bool IsAttention => State == SetupStepState.Attention;
     public bool IsPending => State == SetupStepState.Pending;
-    public bool CanOpen => Tab is not null;
-    public bool CanConfirm => CanAcknowledge && State == SetupStepState.Pending && Id != SetupStatus.Retention;
     public bool CanSkip => CanAcknowledge && !Required && State == SetupStepState.Pending;
 }
 
+/// <summary>One of the four stages of the workflow, with its steps.</summary>
+public sealed class SetupStage
+{
+    public required int Number { get; init; }
+    public required string Id { get; init; }
+    public required IReadOnlyList<SetupStepRow> Steps { get; init; }
+    public bool IsCurrent { get; init; }
+
+    public string Title => Loc.T($"Stage.{Id}");
+    public bool IsDone => Steps.Where(s => s.Required).All(s => s.IsDone);
+    public bool IsAttention => Steps.Any(s => s.IsAttention);
+    public string Progress => Loc.F("Stage.Progress", Steps.Count(s => s.IsDone), Steps.Count);
+}
+
 /// <summary>
-/// Overview (start page): setup checklist computed from the workspace (the same one the AI sees through get_setup_status),
-/// the workspace profile (firm, language, retention policy), key figures and how to continue with the AI assistant.
+/// Overview (start page): where the archive stands in four stages, the one next thing to do, and the key figures. The
+/// full list of steps is folded away. Steps come from the same status the AI sees (get_setup_status).
 /// </summary>
 public sealed partial class OverviewViewModel : ObservableObject
 {
-    public const int OverviewTab = 0, SourcesTab = 1, IngestTab = 2, ReviewTab = 3, SearchTab = 4, ProfilesTab = 5, EvidenceTab = 6, ExportTab = 7, AssistantTab = 8;
-
     private readonly AppState _state;
     private readonly IUiDialogs _ui;
+    private readonly IngestViewModel _ingest;
 
-    /// <summary>Set by the shell: switches the navigation rail to a page.</summary>
-    public Action<int>? Navigate { get; set; }
+    /// <summary>Set by the shell: opens a page (and a section of the settings page).</summary>
+    public Action<StepTarget>? Navigate { get; set; }
 
-    public ObservableCollection<SetupStepRow> Steps { get; } = [];
+    public ObservableCollection<SetupStage> Stages { get; } = [];
 
     [ObservableProperty] public partial PipelineStats Stats { get; set; } = new();
-    [ObservableProperty] public partial int DoneSteps { get; set; }
-    [ObservableProperty] public partial int TotalSteps { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasNext))] public partial SetupStepRow? Next { get; set; }
     [ObservableProperty] public partial bool Complete { get; set; }
-    [ObservableProperty] public partial string NextText { get; set; } = "";
+    [ObservableProperty] public partial string AiPendingText { get; set; } = "";
 
-    [ObservableProperty] public partial string FirmName { get; set; } = "";
-    [ObservableProperty] public partial string FirmLanguage { get; set; } = "vi";
-    [ObservableProperty] public partial bool KeepColdTier { get; set; } = true;
-
-    public IReadOnlyList<string> Languages { get; } = ["vi", "en"];
-    public double SetupPercent => TotalSteps == 0 ? 0 : 100.0 * DoneSteps / TotalSteps;
+    public bool HasNext => Next is not null;
+    public bool HasFailed => Stats.ThreadsFailed > 0;
     public double AnalysedPercent => Stats.Threads == 0 ? 0 : 100.0 * Stats.ThreadsAnalyzed / Stats.Threads;
 
-    public OverviewViewModel(AppState state, IUiDialogs ui)
+    private static readonly (string Stage, string[] Steps)[] StageMap =
+    [
+        ("Setup", [SetupStatus.Firm, SetupStatus.InternalDomains, SetupStatus.Threshold, SetupStatus.Retention]),
+        ("Scan", [SetupStatus.Scan, SetupStatus.SearchIndex, SetupStatus.AttachmentText]),
+        ("Group", [SetupStatus.TagDomains, SetupStatus.Projects, SetupStatus.ServiceLines]),
+        ("Ai", [SetupStatus.Analysis, SetupStatus.Insights, SetupStatus.Semantic]),
+    ];
+
+    public OverviewViewModel(AppState state, IUiDialogs ui, IngestViewModel ingest)
     {
         _state = state;
         _ui = ui;
+        _ingest = ingest;
         state.WorkspaceChanged += Refresh;
         Refresh();
     }
+
+    public static StepTarget TargetOf(string stepId) => stepId switch
+    {
+        SetupStatus.Firm => new(Tabs.Settings, SettingsViewModel.GeneralSection),
+        SetupStatus.Threshold or SetupStatus.Retention => new(Tabs.Settings, SettingsViewModel.KeepSection),
+        SetupStatus.Analysis => new(Tabs.Settings, SettingsViewModel.AiSection),
+        SetupStatus.SearchIndex or SetupStatus.AttachmentText or SetupStatus.Semantic => new(Tabs.Settings, SettingsViewModel.AdvancedSection),
+        SetupStatus.Scan => new(Tabs.Sources),
+        SetupStatus.ServiceLines or SetupStatus.Insights => new(Tabs.Profiles),
+        _ => new(Tabs.Rules),
+    };
 
     [RelayCommand]
     public void Refresh()
     {
         var repo = _state.Repo;
         var report = SetupStatus.Compute(repo);
-        Steps.Clear();
-        var n = 1;
-        foreach (var s in report.Steps)
-            Steps.Add(new SetupStepRow
-            {
-                Id = s.Id, Number = n++, State = s.State, Required = s.Required, CanAcknowledge = s.CanAcknowledge,
-                Tab = s.Id switch
-                {
-                    SetupStatus.Firm or SetupStatus.Retention => null,
-                    SetupStatus.Scan or SetupStatus.Analysis => IngestTab,
-                    SetupStatus.SearchIndex or SetupStatus.AttachmentText or SetupStatus.Semantic => SearchTab,
-                    SetupStatus.ServiceLines or SetupStatus.Insights => ProfilesTab,
-                    _ => SourcesTab,
-                },
-            });
-        DoneSteps = report.Done;
-        TotalSteps = report.Total;
-        Complete = report.Complete;
-        NextText = report.Next is { } next ? Loc.F("Overview.Next", Loc.T("Setup.Step." + next.Id)) : Loc.T("Overview.AllDone");
-        Stats = repo.GetStats();
-        FirmName = WorkspaceSettings.Get(repo, WorkspaceSettings.FirmName);
-        FirmLanguage = WorkspaceSettings.Get(repo, WorkspaceSettings.Language);
-        KeepColdTier = !WorkspaceSettings.GetBool(repo, WorkspaceSettings.PurgeEnabled);
-        OnPropertyChanged(nameof(SetupPercent));
-        OnPropertyChanged(nameof(AnalysedPercent));
-    }
-
-    /// <summary>Saves the workspace profile; saving it also confirms the retention policy shown next to it.</summary>
-    [RelayCommand]
-    private void SaveProfile()
-    {
-        var repo = _state.Repo;
-        try
+        var rows = report.Steps.ToDictionary(s => s.Id, s => new SetupStepRow
         {
-            var changes = WorkspaceSettings.Diff(repo, new Dictionary<string, string?>
-            {
-                [WorkspaceSettings.FirmName] = FirmName,
-                [WorkspaceSettings.Language] = FirmLanguage,
-                [WorkspaceSettings.PurgeEnabled] = KeepColdTier ? "false" : "true",
-            });
-            foreach (var c in changes)
-            {
-                repo.SetSetting(c.Key, c.To);
-                repo.RecordAudit("settings.update", "setting", c.Key, $"{c.From} → {c.To}");
-            }
-            SetupStatus.Acknowledge(repo, SetupStatus.Retention, "done");
-            _ui.Info("", Loc.T("Overview.Saved"));
+            Id = s.Id, State = s.State, Required = s.Required, CanAcknowledge = s.CanAcknowledge, Target = TargetOf(s.Id),
+        });
+        Next = report.Next is { } n && rows.TryGetValue(n.Id, out var next) ? next : null;
+        Complete = report.Complete;
+
+        Stages.Clear();
+        var number = 1;
+        foreach (var (stage, ids) in StageMap)
+        {
+            var steps = ids.Where(rows.ContainsKey).Select(id => rows[id]).ToList();
+            Stages.Add(new SetupStage { Number = number++, Id = stage, Steps = steps, IsCurrent = Next is not null && steps.Contains(Next) });
         }
-        catch (ArgumentException ex) { _ui.Error(Loc.T("Overview.ProfileTitle"), ex.Message); }
-        Refresh();
+
+        Stats = repo.GetStats();
+        AiPendingText = Loc.F("Overview.AiPending", Stats.ThreadsPending, Stats.ThreadsFailed);
+        OnPropertyChanged(nameof(AnalysedPercent));
+        OnPropertyChanged(nameof(HasFailed));
     }
 
     [RelayCommand]
     private void Open(SetupStepRow? row)
     {
-        if (row?.Tab is { } tab) Navigate?.Invoke(tab);
+        if (row is not null) Navigate?.Invoke(row.Target);
     }
 
     [RelayCommand]
-    private void Confirm(SetupStepRow? row) => Acknowledge(row, "done");
+    private void OpenNext()
+    {
+        if (Next is not null) Navigate?.Invoke(Next.Target);
+    }
 
     [RelayCommand]
-    private void Skip(SetupStepRow? row) => Acknowledge(row, "skipped");
-
-    private void Acknowledge(SetupStepRow? row, string state)
+    private void Skip(SetupStepRow? row)
     {
         if (row is null) return;
-        try { SetupStatus.Acknowledge(_state.Repo, row.Id, state); }
+        try { SetupStatus.Acknowledge(_state.Repo, row.Id, "skipped"); }
         catch (ArgumentException ex) { _ui.Error(row.Title, ex.Message); }
         Refresh();
     }
 
+    /// <summary>Threads whose AI analysis failed are put back in the queue.</summary>
     [RelayCommand]
-    private void OpenAssistant() => Navigate?.Invoke(AssistantTab);
+    private void RetryFailed()
+    {
+        _ingest.RetryFailedCommand.Execute(null);
+        Refresh();
+    }
+
+    [RelayCommand]
+    private void OpenReview() => Navigate?.Invoke(new StepTarget(Tabs.Review));
+
+    [RelayCommand]
+    private void OpenExport() => Navigate?.Invoke(new StepTarget(Tabs.Export));
+
+    [RelayCommand]
+    private void OpenConnect() => Navigate?.Invoke(new StepTarget(Tabs.Settings, SettingsViewModel.AiSection));
 }

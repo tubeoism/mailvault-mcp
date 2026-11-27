@@ -13,7 +13,7 @@ namespace MailVault.Desktop.ViewModels;
 
 public sealed record GroupFilterOption(ThreadGroup? Value, string Label);
 
-/// <summary>Step 2 — scan (ingest → dedupe → threads → classify) and AI analysis.</summary>
+/// <summary>Step 1 — sources and scan (ingest → dedupe → threads → classify).</summary>
 public sealed partial class IngestViewModel : ObservableObject
 {
     private readonly AppState _state;
@@ -23,6 +23,9 @@ public sealed partial class IngestViewModel : ObservableObject
     private readonly PauseToken _pause = new();
 
     public ObservableCollection<SourceInfo> Sources { get; } = [];
+
+    /// <summary>The source files to read (shown on this page above the scan progress).</summary>
+    public SourceRulesViewModel SourceList => _sources;
 
     public static IReadOnlyList<GroupFilterOption> GroupFilterOptions { get; } =
     [
@@ -126,7 +129,7 @@ public sealed partial class IngestViewModel : ObservableObject
                 return r;
             });
             var lines = report.Checks.Where(c => c.Count > 0)
-                .Select(c => $"{(c.Severity == MailVault.Core.Integrity.CheckSeverity.Info ? "•" : "⚠")} {c.Description}: {c.Count:N0}");
+                .Select(c => $"{(c.Severity == MailVault.Core.Integrity.CheckSeverity.Info ? "•" : "⚠")} {Localized(c.Description)}: {c.Count:N0}");
             VerifyText = (report.IsClean ? Loc.T("Ingest.VerifyClean") : Loc.T("Ingest.VerifyProblems")) + "\n" + string.Join("\n", lines);
             VerifyReportPath = path;
             ProgressText = report.IsClean ? Loc.T("Ingest.VerifyClean") : Loc.T("Ingest.VerifyProblems");
@@ -142,6 +145,13 @@ public sealed partial class IngestViewModel : ObservableObject
             ProgressIndeterminate = false;
             Refresh();
         }
+    }
+
+    /// <summary>Integrity checks describe themselves as "Vietnamese / English": show the half for the interface language.</summary>
+    private static string Localized(string bilingual)
+    {
+        var parts = bilingual.Split(" / ", 2);
+        return parts.Length < 2 ? bilingual : Loc.Language == "vi" ? parts[0] : parts[1];
     }
 
     [RelayCommand]

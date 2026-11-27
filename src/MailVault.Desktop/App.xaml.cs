@@ -65,6 +65,8 @@ public partial class App : Application
         services.AddSingleton<IngestViewModel>();
         services.AddSingleton<ReviewViewModel>();
         services.AddSingleton<ExportViewModel>();
+        services.AddSingleton<SettingsViewModel>();
+        services.AddSingleton<HelpViewModel>();
         services.AddSingleton<MainViewModel>();
         services.AddSingleton<MainWindow>();
         Services = services.BuildServiceProvider();

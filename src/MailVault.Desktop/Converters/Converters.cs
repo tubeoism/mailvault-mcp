@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Data;
-using System.Windows.Media;
 using MailVault.Core.Domain;
 
 namespace MailVault.Desktop.Converters;
@@ -20,24 +19,15 @@ public sealed class InverseBoolToVisibilityConverter : IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 
-/// <summary>Score badge colour: 5/4 green, 3 amber, 2/1 red, none grey.</summary>
+/// <summary>Score badge colour: 5/4 high, 3 mid, 2/1 low, none (theme-aware, see <see cref="Services.ScoreBrushes"/>).</summary>
 public sealed class ScoreToBrushConverter : IValueConverter
 {
-    private static readonly Brush High = Frozen("#2E7D32"), Mid = Frozen("#B26A00"), Low = Frozen("#C62828"), None = Frozen("#757575");
-
-    private static SolidColorBrush Frozen(string hex)
-    {
-        var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
-        b.Freeze();
-        return b;
-    }
-
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => value switch
     {
-        int and >= 4 => High,
-        3 => Mid,
-        int and >= 1 => Low,
-        _ => None,
+        int and >= 4 => Services.ScoreBrushes.High,
+        3 => Services.ScoreBrushes.Mid,
+        int and >= 1 => Services.ScoreBrushes.Low,
+        _ => Services.ScoreBrushes.None,
     };
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }

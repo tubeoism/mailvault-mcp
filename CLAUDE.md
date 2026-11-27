@@ -34,8 +34,9 @@ tóm tắt và chấm điểm lưu trữ email từ file Outlook `.pst`. Ngôn n
 MailVault.slnx
 src/MailVault.Core        Domain, chuẩn hóa, hash, quote-stripper, threading, classifier, SQLite repo, AI analyzer, exporter
 src/MailVault.Ingestion   XstReader (Ms-PL, vendored trong Vendor/XstReader) + PstReader adapter, MimeKit, AngleSharp
-src/MailVault.Desktop     `mailvault.exe`: WPF (net10.0-windows), Material Design 3 (MaterialDesignInXamlToolkit), CommunityToolkit.Mvvm, DI — 4 bước,
-                          sáng/tối, song ngữ VI/EN (Resources/Strings.*.xaml)
+src/MailVault.Desktop     `mailvault.exe`: WPF (net10.0-windows), Material Design 3 (MaterialDesignInXamlToolkit), CommunityToolkit.Mvvm, DI — Tổng quan,
+                          4 bước (Nguồn & Quét → Phân nhóm → Duyệt thủ công → Xuất & Dọn), Tra cứu, Cài đặt; Help (?) ở mọi trang;
+                          sáng/tối xanh lam (Resources/Palette.*.xaml), song ngữ VI/EN (Resources/Strings.*.xaml)
 src/MailVault.Cli         `mailvault-mcp.exe`: CLI (ingest/classify/domains/tag/set-group/export/export-pst/verify) + MCP server stdio
                           cho Claude for Teams (McpTools.cs — lớp mỏng gọi Core/Agent: WorkspaceOperations, JobManager)
 tests/MailVault.Tests     xUnit
@@ -78,6 +79,9 @@ docs/design/              Thiết kế "Email Knowledge Vault" (lộ trình GĐ0
     app không tự tải mô hình, không gửi văn bản ra ngoài. Vector theo `model` (không so vector khác mô hình), tính lại khi
     `content_hash` đổi. Không có mô hình thì mọi tìm kiếm vẫn chạy bằng từ khoá. Test dùng bộ nhúng giả; test với mô hình thật
     chỉ chạy khi đặt `MAILVAULT_EMBED_MODEL`.
+  - Giao diện: mọi chữ hiển thị nằm trong `Strings.vi.xaml` và `Strings.en.xaml` (cùng khoá, cùng placeholder, không viết cứng
+    trong XAML; `LocalizationTests`). Màu lấy từ `Palette.Light/Dark.xaml`, không viết mã màu trong view; mọi cặp chữ/nền đạt
+    WCAG AA (`ContrastTests`). Mỗi chủ đề Help (`HelpViewModel.Topics`) có `Help.<id>.Title/Body` ở cả hai ngôn ngữ.
   - Thay đổi schema phải là một migration mới thêm vào cuối `StateDatabase.Migrations`; không sửa migration cũ. DB được tự sao lưu trước khi nâng cấp.
 - Code vendored trong `src/MailVault.Ingestion/Vendor/XstReader` giữ header bản quyền Ms-PL; ghi chú thay đổi trong `THIRD-PARTY-NOTICES.md`.
 

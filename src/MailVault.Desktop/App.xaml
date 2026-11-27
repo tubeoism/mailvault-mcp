@@ -3,13 +3,14 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
              xmlns:conv="clr-namespace:MailVault.Desktop.Converters"
+             xmlns:services="clr-namespace:MailVault.Desktop.Services"
              ShutdownMode="OnMainWindowClose">
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
-                <!-- Material Design 3: baseline M3 scheme (seed #6750A4); ColorAdjustment derives readable tones for dark mode -->
-                <materialDesign:CustomColorTheme BaseTheme="Light" PrimaryColor="#6750A4" SecondaryColor="#7D5260"
-                                                 ColorAdjustment="{materialDesign:ColorAdjustment}" />
+                <!-- Material Design 3, blue. ThemeService sets the colours per mode and merges Resources/Palette.{Light|Dark}.xaml
+                     last, whose hand-picked brushes (WCAG AA contrast) override the generated ones. -->
+                <materialDesign:CustomColorTheme BaseTheme="Light" PrimaryColor="#0B57D0" SecondaryColor="#00639B" />
                 <ResourceDictionary Source="pack://application:,,,/MaterialDesignThemes.Wpf;component/Themes/MaterialDesign3.Defaults.xaml" />
                 <!-- Strings.{vi|en}.xaml is merged at start-up by Loc.Load -->
             </ResourceDictionary.MergedDictionaries>
@@ -18,6 +19,7 @@
             <conv:InverseBoolToVisibilityConverter x:Key="InvBoolToVis" />
             <conv:InverseBoolConverter x:Key="InvBool" />
             <conv:ScoreToBrushConverter x:Key="ScoreBrush" />
+            <x:Static x:Key="ScoreForeground" Member="services:ScoreBrushes.Foreground" />
             <conv:GroupToTextConverter x:Key="GroupText" />
             <conv:NullOrEmptyToVisibilityConverter x:Key="EmptyToVis" />
             <conv:ZeroToVisibilityConverter x:Key="ZeroToVis" />

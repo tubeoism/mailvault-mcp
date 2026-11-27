@@ -85,7 +85,7 @@ public sealed partial class SearchViewModel : ObservableObject
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSelection))] public partial SearchResultItem? Selected { get; set; }
     [ObservableProperty] public partial EmailDetail? Email { get; set; }
-    [ObservableProperty] public partial ThreadView? Thread { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ThreadGroupText))] public partial ThreadView? Thread { get; set; }
 
     public bool IndexMissing => !IndexComplete;
     public bool HasSelection => Selected is not null;
@@ -173,8 +173,8 @@ public sealed partial class SearchViewModel : ObservableObject
                 foreach (var h in page.Items)
                     Results.Add(new SearchResultItem
                     {
-                        Title = "📎 " + h.FileName, Citation = h.Citation, EmailId = h.EmailId, ThreadId = h.ThreadId, AttachmentOrdinal = h.Ordinal,
-                        Snippet = h.Snippet, Meta = $"{h.Subject} · {h.From} · {h.Sent:dd/MM/yyyy}",
+                        Title = h.FileName, Citation = h.Citation, EmailId = h.EmailId, ThreadId = h.ThreadId, AttachmentOrdinal = h.Ordinal,
+                        Snippet = h.Snippet, Meta = $"{h.Subject} · {h.From} · {h.Sent:d}",
                     });
             }
             else if (Scope == 1 && UseMeaning && SemanticReady)
@@ -188,8 +188,8 @@ public sealed partial class SearchViewModel : ObservableObject
                     Results.Add(new SearchResultItem
                     {
                         Title = h.Subject, Citation = h.Citation, ThreadId = h.ThreadId, Snippet = h.Snippet,
-                        Meta = $"{Entity(h.Group, h.Client, h.Project, h.Topic)} · {h.First:dd/MM/yyyy} – {h.Last:dd/MM/yyyy} · {Loc.F("Search.EmailCount", h.Emails)}",
-                        Badge = x.KeywordRank is null ? Loc.T("Search.ByMeaning") : h.Analysed ? "AI" : null,
+                        Meta = $"{Entity(h.Group, h.Client, h.Project, h.Topic)} · {h.First:d} – {h.Last:d} · {Loc.F("Search.EmailCount", h.Emails)}",
+                        Badge = x.KeywordRank is null ? Loc.T("Search.ByMeaning") : h.Analysed ? Loc.T("Search.AiBadge") : null,
                     });
                 }
             }
@@ -202,8 +202,8 @@ public sealed partial class SearchViewModel : ObservableObject
                     Results.Add(new SearchResultItem
                     {
                         Title = h.Subject, Citation = h.Citation, ThreadId = h.ThreadId, Snippet = h.Snippet,
-                        Meta = $"{Entity(h.Group, h.Client, h.Project, h.Topic)} · {h.First:dd/MM/yyyy} – {h.Last:dd/MM/yyyy} · {Loc.F("Search.EmailCount", h.Emails)}",
-                        Badge = h.Analysed ? "AI" : null,
+                        Meta = $"{Entity(h.Group, h.Client, h.Project, h.Topic)} · {h.First:d} – {h.Last:d} · {Loc.F("Search.EmailCount", h.Emails)}",
+                        Badge = h.Analysed ? Loc.T("Search.AiBadge") : null,
                     });
             }
             else
@@ -215,7 +215,7 @@ public sealed partial class SearchViewModel : ObservableObject
                     Results.Add(new SearchResultItem
                     {
                         Title = h.Subject, Citation = h.Citation, EmailId = h.EmailId, ThreadId = h.ThreadId, Snippet = h.Snippet,
-                        Meta = $"{h.From} · {h.Sent:dd/MM/yyyy HH:mm} · {Entity(h.Group, h.Client, h.Project, h.Topic)}",
+                        Meta = $"{h.From} · {h.Sent:g} · {Entity(h.Group, h.Client, h.Project, h.Topic)}",
                         Badge = h.Disposition is null ? null : h.Disposition == "KEEP" ? Loc.T("Search.Keep") : Loc.T("Search.Delete"),
                     });
             }
@@ -225,6 +225,12 @@ public sealed partial class SearchViewModel : ObservableObject
         }
         catch (ArgumentException ex) { Summary = ex.Message; }
     }
+
+    /// <summary>Group of the thread in the reader, in the interface language.</summary>
+    public string ThreadGroupText => Thread is null ? "" : Loc.T("Group." + Thread.Thread.Group switch
+    {
+        "CLIENT" => "Client", "PROJECT" => "Project", "INTERNAL" => "Internal", _ => "Unclassified",
+    });
 
     private static string Entity(string group, string? client, string? project, string? topic) =>
         Loc.T("Group." + group switch { "CLIENT" => "Client", "PROJECT" => "Project", "INTERNAL" => "Internal", _ => "Unclassified" }) +
@@ -258,8 +264,8 @@ public sealed partial class SearchViewModel : ObservableObject
     }
 
     private void ThreadEmailItems(EmailView e) =>
-        ThreadEmails.Add(new ThreadEmailItem(e.Id, $"{e.From} · {e.Sent:dd/MM/yyyy HH:mm}", e.Body,
-            e.Disposition is null ? null : $"{e.Disposition} · {e.Score}"));
+        ThreadEmails.Add(new ThreadEmailItem(e.Id, $"{e.From} · {e.Sent:g}", e.Body,
+            e.Disposition is null ? null : Loc.F("Search.DispScore", Loc.T(e.Disposition == "KEEP" ? "Disp.Keep" : e.Disposition == "DELETE" ? "Disp.Delete" : "Disp.Pending"), e.Score)));
 
     private void Clear()
     {

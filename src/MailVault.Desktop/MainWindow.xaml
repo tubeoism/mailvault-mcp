@@ -25,25 +25,24 @@
         <KeyBinding Key="D8" Modifiers="Ctrl" Command="{Binding SelectTabCommand}" CommandParameter="7" />
         <KeyBinding Key="D9" Modifiers="Ctrl" Command="{Binding SelectTabCommand}" CommandParameter="8" />
     </Window.InputBindings>
+    <materialDesign:DrawerHost IsRightDrawerOpen="{Binding Help.IsOpen}" OpenMode="Standard"
+                               RightDrawerBackground="{DynamicResource MaterialDesign.Brush.Card.Background}">
+        <materialDesign:DrawerHost.RightDrawerContent>
+            <views:HelpPanel DataContext="{Binding Help}" Width="400" />
+        </materialDesign:DrawerHost.RightDrawerContent>
     <Grid>
         <DockPanel>
             <!-- M3 top app bar (surface colour, no elevation, divider below) -->
             <Border DockPanel.Dock="Top" Padding="16,10" BorderThickness="0,0,0,1"
                     BorderBrush="{DynamicResource MaterialDesign.Brush.Separator.Background}">
                 <DockPanel>
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button Style="{StaticResource TextButton}" Command="{Binding ToggleLanguageCommand}" Margin="0"
-                                ToolTip="{DynamicResource Shell.LanguageTooltip}" AutomationProperties.Name="{DynamicResource Shell.LanguageTooltip}">
-                            <StackPanel Orientation="Horizontal">
-                                <materialDesign:PackIcon Kind="Translate" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                <TextBlock Text="{Binding LanguageLabel}" FontWeight="Medium" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource MaterialDesignIconButton}" Command="{Binding ToggleThemeCommand}"
-                                ToolTip="{Binding ThemeTooltip}" AutomationProperties.Name="{Binding ThemeTooltip}" Margin="4,0,0,0">
-                            <materialDesign:PackIcon Kind="{Binding ThemeIcon}" Width="22" Height="22" />
-                        </Button>
-                    </StackPanel>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource TextButton}" Command="{Binding OpenHelpCommand}" Margin="0"
+                            VerticalAlignment="Center" ToolTip="{DynamicResource Help.IndexTooltip}" AutomationProperties.Name="{DynamicResource Help.Index}">
+                        <StackPanel Orientation="Horizontal">
+                            <materialDesign:PackIcon Kind="HelpCircleOutline" Width="22" Height="22" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBlock Text="{DynamicResource Help.Index}" VerticalAlignment="Center" FontWeight="Medium" />
+                        </StackPanel>
+                    </Button>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Border Width="40" Height="40" CornerRadius="12" Background="{DynamicResource MaterialDesign.Brush.Primary}" Margin="0,0,12,0">
                             <materialDesign:PackIcon Kind="ArchiveLockOutline" Width="24" Height="24" HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -51,7 +50,7 @@
                         </Border>
                         <StackPanel VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="Mail Vault MCP" FontSize="22" FontWeight="Normal" VerticalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource Shell.AppName}" FontSize="22" FontWeight="Normal" VerticalAlignment="Center" />
                                 <Border Margin="10,2,0,0" Padding="8,1" CornerRadius="8" VerticalAlignment="Center"
                                         Background="{DynamicResource MaterialDesign.Brush.Primary.Light}" ToolTip="{Binding AppVersion}">
                                     <TextBlock Text="{Binding AppVersion}" FontSize="11" FontWeight="Medium"
@@ -67,7 +66,7 @@
             <!-- M3 navigation rail -->
             <Border DockPanel.Dock="Left" Width="104" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource MaterialDesign.Brush.Separator.Background}">
                 <ListBox ItemsSource="{Binding NavItems}" SelectedIndex="{Binding SelectedTab}" Margin="0,12,0,0"
-                         AutomationProperties.Name="Navigation" Background="Transparent" BorderThickness="0">
+                         AutomationProperties.Name="{DynamicResource Nav.Name}" Background="Transparent" BorderThickness="0">
                     <ListBox.ItemContainerStyle>
                         <!-- Material Design 3 navigation-rail destination: 56x32 active indicator, 24-dp icon, 12-sp label -->
                         <Style TargetType="ListBoxItem">
@@ -77,14 +76,26 @@
                             <Setter Property="Template">
                                 <Setter.Value>
                                     <ControlTemplate TargetType="ListBoxItem">
-                                        <Border Background="Transparent" Padding="0,6,0,10">
+                                        <Border Background="Transparent" Padding="0,4,0,8">
                                             <StackPanel>
+                                                <StackPanel Visibility="{Binding HasSection, Converter={StaticResource BoolToVis}}" Margin="0,4,0,8">
+                                                    <Border Height="1" Margin="16,0" Background="{DynamicResource MaterialDesign.Brush.Separator.Background}" />
+                                                    <TextBlock Text="{Binding Section}" FontSize="11" FontWeight="Medium" TextAlignment="Center" Margin="0,8,0,0"
+                                                               Foreground="{DynamicResource MaterialDesign.Brush.ForegroundLight}"
+                                                               Visibility="{Binding HasSectionCaption, Converter={StaticResource BoolToVis}}" />
+                                                </StackPanel>
                                                 <Grid Width="56" Height="32" HorizontalAlignment="Center">
                                                     <Border x:Name="Indicator" CornerRadius="16" Background="Transparent" />
                                                     <Border x:Name="StateLayer" CornerRadius="16" Background="{DynamicResource MaterialDesign.Brush.Foreground}" Opacity="0" />
                                                     <materialDesign:PackIcon x:Name="Icon" Kind="{Binding UnselectedIcon}" Width="24" Height="24"
                                                                              HorizontalAlignment="Center" VerticalAlignment="Center"
                                                                              Foreground="{DynamicResource MaterialDesign.Brush.ForegroundLight}" />
+                                                    <Border Width="16" Height="16" CornerRadius="8" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-2,4,0"
+                                                            Background="{DynamicResource MaterialDesign.Brush.Primary}"
+                                                            Visibility="{Binding HasStep, Converter={StaticResource BoolToVis}}">
+                                                        <TextBlock Text="{Binding Step}" FontSize="10" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                   Foreground="{DynamicResource MaterialDesign.Brush.Primary.Foreground}" />
+                                                    </Border>
                                                 </Grid>
                                                 <TextBlock x:Name="Label" Text="{Binding Title}" FontSize="12" TextAlignment="Center" TextWrapping="Wrap"
                                                            MaxWidth="92" Margin="0,4,0,0" Foreground="{DynamicResource MaterialDesign.Brush.ForegroundLight}" />
@@ -116,17 +127,18 @@
             <!-- Content (views stay alive so state is kept when switching steps) -->
             <Grid>
                 <views:OverviewView DataContext="{Binding Overview}" Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource IndexToVis}, ConverterParameter=0}" />
-                <views:SourceRulesView DataContext="{Binding Sources}" Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource IndexToVis}, ConverterParameter=1}" />
-                <views:IngestView DataContext="{Binding Ingest}" Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource IndexToVis}, ConverterParameter=2}" />
+                <views:IngestView DataContext="{Binding Ingest}" Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource IndexToVis}, ConverterParameter=1}" />
+                <views:SourceRulesView DataContext="{Binding Sources}" Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource IndexToVis}, ConverterParameter=2}" />
                 <views:ReviewView DataContext="{Binding Review}" Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource IndexToVis}, ConverterParameter=3}" />
-                <views:SearchView DataContext="{Binding Search}" Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource IndexToVis}, ConverterParameter=4}" />
-                <views:ProfilesView DataContext="{Binding Profiles}" Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource IndexToVis}, ConverterParameter=5}" />
-                <views:EvidenceView DataContext="{Binding Evidence}" Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource IndexToVis}, ConverterParameter=6}" />
-                <views:ExportView DataContext="{Binding Export}" Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource IndexToVis}, ConverterParameter=7}" />
-                <views:AssistantView DataContext="{Binding Assistant}" Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource IndexToVis}, ConverterParameter=8}" />
+                <views:ExportView DataContext="{Binding Export}" Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource IndexToVis}, ConverterParameter=4}" />
+                <views:SearchView DataContext="{Binding Search}" Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource IndexToVis}, ConverterParameter=5}" />
+                <views:ProfilesView DataContext="{Binding Profiles}" Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource IndexToVis}, ConverterParameter=6}" />
+                <views:EvidenceView DataContext="{Binding Evidence}" Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource IndexToVis}, ConverterParameter=7}" />
+                <views:SettingsView DataContext="{Binding Settings}" Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource IndexToVis}, ConverterParameter=8}" />
             </Grid>
         </DockPanel>
 
         <materialDesign:Snackbar MessageQueue="{Binding Snackbar}" HorizontalAlignment="Center" VerticalAlignment="Bottom" MaxWidth="720" />
     </Grid>
+    </materialDesign:DrawerHost>
 </Window>

@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Media;
 using MaterialDesignThemes.Wpf;
 using Microsoft.Win32;
 
@@ -7,8 +8,9 @@ namespace MailVault.Desktop.Services;
 public enum ThemeMode { System, Light, Dark }
 
 /// <summary>
-/// Light / dark / follow-Windows theme for MaterialDesignInXaml, applied instantly (no restart).
-/// Switches the app's Material Design 3 <see cref="CustomColorTheme"/>; its ColorAdjustment keeps primary colours readable on dark surfaces.
+/// Light / dark / follow-Windows theme, applied instantly (no restart). The MaterialDesign base theme is switched and the
+/// blue palette of that mode (<c>Resources/Palette.{Light|Dark}.xaml</c>) is merged last, so its brushes win over the
+/// generated ones: every text/background pair there is chosen for WCAG AA contrast.
 /// </summary>
 public sealed class ThemeService : IDisposable
 {
@@ -27,6 +29,8 @@ public sealed class ThemeService : IDisposable
         if (dicts?.OfType<CustomColorTheme>().FirstOrDefault() is { } custom)
         {
             custom.BaseTheme = baseTheme;
+            custom.PrimaryColor = (Color)ColorConverter.ConvertFromString(IsDark ? "#A8C7FA" : "#0B57D0");
+            custom.SecondaryColor = (Color)ColorConverter.ConvertFromString(IsDark ? "#93CCFF" : "#00639B");
         }
         else if (dicts?.OfType<BundledTheme>().FirstOrDefault() is { } bundled)
         {
@@ -39,7 +43,22 @@ public sealed class ThemeService : IDisposable
             theme.SetBaseTheme(IsDark ? BaseTheme.Dark : BaseTheme.Light);
             palette.SetTheme(theme);
         }
+        if (dicts is not null) ApplyPalette(dicts);
         Changed?.Invoke();
+    }
+
+    private ResourceDictionary? _palette;
+
+    private void ApplyPalette(System.Collections.ObjectModel.Collection<ResourceDictionary> dicts)
+    {
+        var palette = new ResourceDictionary
+        {
+            Source = new Uri($"pack://application:,,,/Resources/Palette.{(IsDark ? "Dark" : "Light")}.xaml", UriKind.Absolute),
+        };
+        if (_palette is not null) dicts.Remove(_palette);
+        dicts.Add(palette);
+        _palette = palette;
+        ScoreBrushes.Apply(palette);
     }
 
     public ThemeMode Next() => Mode switch
@@ -66,4 +85,32 @@ public sealed class ThemeService : IDisposable
     }
 
     public void Dispose() => SystemEvents.UserPreferenceChanged -= OnSystemPreferenceChanged;
+}
+
+/// <summary>
+/// Score badge fills (5/4 high, 3 mid, 2/1 low, none). The brush objects stay the same and only their colour changes with
+/// the theme, so badges already on screen follow a light/dark switch. Text on them uses <see cref="Foreground"/>.
+/// </summary>
+public static class ScoreBrushes
+{
+    public static SolidColorBrush High { get; } = new();
+    public static SolidColorBrush Mid { get; } = new();
+    public static SolidColorBrush Low { get; } = new();
+    public static SolidColorBrush None { get; } = new();
+    public static SolidColorBrush Foreground { get; } = new();
+
+    /// <summary>Copies the score colours of the active palette (<c>App.Brush.Score.*</c>).</summary>
+    public static void Apply(ResourceDictionary palette)
+    {
+        Set(High, palette, "High");
+        Set(Mid, palette, "Mid");
+        Set(Low, palette, "Low");
+        Set(None, palette, "None");
+        Set(Foreground, palette, "Foreground");
+    }
+
+    private static void Set(SolidColorBrush target, ResourceDictionary palette, string name)
+    {
+        if (palette["App.Brush.Score." + name] is SolidColorBrush b) target.Color = b.Color;
+    }
 }

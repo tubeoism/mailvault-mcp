@@ -7,10 +7,6 @@ namespace MailVault.Desktop.ViewModels;
 
 public sealed partial class MainViewModel : ObservableObject
 {
-    private readonly AppSettings _settings;
-    private readonly ThemeService _theme;
-    private readonly IUiDialogs _ui;
-
     public OverviewViewModel Overview { get; }
     public SourceRulesViewModel Sources { get; }
     public IngestViewModel Ingest { get; }
@@ -19,7 +15,8 @@ public sealed partial class MainViewModel : ObservableObject
     public ProfilesViewModel Profiles { get; }
     public EvidenceViewModel Evidence { get; }
     public ExportViewModel Export { get; }
-    public AssistantViewModel Assistant { get; }
+    public SettingsViewModel Settings { get; }
+    public HelpViewModel Help { get; }
     public SnackbarMessageQueue Snackbar { get; }
 
     [ObservableProperty] public partial int SelectedTab { get; set; }
@@ -27,41 +24,48 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Informational version stamped at build time, e.g. "v0.1.0" or "v0.1.0-dev.3+a1b2c3d".</summary>
     public string AppVersion { get; } = "v" + AppInfo.Version;
 
-    /// <summary>M3 navigation-rail destinations: filled icon when selected, outlined otherwise.</summary>
+    /// <summary>
+    /// Navigation rail, in the order of the work: overview, the four steps (sources and scan → grouping → manual review →
+    /// export and clean-up), the look-up pages, then settings. Order must match <see cref="Tabs"/>.
+    /// </summary>
     public IReadOnlyList<NavItem> NavItems { get; } =
     [
         new(Loc.T("Nav.Overview"), PackIconKind.ViewDashboard, PackIconKind.ViewDashboardOutline),
-        new(Loc.T("Nav.Step1"), PackIconKind.FolderCog, PackIconKind.FolderCogOutline),
-        new(Loc.T("Nav.Step2"), PackIconKind.DatabaseSearch, PackIconKind.DatabaseSearchOutline),
-        new(Loc.T("Nav.Step3"), PackIconKind.ClipboardCheck, PackIconKind.ClipboardCheckOutline),
-        new(Loc.T("Nav.Search"), PackIconKind.TextBoxSearch, PackIconKind.TextBoxSearchOutline),
+        new(Loc.T("Nav.Sources"), PackIconKind.DatabaseImport, PackIconKind.DatabaseImportOutline, Loc.T("Nav.Section.Work"), 1),
+        new(Loc.T("Nav.Rules"), PackIconKind.FolderAccount, PackIconKind.FolderAccountOutline, Step: 2),
+        new(Loc.T("Nav.Review"), PackIconKind.ClipboardCheck, PackIconKind.ClipboardCheckOutline, Step: 3),
+        new(Loc.T("Nav.Export"), PackIconKind.PackageVariantClosed, PackIconKind.PackageVariantClosed, Step: 4),
+        new(Loc.T("Nav.Search"), PackIconKind.TextBoxSearch, PackIconKind.TextBoxSearchOutline, Loc.T("Nav.Section.Find")),
         new(Loc.T("Nav.Profiles"), PackIconKind.CardAccountDetails, PackIconKind.CardAccountDetailsOutline),
         new(Loc.T("Nav.Evidence"), PackIconKind.ShieldLock, PackIconKind.ShieldLockOutline),
-        new(Loc.T("Nav.Step4"), PackIconKind.PackageVariantClosed, PackIconKind.PackageVariantClosed),
-        new(Loc.T("Nav.Assistant"), PackIconKind.RobotHappy, PackIconKind.RobotHappyOutline),
+        new(Loc.T("Nav.Settings"), PackIconKind.Cog, PackIconKind.CogOutline, ""),
     ];
 
     public MainViewModel(OverviewViewModel overview, SourceRulesViewModel sources, IngestViewModel ingest, ReviewViewModel review,
-        SearchViewModel search, ProfilesViewModel profiles, EvidenceViewModel evidence, ExportViewModel export, AssistantViewModel assistant, AppSettings settings, ThemeService theme, IUiDialogs ui, SnackbarMessageQueue snackbar)
+        SearchViewModel search, ProfilesViewModel profiles, EvidenceViewModel evidence, ExportViewModel export, SettingsViewModel settings,
+        HelpViewModel help, SnackbarMessageQueue snackbar)
     {
-        Overview = overview; Sources = sources; Ingest = ingest; Review = review; Search = search; Profiles = profiles; Evidence = evidence; Export = export; Assistant = assistant;
-        Overview.Navigate = tab => SelectedTab = tab;
-        _settings = settings; _theme = theme; _ui = ui; Snackbar = snackbar;
-        _theme.Changed += () => { OnPropertyChanged(nameof(ThemeIcon)); OnPropertyChanged(nameof(ThemeTooltip)); };
+        Overview = overview; Sources = sources; Ingest = ingest; Review = review; Search = search; Profiles = profiles; Evidence = evidence;
+        Export = export; Settings = settings; Help = help; Snackbar = snackbar;
+        Overview.Navigate = target =>
+        {
+            if (target.Section is { } section) Settings.SelectedSection = section;
+            SelectedTab = target.Tab;
+        };
     }
 
     partial void OnSelectedTabChanged(int value)
     {
         switch (value)
         {
-            case OverviewViewModel.OverviewTab: Overview.Refresh(); break;
-            case OverviewViewModel.IngestTab: Ingest.Refresh(); break;
-            case OverviewViewModel.ReviewTab: Review.Reload(); break;
-            case OverviewViewModel.SearchTab: Search.Refresh(); break;
-            case OverviewViewModel.ProfilesTab: Profiles.Refresh(); break;
-            case OverviewViewModel.EvidenceTab: Evidence.Refresh(); break;
-            case OverviewViewModel.ExportTab: Export.Refresh(); break;
-            case OverviewViewModel.AssistantTab: Assistant.RefreshCommand.Execute(null); break;
+            case Tabs.Overview: Overview.Refresh(); break;
+            case Tabs.Sources: Ingest.Refresh(); break;
+            case Tabs.Review: Review.Reload(); break;
+            case Tabs.Search: Search.Refresh(); break;
+            case Tabs.Profiles: Profiles.Refresh(); break;
+            case Tabs.Evidence: Evidence.Refresh(); break;
+            case Tabs.Export: Export.Refresh(); break;
+            case Tabs.Settings: Settings.Refresh(); Settings.Assistant.RefreshCommand.Execute(null); Search.Refresh(); break;
         }
     }
 
@@ -69,45 +73,21 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void SelectTab(string index) => SelectedTab = int.Parse(index, System.Globalization.CultureInfo.InvariantCulture);
 
-    // ------------------------------------------------------------------ theme
-    public PackIconKind ThemeIcon => _theme.Mode switch
-    {
-        ThemeMode.Light => PackIconKind.WhiteBalanceSunny,
-        ThemeMode.Dark => PackIconKind.WeatherNight,
-        _ => PackIconKind.ThemeLightDark,
-    };
-
-    public string ThemeTooltip => Loc.F("Shell.ThemeTooltip", Loc.T("Theme." + _theme.Mode));
-
+    /// <summary>The "?" in the top bar: list of all help topics.</summary>
     [RelayCommand]
-    private void ToggleTheme()
-    {
-        var next = _theme.Next();
-        _theme.Apply(next);
-        _settings.Theme = next;
-        _settings.Save();
-        _ui.Info("", Loc.F("Shell.ThemeChanged", Loc.T("Theme." + next)));
-    }
-
-    // ------------------------------------------------------------------ language (restart)
-    public string LanguageLabel => Loc.Language == "vi" ? "VI" : "EN";
-    public string OtherLanguageName => Loc.T(Loc.Language == "vi" ? "Lang.English" : "Lang.Vietnamese");
-
-    [RelayCommand]
-    private void ToggleLanguage()
-    {
-        var next = Loc.Language == "vi" ? "en" : "vi";
-        var busy = Ingest.IsBusy || Export.IsBusy;
-        var msg = Loc.F("Shell.RestartBody", OtherLanguageName) + (busy ? "\n\n" + Loc.T("Shell.RestartBusy") : "");
-        if (!_ui.Confirm(Loc.T("Shell.RestartTitle"), msg)) return;
-        _settings.Language = next;
-        _settings.Save();
-        App.Restart();
-    }
+    private void OpenHelp() => Help.ShowIndexCommand.Execute(null);
 }
 
-/// <summary>Item shape expected by MaterialDesign3.NavigationRail*ListBoxItem (binds SelectedIcon / UnselectedIcon).</summary>
-public sealed record NavItem(string Title, PackIconKind SelectedIcon, PackIconKind UnselectedIcon);
+/// <summary>
+/// A navigation-rail destination: filled icon when selected, outlined otherwise. <paramref name="Section"/> (non-null) draws a
+/// divider above the item, with a small caption when not empty; <paramref name="Step"/> numbers the workflow steps.
+/// </summary>
+public sealed record NavItem(string Title, PackIconKind SelectedIcon, PackIconKind UnselectedIcon, string? Section = null, int? Step = null)
+{
+    public bool HasSection => Section is not null;
+    public bool HasSectionCaption => !string.IsNullOrEmpty(Section);
+    public bool HasStep => Step is not null;
+}
 
 public static class AppInfo
 {
