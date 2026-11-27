@@ -2,6 +2,15 @@
 
 All notable changes to Mail Vault CLI. Versions follow SemVer; this file is updated by release.bat.
 
+## v0.5.0 — 2026-11-27
+
+### Features
+- search by meaning with a local embedding model (ab9ba16)
+- search inside attachments (PDF, Office, text; no OCR) (d97672a)
+
+### Other changes
+- shorter thread documents and length-sorted batches for embeddings (c7618ba)
+
 ## v0.4.0 — 2026-11-27
 
 ### Features
