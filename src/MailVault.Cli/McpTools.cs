@@ -36,12 +36,13 @@ internal sealed record McpContext(AgentBridge Bridge, WorkspaceOperations Ops, J
         "Next/NextSteps. Guided skills (MCP prompts of the same name; full text via get_guide or resource mailvault://guide/<name>): " +
         "mailvault-onboarding (first-time setup: firm, internal domains, scan, tagging, projects, threshold, retention) and " +
         "mailvault-curate (AI scoring with claim_threads/submit_analysis, review, fixing misclassified threads) and mailvault-research " +
-        "(answer professional questions from past correspondence with search/get_thread/get_email, citing E<id>/T<id>). Ask the user at most " +
+        "(answer professional questions from past correspondence with search/get_thread/get_email, citing E<id>/T<id>), mailvault-evidence " +
+        "(legal hold and verifiable evidence packs for a dispute) and mailvault-cleanup (controlled purge of DELETE emails). Ask the user at most " +
         "1-3 questions per turn and offer a recommended default. Group model: CLIENT/<client>/<recurring project | Chung>, " +
         "PROJECT/<one-off engagement (KH: client)> or internal project, INTERNAL/<topic>. Long operations return a job id: poll get_job. " +
         "Safety: update_settings is two-phase (first call previews and returns confirm_token; apply only after the user approves). " +
         "Before changing many rules, tagging in bulk, classifying threads by hand or purging, show the user what you intend and wait " +
-        "for confirmation. Never call purge_deleted with confirm=true unless the user explicitly approved that purge. Source .pst files " +
+        "for confirmation. Never call purge_deleted with confirm=true unless the user explicitly approved that purge. release_hold and remove_from_hold are two-phase like update_settings; never release a hold unless the user says the matter is closed. Source .pst files " +
         "are read-only and never modified.";
 
     public const string ReadOnlyNote =
@@ -224,7 +225,7 @@ internal sealed class MailVaultTools(McpContext ctx)
 
     // ------------------------------------------------------------------ purge
     [McpServerTool(Name = "purge_deleted", Destructive = true),
-     Description("Remove from the WORKSPACE store the .eml files of emails marked DELETE (only fully analysed threads or manual DELETE). confirm=false (default) only reports how many emails/bytes would go. confirm=true backs up the database first, then deletes — irreversible for the .eml copies; source .pst files are never touched. Only call with confirm=true after the user explicitly approved it.")]
+     Description("Remove from the WORKSPACE store the .eml files of emails marked DELETE (only fully analysed threads or manual DELETE; never emails in an open legal hold — KeptByLegalHold counts them; refused when retention.purge_enabled=false). confirm=false (default) only reports how many emails/bytes would go. confirm=true backs up the database first, then deletes — irreversible for the .eml copies; source .pst files are never touched. Only call with confirm=true after the user explicitly approved it.")]
     public string PurgeDeleted(bool confirm = false) => McpContext.Run(() => Ops.Purge(confirm));
 }
 
@@ -309,4 +310,57 @@ internal sealed class KnowledgeTools(McpContext ctx)
     [McpServerTool(Name = "start_reindex"),
      Description("Background job: (re)build the full-text search index from every stored email and thread. Needed once on a workspace created before search existed (get_setup_status step search_index); new mail is indexed automatically. Returns a job id for get_job.")]
     public string StartReindex() => McpContext.Run(() => Ops.StartReindex(ctx.Jobs));
+}
+
+/// <summary>Evidence: legal holds, verifiable evidence packs and .eml fingerprints.</summary>
+[McpServerToolType]
+internal sealed class EvidenceTools(McpContext ctx)
+{
+    private WorkspaceOperations Ops => ctx.Ops;
+
+    [McpServerTool(Name = "list_holds", ReadOnly = true),
+     Description("Legal holds (matters whose emails must be preserved): id, name, matter, reason, who/when created, released or open, number of emails and whole threads held.")]
+    public string ListHolds([Description("Include released holds.")] bool includeReleased = true) => McpContext.Run(() => Ops.ListHolds(includeReleased));
+
+    [McpServerTool(Name = "get_hold", ReadOnly = true),
+     Description("One hold and the emails it covers (held directly or through a held thread), oldest first, with citations and their stored SHA-256 fingerprint.")]
+    public string GetHold(long holdId, [Description("Page size (1-200).")] int limit = 50, int offset = 0)
+        => McpContext.Run(() => Ops.GetHold(holdId, limit, offset));
+
+    [McpServerTool(Name = "create_hold"),
+     Description("Open a legal hold for a matter (dispute, claim, audit, inquiry). name must be unique, e.g. 'Fee dispute — Delta 2024'; matter = short description; reason = why it is preserved. Confirm the name with the user first.")]
+    public string CreateHold(string name, string? matter = null, string? reason = null) => McpContext.Run(() => Ops.CreateHold(name, matter, reason));
+
+    [McpServerTool(Name = "add_to_hold", Idempotent = true),
+     Description("Preserve emails and/or whole threads under an open hold (a held thread also covers emails that join it later). Held emails are never purged. Show the user the list (citations, subjects) before adding.")]
+    public string AddToHold(long holdId, [Description("Email ids (E<id>).")] long[]? emailIds = null,
+        [Description("Thread ids (T<id>): the whole conversation.")] long[]? threadIds = null,
+        [Description("Why these items matter (optional).")] string? note = null)
+        => McpContext.Run(() => Ops.AddToHold(holdId, emailIds, threadIds, note));
+
+    [McpServerTool(Name = "remove_from_hold", Destructive = true),
+     Description("Two-phase: take emails/threads added by mistake out of an open hold. First call without confirm_token previews it; call again with the same arguments and the token only after the user approved. reason is required (audited).")]
+    public string RemoveFromHold(long holdId, string reason, long[]? emailIds = null, long[]? threadIds = null, string? confirmToken = null)
+        => McpContext.Run(() => Ops.RemoveFromHold(holdId, emailIds, threadIds, reason, confirmToken));
+
+    [McpServerTool(Name = "release_hold", Destructive = true),
+     Description("Two-phase: release a hold when its matter is closed, after which its emails may be purged again. First call without confirm_token previews; call again with the same reason and the token only after the user explicitly approved. The hold's history is kept.")]
+    public string ReleaseHold(long holdId, string reason, string? confirmToken = null)
+        => McpContext.Run(() => Ops.ReleaseHold(holdId, reason, confirmToken));
+
+    [McpServerTool(Name = "start_evidence_export"),
+     Description("Background job: build an evidence pack for a hold and/or emails — byte-identical .eml copies, manifest.json/.csv (SHA-256, Message-ID, date, from/to, subject, attachments, source .pst/folder/item for each email), chain_of_custody.txt and the manifest's own SHA-256. Default folder: workspace Output\\Evidence. Returns a job id for get_job.")]
+    public string StartEvidenceExport([Description("Hold to export.")] long? holdId = null,
+        [Description("Extra email ids (or instead of a hold).")] long[]? emailIds = null,
+        [Description("Output folder (default: workspace Output\\Evidence).")] string? outputFolder = null,
+        [Description("Pack name (default: the hold name).")] string? label = null)
+        => McpContext.Run(() => Ops.StartEvidenceExport(ctx.Jobs, holdId, emailIds, outputFolder, label));
+
+    [McpServerTool(Name = "verify_evidence", ReadOnly = true),
+     Description("Re-check an evidence pack folder: the manifest against manifest.json.sha256 and every .eml against its SHA-256; reports missing, changed or extra files.")]
+    public string VerifyEvidence([Description("Folder of the evidence pack.")] string folder) => McpContext.Run(() => Ops.VerifyEvidence(folder));
+
+    [McpServerTool(Name = "start_fingerprint"),
+     Description("Background job: record the SHA-256 of stored .eml files that have none yet (stored before fingerprints existed). verify_existing=true also re-checks recorded fingerprints and lists files that changed or are missing.")]
+    public string StartFingerprint(bool verifyExisting = false) => McpContext.Run(() => Ops.StartFingerprint(ctx.Jobs, verifyExisting));
 }

@@ -9,8 +9,8 @@ using MailVault.Core.Agent;
 /// </summary>
 internal static class McpCatalog
 {
-    public const string Setup = "setup", Curate = "curate", Knowledge = "knowledge";
-    public static IReadOnlyList<string> AllToolsets { get; } = [Setup, Knowledge, Curate];
+    public const string Setup = "setup", Curate = "curate", Knowledge = "knowledge", Evidence = "evidence";
+    public static IReadOnlyList<string> AllToolsets { get; } = [Setup, Knowledge, Evidence, Curate];
 
     /// <summary>Parses <c>--toolsets setup,curate</c>; empty = all. Unknown names are an error so a typo never hides tools silently.</summary>
     public static IReadOnlySet<string> ParseToolsets(string? value)
@@ -28,6 +28,7 @@ internal static class McpCatalog
         var tools = new List<McpServerTool>();
         if (toolsets.Contains(Setup)) tools.AddRange(FromType(new SetupTools(ctx)));
         if (toolsets.Contains(Knowledge)) tools.AddRange(FromType(new KnowledgeTools(ctx)));
+        if (toolsets.Contains(Evidence)) tools.AddRange(FromType(new EvidenceTools(ctx)));
         if (toolsets.Contains(Curate)) tools.AddRange(FromType(new MailVaultTools(ctx)));
         return readOnly ? tools.Where(t => t.ProtocolTool.Annotations?.ReadOnlyHint == true).ToList() : tools;
     }

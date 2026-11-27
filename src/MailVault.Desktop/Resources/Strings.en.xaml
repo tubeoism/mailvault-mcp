@@ -410,4 +410,56 @@
     <sys:String x:Key="Search.Indexed">Search index built — every email is searchable.</sys:String>
     <sys:String x:Key="Setup.Step.search_index">Search index</sys:String>
     <sys:String x:Key="Setup.Desc.search_index">Built once for emails stored before search existed; new mail is indexed automatically.</sys:String>
+
+    <!-- Evidence -->
+    <sys:String x:Key="Nav.Evidence">Evidence</sys:String>
+    <sys:String x:Key="Evidence.Title">Evidence</sys:String>
+    <sys:String x:Key="Evidence.Subtitle">Put the emails of a matter on legal hold so they are never purged, then export an evidence pack with SHA-256 fingerprints, the source .pst of each email and a chain-of-custody note — verifiable at any time.</sys:String>
+    <sys:String x:Key="Evidence.Holds">Legal holds</sys:String>
+    <sys:String x:Key="Evidence.NoHolds">No holds yet. Create one for the matter below.</sys:String>
+    <sys:String x:Key="Evidence.NewHold">New legal hold</sys:String>
+    <sys:String x:Key="Evidence.Name">Name (e.g. Fee dispute — Delta 2024)</sys:String>
+    <sys:String x:Key="Evidence.Matter">Matter</sys:String>
+    <sys:String x:Key="Evidence.Reason">Reason</sys:String>
+    <sys:String x:Key="Evidence.Create">Create hold</sys:String>
+    <sys:String x:Key="Evidence.Created">Hold "{0}" created. Add emails/threads from the Search page or ask the AI assistant.</sys:String>
+    <sys:String x:Key="Evidence.SelectHint">Select a hold to see the emails it preserves.</sys:String>
+    <sys:String x:Key="Evidence.CreatedBy">Created by</sys:String>
+    <sys:String x:Key="Evidence.Released">Released:</sys:String>
+    <sys:String x:Key="Evidence.Export">Export evidence pack</sys:String>
+    <sys:String x:Key="Evidence.Release">Release</sys:String>
+    <sys:String x:Key="Evidence.ReleaseReason">Reason for releasing (required)</sys:String>
+    <sys:String x:Key="Evidence.ReasonRequired">Enter why the hold is released (it is recorded in the audit log).</sys:String>
+    <sys:String x:Key="Evidence.ReleaseTitle">Release legal hold</sys:String>
+    <sys:String x:Key="Evidence.ReleaseConfirm">Release "{0}"? {1:N0} email(s) will no longer be protected and may be purged if marked DELETE. Only do this when the matter is closed. The hold history is kept.</sys:String>
+    <sys:String x:Key="Evidence.AddHint">Add an email or a whole thread from the reader of the Search page (Legal hold button), or ask the AI assistant (mailvault-evidence skill).</sys:String>
+    <sys:String x:Key="Evidence.Empty">This hold has no emails yet.</sys:String>
+    <sys:String x:Key="Evidence.Exporting">Exporting the evidence pack…</sys:String>
+    <sys:String x:Key="Evidence.Exported">Exported {0:N0} email(s) ({1:N0} no longer in the store). Manifest SHA-256: {2}</sys:String>
+    <sys:String x:Key="Evidence.ChangedWarning">{0:N0} workspace copies differ from the fingerprint recorded when they were written. Check FingerprintCheck in manifest.json before relying on those emails.</sys:String>
+    <sys:String x:Key="Evidence.Verify">Verify pack…</sys:String>
+    <sys:String x:Key="Evidence.VerifyTip">Pick an evidence pack folder to check its manifest and the SHA-256 of every email</sys:String>
+    <sys:String x:Key="Evidence.PickPack">Pick the evidence pack folder</sys:String>
+    <sys:String x:Key="Evidence.VerifyTitle">Verify evidence pack</sys:String>
+    <sys:String x:Key="Evidence.VerifyOk">The pack is intact: the manifest and {0:N0} email(s) match their SHA-256.
+{1}</sys:String>
+    <sys:String x:Key="Evidence.VerifyBad">{0:N0} problem(s) found:</sys:String>
+    <sys:String x:Key="Evidence.CheckStore">Check .eml store</sys:String>
+    <sys:String x:Key="Evidence.CheckStoreTip">Record SHA-256 fingerprints for .eml files that have none and re-check the recorded ones</sys:String>
+    <sys:String x:Key="Evidence.Checking">Checking the .eml fingerprints…</sys:String>
+    <sys:String x:Key="Evidence.Checked">Recorded {0:N0}, matching {1:N0}, changed {2:N0}, missing {3:N0}.</sys:String>
+    <sys:String x:Key="Evidence.StoreChanged">{0:N0} .eml file(s) changed after they were written: {1}</sys:String>
+    <sys:String x:Key="Evidence.ColCitation">Citation</sys:String>
+    <sys:String x:Key="Evidence.ColDate">Date</sys:String>
+    <sys:String x:Key="Evidence.ColFrom">From</sys:String>
+    <sys:String x:Key="Evidence.ColSubject">Subject</sys:String>
+    <sys:String x:Key="Evidence.ColThread">Whole thread</sys:String>
+    <sys:String x:Key="Evidence.ColEml">Has .eml</sys:String>
+    <sys:String x:Key="Search.AddToHold">Legal hold</sys:String>
+    <sys:String x:Key="Search.HoldPick">Hold</sys:String>
+    <sys:String x:Key="Search.HoldTip">The email being read (or the whole thread) is preserved under this hold and never purged</sys:String>
+    <sys:String x:Key="Search.NoHold">No open legal hold — create one on the Evidence page.</sys:String>
+    <sys:String x:Key="Search.Held">{0} is now held in "{1}".</sys:String>
+    <sys:String x:Key="Search.AlreadyHeld">Already held in "{0}".</sys:String>
+    <sys:String x:Key="Export.HeldNote">Emails under a legal hold are never purged.</sys:String>
 </ResourceDictionary>

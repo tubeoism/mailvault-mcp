@@ -88,7 +88,7 @@ public sealed record ProjectSuggestion(string Key, string Period, int Threads, i
 
 public sealed record ClassificationChange(long ThreadId, string Subject, string Current, string Proposed, bool Manual);
 
-public sealed record PurgePreview(int Emails, long Bytes, int BlockedByPendingThreads, bool Purged, string? Backup);
+public sealed record PurgePreview(int Emails, long Bytes, int BlockedByPendingThreads, bool Purged, string? Backup, int KeptByLegalHold = 0);
 
 /// <summary>
 /// Everything an agent (MCP / CLI) can do with a workspace besides claim/submit: look things up, maintain the classification
@@ -583,14 +583,15 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
                 WHERE e.purged=0 AND COALESCE(a.override_disposition,a.ai_disposition)=1
                   AND NOT (a.override_disposition=1 OR t.analysis_status=2)
                 """);
-        if (!confirm || items.Count == 0) return new PurgePreview(items.Count, bytes, blocked, false, null);
+        var held = repo.CountHeldDeletedEmails();
+        if (!confirm || items.Count == 0) return new PurgePreview(items.Count, bytes, blocked, false, null, held);
         using var lck = WorkspaceLock.Acquire(workspace, "mcp: purge");
         var n = new ExportService(repo, workspace).PurgeDeleted();
         var backup = Directory.Exists(Path.Combine(workspace.Root, StateDatabase.BackupFolder))
             ? new DirectoryInfo(Path.Combine(workspace.Root, StateDatabase.BackupFolder)).GetFiles("*before-purge*.db")
                 .OrderByDescending(f => f.CreationTimeUtc).FirstOrDefault()?.FullName
             : null;
-        return new PurgePreview(n, bytes, blocked, true, backup);
+        return new PurgePreview(n, bytes, blocked, true, backup, held);
     }
 
     // ================================================================================== jobs

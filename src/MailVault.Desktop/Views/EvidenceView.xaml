@@ -1,0 +1,148 @@
+<UserControl x:Class="MailVault.Desktop.Views.EvidenceView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes">
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Padding="24,16,24,8">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{StaticResource TextButton}" Command="{Binding VerifyCommand}" ToolTip="{DynamicResource Evidence.VerifyTip}">
+                        <StackPanel Orientation="Horizontal">
+                            <materialDesign:PackIcon Kind="ShieldCheckOutline" Margin="0,0,8,0" />
+                            <TextBlock Text="{DynamicResource Evidence.Verify}" />
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource TextButton}" Command="{Binding CheckStoreCommand}" ToolTip="{DynamicResource Evidence.CheckStoreTip}"
+                            IsEnabled="{Binding IsBusy, Converter={StaticResource InvBool}}">
+                        <StackPanel Orientation="Horizontal">
+                            <materialDesign:PackIcon Kind="Fingerprint" Margin="0,0,8,0" />
+                            <TextBlock Text="{DynamicResource Evidence.CheckStore}" />
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource TextButton}" Command="{Binding RefreshCommand}">
+                        <StackPanel Orientation="Horizontal">
+                            <materialDesign:PackIcon Kind="Refresh" Margin="0,0,8,0" />
+                            <TextBlock Text="{DynamicResource Common.Refresh}" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+                <StackPanel>
+                    <TextBlock Style="{StaticResource PageTitle}" Text="{DynamicResource Evidence.Title}" />
+                    <TextBlock Style="{StaticResource PageSubtitle}" Text="{DynamicResource Evidence.Subtitle}" TextWrapping="Wrap" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <TextBlock DockPanel.Dock="Bottom" Text="{Binding Status}" Style="{StaticResource Hint}" Margin="24,0,24,12" TextWrapping="Wrap" />
+
+        <Grid Margin="16,0,16,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="360" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Holds + new hold -->
+            <DockPanel>
+                <materialDesign:Card DockPanel.Dock="Bottom" Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Evidence.NewHold}" />
+                        <TextBox Text="{Binding NewName, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,0"
+                                 materialDesign:HintAssist.Hint="{DynamicResource Evidence.Name}" />
+                        <TextBox Text="{Binding NewMatter, UpdateSourceTrigger=PropertyChanged}" Margin="0,8,0,0"
+                                 materialDesign:HintAssist.Hint="{DynamicResource Evidence.Matter}" />
+                        <TextBox Text="{Binding NewReason, UpdateSourceTrigger=PropertyChanged}" Margin="0,8,0,0"
+                                 materialDesign:HintAssist.Hint="{DynamicResource Evidence.Reason}" />
+                        <Button Style="{StaticResource PrimaryButton}" Command="{Binding CreateCommand}" HorizontalAlignment="Left" Margin="0,12,0,0">
+                            <StackPanel Orientation="Horizontal">
+                                <materialDesign:PackIcon Kind="ShieldLockOutline" Margin="0,0,8,0" />
+                                <TextBlock Text="{DynamicResource Evidence.Create}" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </materialDesign:Card>
+                <materialDesign:Card Style="{StaticResource Card}">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Style="{StaticResource CardTitle}" Text="{DynamicResource Evidence.Holds}" />
+                        <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Text="{DynamicResource Evidence.NoHolds}" TextWrapping="Wrap"
+                                   Visibility="{Binding Holds.Count, Converter={StaticResource ZeroToVis}}" />
+                        <ListBox ItemsSource="{Binding Holds}" SelectedItem="{Binding SelectedHold}" HorizontalContentAlignment="Stretch"
+                                 AutomationProperties.Name="{DynamicResource Evidence.Holds}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="2,4">
+                                        <materialDesign:PackIcon DockPanel.Dock="Left" Kind="ShieldLock" Width="20" Height="20" Margin="0,2,8,0"
+                                                                 Foreground="{DynamicResource MaterialDesign.Brush.Primary}"
+                                                                 Visibility="{Binding IsOpen, Converter={StaticResource BoolToVis}}" />
+                                        <materialDesign:PackIcon DockPanel.Dock="Left" Kind="ShieldOffOutline" Width="20" Height="20" Margin="0,2,8,0" Opacity="0.6"
+                                                                 Visibility="{Binding IsOpen, Converter={StaticResource InvBoolToVis}}" />
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Style="{StaticResource Hint}" Margin="0">
+                                                <Run Text="{Binding Emails, Mode=OneWay}" /><Run Text=" email · " /><Run Text="{Binding CreatedUtc, Mode=OneWay, StringFormat={}{0:dd/MM/yyyy}}" />
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
+                </materialDesign:Card>
+            </DockPanel>
+
+            <!-- Selected hold -->
+            <materialDesign:Card Grid.Column="1" Style="{StaticResource Card}">
+                <Grid>
+                    <TextBlock Text="{DynamicResource Evidence.SelectHint}" Style="{StaticResource Hint}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                               Visibility="{Binding HasHold, Converter={StaticResource InvBoolToVis}}" />
+                    <DockPanel Visibility="{Binding HasHold, Converter={StaticResource BoolToVis}}">
+                        <StackPanel DockPanel.Dock="Top">
+                            <TextBlock Text="{Binding SelectedHold.Name}" FontSize="18" FontWeight="Medium" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding SelectedHold.Matter}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                            <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,4,0,0">
+                                <Run Text="{DynamicResource Evidence.CreatedBy}" /><Run Text=" " /><Run Text="{Binding SelectedHold.CreatedBy, Mode=OneWay}" />
+                                <Run Text=" · " /><Run Text="{Binding SelectedHold.CreatedUtc, Mode=OneWay, StringFormat={}{0:dd/MM/yyyy HH:mm} UTC}" />
+                                <LineBreak /><Run Text="{Binding SelectedHold.Reason, Mode=OneWay}" />
+                            </TextBlock>
+                            <Border Margin="0,8,0,0" Padding="10" CornerRadius="8" Background="{DynamicResource MaterialDesign.Brush.Primary.Light}"
+                                    Visibility="{Binding CanRelease, Converter={StaticResource InvBoolToVis}}">
+                                <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource MaterialDesign.Brush.Primary.Light.Foreground}">
+                                    <Run Text="{DynamicResource Evidence.Released}" /><Run Text=" " /><Run Text="{Binding SelectedHold.ReleasedUtc, Mode=OneWay, StringFormat={}{0:dd/MM/yyyy HH:mm}}" /><Run Text=" — " /><Run Text="{Binding SelectedHold.ReleaseReason, Mode=OneWay}" />
+                                </TextBlock>
+                            </Border>
+                            <WrapPanel Margin="0,10,0,8">
+                                <Button Style="{StaticResource PrimaryButton}" Command="{Binding ExportCommand}" IsEnabled="{Binding IsBusy, Converter={StaticResource InvBool}}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <materialDesign:PackIcon Kind="PackageVariantClosedCheck" Margin="0,0,8,0" />
+                                        <TextBlock Text="{DynamicResource Evidence.Export}" />
+                                    </StackPanel>
+                                </Button>
+                                <TextBox Text="{Binding ReleaseReason, UpdateSourceTrigger=PropertyChanged}" Width="260" Margin="16,0,8,0" VerticalAlignment="Center"
+                                         materialDesign:HintAssist.Hint="{DynamicResource Evidence.ReleaseReason}"
+                                         Visibility="{Binding CanRelease, Converter={StaticResource BoolToVis}}" />
+                                <Button Style="{StaticResource SecondaryButton}" Command="{Binding ReleaseCommand}"
+                                        Visibility="{Binding CanRelease, Converter={StaticResource BoolToVis}}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <materialDesign:PackIcon Kind="ShieldOffOutline" Margin="0,0,8,0" />
+                                        <TextBlock Text="{DynamicResource Evidence.Release}" />
+                                    </StackPanel>
+                                </Button>
+                            </WrapPanel>
+                            <TextBlock Style="{StaticResource Hint}" Text="{DynamicResource Evidence.AddHint}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <DataGrid ItemsSource="{Binding HeldEmails}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column"
+                                  CanUserAddRows="False" Margin="0,8,0,0">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="{DynamicResource Evidence.ColCitation}" Binding="{Binding Citation}" />
+                                <DataGridTextColumn Header="{DynamicResource Evidence.ColDate}" Binding="{Binding Sent, StringFormat={}{0:dd/MM/yyyy HH:mm}}" />
+                                <DataGridTextColumn Header="{DynamicResource Evidence.ColFrom}" Binding="{Binding From}" MaxWidth="220" />
+                                <DataGridTextColumn Header="{DynamicResource Evidence.ColSubject}" Binding="{Binding Subject}" Width="*" />
+                                <DataGridCheckBoxColumn Header="{DynamicResource Evidence.ColThread}" Binding="{Binding WholeThread}" />
+                                <DataGridCheckBoxColumn Header="{DynamicResource Evidence.ColEml}" Binding="{Binding HasEml}" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                </Grid>
+            </materialDesign:Card>
+        </Grid>
+    </DockPanel>
+</UserControl>

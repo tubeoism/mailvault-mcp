@@ -35,7 +35,7 @@ public sealed class SetupStepRow
 /// </summary>
 public sealed partial class OverviewViewModel : ObservableObject
 {
-    public const int OverviewTab = 0, SourcesTab = 1, IngestTab = 2, ReviewTab = 3, SearchTab = 4, ExportTab = 5, AssistantTab = 6;
+    public const int OverviewTab = 0, SourcesTab = 1, IngestTab = 2, ReviewTab = 3, SearchTab = 4, EvidenceTab = 5, ExportTab = 6, AssistantTab = 7;
 
     private readonly AppState _state;
     private readonly IUiDialogs _ui;

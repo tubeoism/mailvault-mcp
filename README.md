@@ -12,7 +12,7 @@ File `.pst` gốc chỉ được đọc, không bao giờ bị sửa.
 
 ## Giao diện
 Material Design 3 (MaterialDesignInXamlToolkit 5.4 — MaterialDesign3.Defaults, bảng màu M3 seed #6750A4): navigation rail M3
-bên trái (Ctrl+1…7), top app bar, thẻ outlined/elevated, thông báo
+bên trái (Ctrl+1…8), top app bar, thẻ outlined/elevated, thông báo
 snackbar, trạng thái rỗng có hướng dẫn. Nút ☀/🌙 trên thanh tiêu đề đổi giao diện Theo Windows → Sáng → Tối (áp dụng ngay);
 nút VI/EN đổi ngôn ngữ Tiếng Việt / English (ứng dụng tự khởi động lại). Chuỗi giao diện nằm trong
 `src/MailVault.Desktop/Resources/Strings.vi.xaml` và `Strings.en.xaml`.
@@ -46,6 +46,19 @@ XÓA (tầng lạnh). Kết quả là email hoặc luồng (luồng khớp qua t
 email đầy đủ kèm nguồn `.pst`/thư mục, hoặc cả luồng. Nút *Sao chép trích dẫn* cho mã `E<id>/T<id>` để hỏi tiếp trợ lý AI.
 Workspace tạo trước phiên bản này cần **Dựng chỉ mục** một lần (nút trên trang, `mailvault.exe reindex` hoặc tool
 `start_reindex`); email mới được đưa vào chỉ mục tự động.
+
+Trang **Bằng chứng** phục vụ tranh chấp, khiếu nại, thanh tra:
+- **Giữ pháp lý (legal hold):** tạo hồ sơ cho một vụ việc rồi thêm email hoặc cả luồng (từ khung đọc trang Tra cứu, hoặc
+  qua trợ lý AI). Email trong hồ sơ đang mở **không bao giờ bị dọn**, kể cả khi bị đánh giá XÓA; giữ cả luồng thì email về
+  sau của luồng cũng được giữ. Ngừng giữ cần lý do; mọi thao tác đều vào nhật ký, hồ sơ không bị xoá.
+- **Gói bằng chứng:** thư mục `Output\Evidence\Evidence_<tên>_<thời gian>\` gồm `emails\*.eml` (bản sao nguyên byte),
+  `manifest.json` + `manifest.csv` (SHA-256, Message-ID, ngày, người gửi/nhận, tiêu đề, tệp đính kèm, file `.pst`/thư mục/mã
+  mục nguồn của từng email), `chain_of_custody.txt` (kèm bảng ghi giao nhận) và `manifest.json.sha256`.
+  Kiểm tra lại bất cứ lúc nào: nút *Kiểm tra gói…*, `mailvault.exe verify-evidence <thư mục>` hoặc tool `verify_evidence`.
+- **Dấu vân tay kho:** mỗi `.eml` được ghi SHA-256 ngay khi lưu; *Kiểm tra kho .eml* (hoặc `mailvault.exe fingerprint --verify`)
+  ghi dấu vân tay cho file cũ chưa có và phát hiện file đã bị thay đổi.
+- Lưu ý trung thực (cũng ghi trong manifest): `.eml` được dựng lại từ dữ liệu MAPI của mục trong file `.pst` (chỉ đọc), không
+  phải bản MIME gốc trên máy chủ thư; header gốc được giữ nếu Outlook có lưu.
 
 Trang **Trợ lý AI** kết nối Claude Desktop / Claude Code / Antigravity IDE (xem bên dưới) và cài bộ skill dẫn hướng.
 
@@ -102,13 +115,14 @@ Qua MCP, Claude thao tác được gần như toàn bộ quy trình. Các thao t
 |---|---|
 | Thiết lập | `get_setup_status` (gọi đầu tiên: các bước, bước tiếp theo, skill gợi ý), `get_settings`, `update_settings` (hai pha), `mark_setup_step`, `get_guide` |
 | Tri thức | `search` (toàn văn, xếp hạng, trích dẫn `E<id>/T<id>`), `get_email` (đầy đủ + nguồn .pst), `start_reindex` |
+| Bằng chứng | `list_holds`, `get_hold`, `create_hold`, `add_to_hold`, `remove_from_hold` (hai pha), `release_hold` (hai pha), `start_evidence_export`, `verify_evidence`, `start_fingerprint` |
 | Tra cứu | `get_progress`, `list_sources`, `search_threads`, `get_thread`, `search_emails` (lọc theo thuộc tính), `get_audit_log` |
 | Quy tắc & gắn nhãn | `get_rules`, `list_domains`, `tag_participants`, `list_projects`, `upsert_project`, `remove_project`, `set_project_parties`, `suggest_projects`, `set_internal_topic`, `remove_internal_topic` |
 | Phân nhóm | `preview_classification`, `set_thread_classification`, `clear_thread_classification`, `start_reclassify` (có `dry_run`) |
 | AI | `claim_threads`, `submit_analysis`, `release_threads`, `retry_failed`, `reanalyze_threads`, `set_threshold` |
 | Duyệt & xuất | `set_disposition`, `start_export`, `start_export_pst`, `start_verify`, `start_scan` |
 | Job | `get_job`, `list_jobs`, `cancel_job` |
-| Dọn | `purge_deleted` — mặc định chỉ xem trước; với `confirm=true` thì sao lưu DB rồi mới xoá |
+| Dọn | `purge_deleted` — mặc định chỉ xem trước (kể cả số email được giữ pháp lý); với `confirm=true` thì sao lưu DB rồi mới xoá |
 
 **Ghi hai pha:** `update_settings` gọi lần đầu chỉ trả về bản xem trước (giá trị cũ → mới) và một `confirm_token`;
 chỉ khi gọi lại đúng các thay đổi đó kèm token (sau khi bạn đồng ý) thì mới ghi. Token dùng một lần, hết hạn sau 15 phút.
@@ -117,6 +131,8 @@ chỉ khi gọi lại đúng các thay đổi đó kèm token (sau khi bạn đ�
 - `mailvault-onboarding`: hỏi đáp từng bước để thiết lập workspace (hoặc làm tiếp phần còn thiếu).
 - `mailvault-curate`: chấm điểm theo lô, rà soát KEEP/DELETE, sửa luồng xếp sai nhóm.
 - `mailvault-research`: trả lời câu hỏi chuyên môn từ các vụ việc cũ — tìm, đọc kỹ và trả lời có trích dẫn từng email.
+- `mailvault-evidence`: tiếp nhận vụ việc tranh chấp, tìm email liên quan, giữ pháp lý, xuất và kiểm tra gói bằng chứng.
+- `mailvault-cleanup`: dọn email XÓA có kiểm soát (chính sách lưu trữ, legal hold, lấy mẫu, hai lần xác nhận).
 
 | Công cụ | Cách nhận skill |
 |---|---|
@@ -125,10 +141,11 @@ chỉ khi gọi lại đúng các thay đổi đó kèm token (sau khi bạn đ�
 | Antigravity / công cụ khác | Prompt MCP cùng tên, tool `get_guide`, resource `mailvault://guide/<tên>` |
 
 Prompt khác: `analyze_batch` (phân tích một lô luồng). Resource: `mailvault://setup` (trạng thái thiết lập),
-`mailvault://thread/{id}` (một luồng), `mailvault://email/{id}` (một email). Toolset: `setup`, `knowledge`, `curate`.
+`mailvault://thread/{id}` (một luồng), `mailvault://email/{id}` (một email). Toolset: `setup`, `knowledge`, `evidence`, `curate`.
 
 Ví dụ yêu cầu:
 - *"Trước đây mình đã tư vấn khách hàng Delta về chuyển giá thế nào? Trích dẫn email."*
+- *"Khách hàng Delta khiếu nại phí quý 1/2024 — tìm và giữ các email liên quan, rồi xuất gói bằng chứng."*
 - *"Liệt kê các domain chưa gắn nhãn có trên 20 email và đề xuất nhãn."*
 - *"Tìm các thương vụ M&A/DD trong kho và đề xuất dự án."*
 - *"Gán luồng 1234 vào dự án DD - Project Phoenix."*
@@ -164,6 +181,8 @@ mailvault.exe domains --min 2
 mailvault.exe verify                     # kiểm tra toàn vẹn, xuất Output\Reconciliation_Report_*.xlsx
 mailvault.exe setup-status               # các bước thiết lập và bước tiếp theo (JSON)
 mailvault.exe reindex                    # dựng lại chỉ mục tìm kiếm toàn văn
+mailvault.exe fingerprint --verify       # ghi/đối chiếu SHA-256 các file .eml trong kho (exit 4 nếu có file đã đổi)
+mailvault.exe verify-evidence "D:\Data\email-processing\Output\Evidence\Evidence_..."   # kiểm tra gói bằng chứng
 mailvault.exe skills-install             # cài bộ skill vào Claude Code (--check: chỉ xem; --zip <thư mục>: gói cho Claude Desktop)
 mailvault.exe mcp-install --read-only    # đăng ký máy chủ MCP chỉ đọc cho các công cụ AI
 ```

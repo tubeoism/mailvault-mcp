@@ -1,6 +1,6 @@
 # Mail Vault → "Email Knowledge Vault": thiết kế tổng thể & lộ trình
 
-> Trạng thái: **GĐ0–GĐ1 đã triển khai**, GĐ2–5 đề xuất · Ngày: 2026-11-27 · Áp dụng từ v0.3.x. Tài liệu sống — cập nhật khi từng giai đoạn được triển khai.
+> Trạng thái: **GĐ0–GĐ2 đã triển khai**, GĐ3–5 đề xuất · Ngày: 2026-11-27 · Áp dụng từ v0.3.x. Tài liệu sống — cập nhật khi từng giai đoạn được triển khai.
 >
 > Ghi chú triển khai GĐ0 (khác bản đề xuất):
 > - Không thêm migration M8: trạng thái thiết lập được **suy ra từ dữ liệu** (nguồn đã quét, quy tắc, tiến độ phân tích) để
@@ -19,6 +19,13 @@
 > - Tìm theo luồng xếp hạng mỗi luồng theo kết quả tốt nhất giữa tóm tắt AI và các email của nó.
 > - Chưa làm: hiển thị HTML bằng WebView2 và `ThreadReader` dùng chung với màn Kiểm duyệt — trang Tra cứu hiện văn bản thuần;
 >   để sang giai đoạn sau cùng với xem trước tệp đính kèm (GĐ4).
+>
+> Ghi chú triển khai GĐ2:
+> - Migration v9 (không phải M11 như bản đề xuất vì đánh số tuần tự): `emails.eml_sha256/eml_size/eml_hashed_utc`, `holds`,
+>   `hold_items` (kind `email` | `thread`). Giữ cả luồng thì lưu cả từng email hiện có, nên vẫn được giữ khi luồng bị dựng lại.
+> - Chưa băm cả file `.pst` (74 GB): provenance dựa vào đường dẫn, kích thước, thời điểm sửa lúc quét và mã mục (`email_occurrences`).
+> - Thêm/gỡ/ngừng giữ ở Desktop là thao tác trực tiếp của người dùng (có hộp xác nhận); qua MCP, gỡ và ngừng giữ là hai pha.
+> - Mặc định `retention.purge_enabled` vẫn `true`; legal hold bảo vệ email của vụ việc bất kể chính sách.
 
 ## Bối cảnh
 Mail Vault hiện là công cụ **dọn dẹp**: PST → kho `.eml` khử trùng lặp → luồng → phân nhóm (CLIENT/PROJECT/INTERNAL) → AI chấm điểm 1–5 qua MCP → KEEP/DELETE → export/purge. Khi triển khai MCP, người dùng thấy giá trị lớn hơn: biến kho email thành **nguồn tri thức chuyên môn** truy vấn được (tra cứu vụ việc cũ, lập hồ sơ khách hàng/dự án/mảng dịch vụ, nhận diện "cách xử lý" phù hợp) và **kho bằng chứng** (trích xuất email gốc khi tranh chấp).

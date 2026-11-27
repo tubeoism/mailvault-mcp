@@ -50,6 +50,8 @@ public sealed partial class SearchViewModel : ObservableObject
 
     public ObservableCollection<SearchResultItem> Results { get; } = [];
     public ObservableCollection<ThreadEmailItem> ThreadEmails { get; } = [];
+    public ObservableCollection<Core.Evidence.HoldInfo> OpenHolds { get; } = [];
+    [ObservableProperty] public partial Core.Evidence.HoldInfo? HoldForAdd { get; set; }
 
     [ObservableProperty] public partial string Query { get; set; } = "";
     [ObservableProperty] public partial bool ThreadScope { get; set; }
@@ -86,7 +88,31 @@ public sealed partial class SearchViewModel : ObservableObject
 
     private WorkspaceOperations Ops => new(_state.Repo, _state.Workspace);
 
-    public void Refresh() => IndexComplete = new SearchService(_state.Repo).IndexComplete;
+    public void Refresh()
+    {
+        IndexComplete = new SearchService(_state.Repo).IndexComplete;
+        var keep = HoldForAdd?.Id;
+        OpenHolds.Clear();
+        foreach (var h in new Core.Evidence.HoldService(_state.Repo).List(includeReleased: false)) OpenHolds.Add(h);
+        HoldForAdd = OpenHolds.FirstOrDefault(h => h.Id == keep) ?? OpenHolds.FirstOrDefault();
+    }
+
+    /// <summary>Preserves the selected email, or the whole selected thread, under the chosen legal hold.</summary>
+    [RelayCommand]
+    private void AddToHold()
+    {
+        if (Selected is null) return;
+        if (HoldForAdd is not { } hold) { _ui.Info("", Loc.T("Search.NoHold")); return; }
+        try
+        {
+            var svc = new Core.Evidence.HoldService(_state.Repo);
+            var r = Email is not null
+                ? svc.Add(hold.Id, [Email.Id], null, null)
+                : svc.Add(hold.Id, null, [Selected.ThreadId!.Value], null);
+            _ui.Info("", r.EmailsAdded + r.ThreadsAdded == 0 ? Loc.F("Search.AlreadyHeld", hold.Name) : Loc.F("Search.Held", Selected.Citation, hold.Name));
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { _ui.Error(Loc.T("Search.Title"), ex.Message); }
+    }
 
     [RelayCommand]
     private void Run()
