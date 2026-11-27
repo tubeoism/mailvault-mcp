@@ -45,7 +45,7 @@ internal sealed record McpContext(AgentBridge Bridge, WorkspaceOperations Ops, J
         "the insight pass: claim_insights/submit_insights, claim_profile/submit_profile) and mailvault-cleanup (controlled purge of DELETE " +
         "emails). For 'how did we handle X before' questions use find_precedents, then read the threads. Ask the user at most " +
         "1-3 questions per turn and offer a recommended default. Group model: CLIENT/<client>/<recurring project | Chung>, " +
-        "PROJECT/<one-off engagement (KH: client)> or internal project, INTERNAL/<topic>. Long operations return a job id: poll get_job. " +
+        "PROJECT/<one-off engagement (KH: client)> or internal project, INTERNAL/<topic>. KEEP/DELETE per email = manual choice, else a retention rule (list_retention_rules / set_retention_rule; KEEP wins), else the AI score vs the threshold. Long operations return a job id: poll get_job. " +
         "Safety: update_settings is two-phase (first call previews and returns confirm_token; apply only after the user approves). " +
         "Before changing many rules, tagging in bulk, classifying threads by hand or purging, show the user what you intend and wait " +
         "for confirmation. Never call purge_deleted with confirm=true unless the user explicitly approved that purge. release_hold and remove_from_hold are two-phase like update_settings; never release a hold unless the user says the matter is closed. Source .pst files " +
@@ -183,6 +183,18 @@ internal sealed class MailVaultTools(McpContext ctx)
 
     [McpServerTool(Name = "reanalyze_threads"), Description("Analyse whole threads again (e.g. after a rubric change): the summary is dropped and every email is sent at the next claim. Manual KEEP/DELETE decisions are kept.")]
     public string ReanalyzeThreads(long[] threadIds) => McpContext.Run(() => Ops.ReanalyzeThreads(threadIds));
+
+    [McpServerTool(Name = "list_retention_rules", ReadOnly = true),
+     Description("Retention rules (always KEEP / always DELETE by group, client, project, sender, subject or attachment), the KEEP threshold and the scoring criteria the AI uses (meaning of each score, extra criteria, prompt version). Decision order: manual > rule > AI score.")]
+    public string ListRetentionRules() => McpContext.Run(() => Ops.ListRetentionRules());
+
+    [McpServerTool(Name = "set_retention_rule"),
+     Description("Add a rule the app applies without the AI: action KEEP or DELETE; kind group (value CLIENT|PROJECT|INTERNAL), client (client name), project (project name), sender (address or domain, sub-domains included), subject (words, accents ignored) or attachment (value = extensions like 'pdf, docx', empty = any attachment). Re-applied to every scored email; manual decisions still win; KEEP wins over DELETE. Show the user the rule and wait for approval first.")]
+    public string SetRetentionRule(string action, string kind, string? value = null, string? note = null)
+        => McpContext.Run(() => Ops.SetRetentionRule(action, kind, value, note));
+
+    [McpServerTool(Name = "remove_retention_rule", Destructive = true), Description("Delete a retention rule by id; the emails it decided fall back to the AI score (manual decisions untouched).")]
+    public string RemoveRetentionRule(long id) => McpContext.Run(() => Ops.RemoveRetentionRule(id));
 
     [McpServerTool(Name = "set_threshold", Idempotent = true), Description("KEEP threshold 1-5 (score >= threshold → KEEP); recomputes every AI disposition, manual decisions untouched.")]
     public string SetThreshold(int threshold) => McpContext.Run(() => Ops.SetThreshold(threshold));

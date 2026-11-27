@@ -106,9 +106,17 @@
                                                      Visibility="{Binding IsManual, Converter={StaticResource BoolToVis}}">
                                     <materialDesign:Chip.Icon><materialDesign:PackIcon Kind="HandBackRightOutline" /></materialDesign:Chip.Icon>
                                 </materialDesign:Chip>
-                                <materialDesign:Chip Content="{Binding Detail.AnalysisModel}" Visibility="{Binding IsAnalysed, Converter={StaticResource BoolToVis}}">
+                                <materialDesign:Chip Content="{Binding Detail.AnalysisModel}" Visibility="{Binding IsAnalysed, Converter={StaticResource BoolToVis}}"
+                                                     ToolTip="{DynamicResource Review.AgentTip}" Margin="0,0,6,0">
                                     <materialDesign:Chip.Icon><materialDesign:PackIcon Kind="CreationOutline" /></materialDesign:Chip.Icon>
                                 </materialDesign:Chip>
+                                <Button Style="{StaticResource TextButton}" Command="{Binding ChangeGroupCommand}" Margin="0" Height="32" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal">
+                                        <materialDesign:PackIcon Kind="FolderSwapOutline" Margin="0,0,6,0" />
+                                        <TextBlock Text="{DynamicResource ManualGroup.Open}" />
+                                    </StackPanel>
+                                </Button>
+                                <controls:HelpButton Topic="ManualGroup" />
                             </WrapPanel>
 
                             <Border Visibility="{Binding IsAnalysed, Converter={StaticResource InvBoolToVis}}" Margin="0,12,0,0" Padding="12" CornerRadius="8"
@@ -127,8 +135,14 @@
                                 </DockPanel>
                             </Border>
 
-                            <StackPanel Visibility="{Binding IsAnalysed, Converter={StaticResource BoolToVis}}">
-                                <TextBlock Style="{StaticResource TitleMedium}" FontWeight="Medium" Text="{DynamicResource Review.Context}" Margin="0,16,0,4" />
+                            <TabControl Style="{StaticResource MaterialDesignTabControl}" Margin="0,12,0,0" materialDesign:ColorZoneAssist.Mode="Standard"
+                                        HorizontalContentAlignment="Left">
+                                <TabItem Header="{DynamicResource Review.TabSummary}">
+                                    <StackPanel Margin="0,8,0,0">
+                                <TextBlock Text="{DynamicResource Review.NotAnalysedShort}" Style="{StaticResource Hint}"
+                                           Visibility="{Binding IsAnalysed, Converter={StaticResource InvBoolToVis}}" />
+                                <StackPanel Visibility="{Binding IsAnalysed, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Style="{StaticResource TitleMedium}" FontWeight="Medium" Text="{DynamicResource Review.Context}" Margin="0,8,0,4" />
                                 <TextBlock Text="{Binding Detail.ProblemContext}" TextWrapping="Wrap" />
                                 <TextBlock Style="{StaticResource TitleMedium}" FontWeight="Medium" Text="{DynamicResource Review.Exchange}" Margin="0,16,0,4" />
                                 <ItemsControl ItemsSource="{Binding Exchange}">
@@ -142,6 +156,48 @@
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                             </StackPanel>
+                                </StackPanel>
+                                </TabItem>
+                                <TabItem Header="{DynamicResource Review.TabInsight}">
+                                    <StackPanel Margin="0,8,0,0">
+                                        <DockPanel Visibility="{Binding HasInsight, Converter={StaticResource InvBoolToVis}}">
+                                            <controls:HelpButton DockPanel.Dock="Right" Topic="Insight" VerticalAlignment="Top" />
+                                            <TextBlock Text="{DynamicResource Review.NoInsight}" Style="{StaticResource Hint}" />
+                                        </DockPanel>
+                                        <StackPanel Visibility="{Binding HasInsight, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Style="{StaticResource TitleMedium}" FontWeight="Medium" Text="{DynamicResource Insight.Issue}" Margin="0,8,0,4" />
+                                            <TextBlock Text="{Binding Insight.Issue}" TextWrapping="Wrap" />
+                                            <TextBlock Style="{StaticResource TitleMedium}" FontWeight="Medium" Text="{DynamicResource Insight.Approach}" Margin="0,12,0,4" />
+                                            <TextBlock Text="{Binding Insight.Approach}" TextWrapping="Wrap" />
+                                            <TextBlock Style="{StaticResource TitleMedium}" FontWeight="Medium" Text="{DynamicResource Insight.Outcome}" Margin="0,12,0,4" />
+                                            <TextBlock Text="{Binding Insight.Outcome}" TextWrapping="Wrap" />
+                                            <TextBlock Style="{StaticResource TitleMedium}" FontWeight="Medium" Text="{DynamicResource Insight.Facts}" Margin="0,12,0,4" />
+                                            <ItemsControl ItemsSource="{Binding Facts}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <DockPanel Margin="0,0,0,8">
+                                                            <Button DockPanel.Dock="Right" Style="{StaticResource TextButton}" Margin="8,0,0,0" Height="28" Padding="8,0"
+                                                                    Content="{Binding Citation}" ToolTip="{DynamicResource Insight.OpenCited}"
+                                                                    Command="{Binding DataContext.OpenFactCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                    CommandParameter="{Binding}" />
+                                                            <Border DockPanel.Dock="Left" CornerRadius="10" Padding="8,2" Margin="0,0,10,0" VerticalAlignment="Top"
+                                                                    Background="{DynamicResource App.Brush.InfoContainer}">
+                                                                <TextBlock Text="{Binding KindText}" FontSize="12" Foreground="{DynamicResource App.Brush.InfoContainer.Foreground}" />
+                                                            </Border>
+                                                            <StackPanel>
+                                                                <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+                                                                <TextBlock Text="{Binding Meta}" Style="{StaticResource Hint}" Margin="0"
+                                                                           Visibility="{Binding Meta, Converter={StaticResource EmptyToVis}, ConverterParameter=Invert}" />
+                                                            </StackPanel>
+                                                        </DockPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <TextBlock Text="{Binding InsightTopics}" Style="{StaticResource Hint}" Margin="0,4,0,0" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </TabItem>
+                            </TabControl>
 
                             <DockPanel Margin="0,16,0,6">
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
@@ -171,6 +227,8 @@
                                                     <TextBlock Text="{Binding Sender}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
                                                 </DockPanel>
                                                 <TextBlock Text="{Binding Rationale}" TextWrapping="Wrap" Opacity="0.8" FontSize="13" />
+                                                <TextBlock Text="{DynamicResource Review.ByRule}" Style="{StaticResource Hint}" Margin="0,2,0,0"
+                                                           Visibility="{Binding IsByRule, Converter={StaticResource BoolToVis}}" />
                                                 <StackPanel Orientation="Horizontal" Visibility="{Binding IsDefaultKeep, Converter={StaticResource BoolToVis}}" Margin="0,2,0,0">
                                                     <materialDesign:PackIcon Kind="AlertOutline" Width="14" Height="14" Foreground="{DynamicResource MaterialDesign.Brush.Secondary}" />
                                                     <TextBlock Text="{DynamicResource Review.DefaultKeep}" FontSize="12" Margin="4,0,0,0" Foreground="{DynamicResource MaterialDesign.Brush.Secondary}" />

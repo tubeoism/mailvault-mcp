@@ -23,19 +23,19 @@ Lần chạy đầu, app hỏi nơi đặt **thư mục làm việc** (mặc đ�
 các bước (cùng danh sách trợ lý AI đọc qua `get_setup_status`) được gập lại ở cuối trang. Mọi trang có nút **?** mở phần
 giải thích; nút **Trợ giúp** trên thanh tiêu đề mở mục lục.
 
-1. **Nguồn & Quét** — chọn file `.pst`, bấm **Quét**: trích xuất, khử trùng lặp (SHA-256), dựng cuộc hội thoại, phân nhóm.
+1. **Nguồn & Quét** — thêm thư mục (gồm thư mục con) hoặc từng file `.pst/.ost` từ nhiều nơi, bấm **Quét**: trích xuất, khử trùng lặp (SHA-256), dựng cuộc hội thoại, phân nhóm.
    Có Tạm dừng/Tiếp tục/Hủy; tiến độ lưu liên tục. **Phân nhóm lại** áp dụng quy tắc mới không cần quét lại;
    **Kiểm tra dữ liệu** đối chiếu file `.pst` với kho.
 2. **Phân nhóm** — tên miền nội bộ, khách hàng (tên miền **hoặc địa chỉ cụ thể**), dự án (từ khóa/regex, các bên liên quan),
    bên **Trung lập**, chủ đề nội bộ (nhập/xuất Excel). **Phát hiện tên miền** liệt kê mọi tên miền/địa chỉ đã gặp để gắn nhãn nhanh.
-3. **Duyệt thủ công** — danh sách cuộc hội thoại theo nhóm; tóm tắt AI, điểm, nút GIỮ ⇄ XÓA cho từng email; nội dung gốc.
+3. **Duyệt thủ công** — danh sách cuộc hội thoại theo nhóm; tab Tóm tắt và Insight (vấn đề, cách xử lý, kết quả, các mốc có trích dẫn), điểm, nút GIỮ ⇄ XÓA cho từng email, **Đổi nhóm…** bằng tay; nội dung gốc. Mỗi phân tích ghi tên công cụ AI đã làm (claude-code, claude-desktop, antigravity).
 4. **Xuất & Dọn** — **đóng gói email GIỮ vào PST mới** (mỗi nhóm một file `…_KhachHang.pst`, `…_DuAn.pst`,
    `…_NoiBo.pst`; mỗi khách hàng/dự án/chủ đề một thư mục con; file > ~3,4 GB tự tách phần), hoặc
    `Output/<NHÓM>/<Tên>/<YYYY-MM-DD>_<Tiêu đề>/` (Thread_Digest.md + .eml + đính kèm), `Email_Catalog.xlsx`,
    `Disposition_Audit_Log.xlsx`; tùy chọn dọn email XÓA khỏi workspace (khi chính sách cho phép).
 
 **Cài đặt** gom mọi thiết lập: *Chung* (thư mục làm việc — đổi có tùy chọn di chuyển/sao chép dữ liệu, tên công ty, ngôn ngữ,
-sáng/tối), *Giữ email* (mức giữ 1–5 kèm mô tả từng mức; email XÓA ẩn ở tầng lạnh hay cho phép dọn), *Kết nối AI* (MCP, skill)
+sáng/tối), *Giữ email* (mức giữ 1–5 kèm mô tả từng mức; tiêu chí riêng cho AI; quy tắc luôn giữ / luôn xóa theo nhóm, khách hàng, dự án, người gửi, tiêu đề, tệp đính kèm — thứ tự: chọn tay → quy tắc → điểm AI; email XÓA ẩn ở tầng lạnh hay cho phép dọn), *Kết nối AI* (MCP, skill)
 và *Nâng cao* (chỉ mục tìm kiếm, tệp đính kèm, tìm theo ý nghĩa).
 
 Trang **Tra cứu** tìm toàn văn (SQLite FTS5, xếp hạng BM25) trong tiêu đề, nội dung (bỏ phần trích dẫn thư cũ), người

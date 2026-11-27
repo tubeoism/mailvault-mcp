@@ -5,7 +5,7 @@ namespace MailVault.Core.Setup;
 
 /// <summary>One workspace setting an agent or the desktop app may read and change (stored in the <c>settings</c> table).</summary>
 /// <param name="Key">Namespaced key, e.g. <c>firm.name</c>.</param>
-/// <param name="Kind">text, int, bool or choice.</param>
+/// <param name="Kind">text, multiline, int, bool, choice or path.</param>
 /// <param name="Default">Value used while the key is not stored.</param>
 /// <param name="Choices">Allowed values of a choice setting.</param>
 public sealed record SettingDefinition(string Key, string Kind, string Default, string Description,
@@ -28,6 +28,10 @@ public static class WorkspaceSettings
     public const string PurgeEnabled = "retention.purge_enabled";
     public const string AttachmentMaxMb = "attachments.max_mb";
     public const string SemanticModelDir = "semantic.model_dir";
+    public const string RubricExtra = "ai.rubric.extra";
+
+    /// <summary>Custom meaning of score <paramref name="score"/> (1–5) for the AI; empty = built-in wording.</summary>
+    public static string RubricLevel(int score) => $"ai.rubric.level{score}";
 
     public static IReadOnlyList<SettingDefinition> All { get; } =
     [
@@ -36,6 +40,11 @@ public static class WorkspaceSettings
         new(Threshold, "int", "3", "KEEP threshold: an email scored >= threshold (1-5) is kept. Changing it recomputes every AI disposition.", Min: 1, Max: 5),
         new(PurgeEnabled, "bool", "true", "Allow purge_deleted to delete the workspace .eml copies of DELETE emails. false keeps them as a cold tier."),
         new(SemanticModelDir, "path", "", "Folder of a local sentence-embedding model (ONNX + tokenizer.json, e.g. multilingual-e5-small) for search by meaning. Empty = keyword search only.", MaxLength: 260),
+        .. Enumerable.Range(1, 5).Select(i => new SettingDefinition(RubricLevel(i), "text", "",
+            $"Custom meaning of retention score {i} for the AI (empty = built-in wording). Changing it changes the prompt version; re-score with reanalyze_threads.",
+            MaxLength: 400)),
+        new(RubricExtra, "multiline", "",
+            "Extra scoring criteria for the AI, in plain words (e.g. 'Emails with signed tax filings score 5'). Empty = none.", MaxLength: 1500),
         new(AttachmentMaxMb, "int", "25", "Attachments larger than this (MB) are not read for text (recorded as too_large).", Min: 1, Max: 500),
     ];
 
@@ -82,6 +91,11 @@ public static class WorkspaceSettings
                 if (v.Length > def.MaxLength) throw new ArgumentException($"{def.Key} is longer than {def.MaxLength} characters.");
                 Semantic.OnnxEmbeddingProvider.Locate(v);   // throws with the reason when the folder is not a usable model
                 return Path.GetFullPath(v);
+            case "multiline":
+                if (v.Length > def.MaxLength) throw new ArgumentException($"{def.Key} is longer than {def.MaxLength} characters.");
+                if (v.Any(ch => char.IsControl(ch) && ch is not '\n' and not '\r' and not '\t'))
+                    throw new ArgumentException($"{def.Key} contains control characters.");
+                return v.Replace("\r\n", "\n");
             default:
                 if (v.Length > def.MaxLength) throw new ArgumentException($"{def.Key} is longer than {def.MaxLength} characters.");
                 if (v.Any(char.IsControl)) throw new ArgumentException($"{def.Key} must be a single line of text.");

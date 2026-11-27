@@ -48,7 +48,15 @@ docs/design/              Thiết kế "Email Knowledge Vault" (lộ trình GĐ0
 - Các bất biến toàn vẹn — giữ nguyên khi sửa code (có test trong `IntegrityTests`, `VerifyTests`, `IncrementalAnalysisTests`, `SafeguardTests`):
   - Mỗi item của folder PST phải là một trong ba: email (`email_occurrences`), item không phải email (`source_skips`), hoặc lỗi mở (`ingest_issues`). Folder chỉ được `done` khi không còn lỗi mở.
   - Dựng lại luồng không đổi thread id và không xoá assessment. Luồng có thêm email chuyển sang `NeedsUpdate`, và chỉ email mới được gửi cho AI.
-  - Đổi rubric hoặc prompt thì nâng `AnalysisPrompt.Version`.
+  - Đổi rubric hoặc prompt thì nâng `AnalysisPrompt.Version`. Tiêu chí riêng của người dùng (`ai.rubric.level1…5`,
+    `ai.rubric.extra`) không nâng Version: phiên bản lưu là `AnalysisPrompt.EffectiveVersion` (= Version + "+r" + hash).
+  - Quyết định GIỮ/XÓA cuối cùng = `COALESCE(override_disposition, rule_disposition, ai_disposition)` — chọn tay → quy tắc
+    cứng (`RetentionRules`, "luôn giữ" thắng "luôn xóa") → điểm AI. Mọi truy vấn mới phải dùng đúng thứ tự này. Quy tắc được áp
+    lại khi thêm/xoá quy tắc, sau mỗi lần lưu phân tích và sau khi phân nhóm (kể cả gán tay).
+  - Kênh agent (`AgentChannel`: claude-code / claude-desktop / antigravity) lấy từ `--client` rồi tới MCP clientInfo; ghi vào
+    cột `model`, lease owner và audit actor. Không dùng nhãn cố định.
+  - Nguồn: danh sách `sources.paths` trong DB workspace (`SourceList`); mọi thư mục nguồn và thư mục chứa file nguồn là
+    chỉ-đọc (`SourceList.ProtectedRoots`), trừ khi nằm trong chính workspace.
   - Thứ tự phân nhóm: gán tay → dự án đơn lẻ (từ khoá, hoặc bên liên quan trong thời gian dự án) → khách hàng (+ dự án thường xuyên) → dự án nội bộ → nội bộ. Gán tay không bao giờ bị quy tắc ghi đè (test trong `ProjectClassificationTests`).
   - `McpClientInstaller` chỉ thêm/thay mục `mailvault-mcp` trong file cấu hình của công cụ AI: giữ các mục khác, không ghi nếu đã đúng, sao lưu trước khi ghi, không đụng file JSON lỗi.
     Mục cũ `mailvault` (trước khi đổi tên) chỉ bị gỡ khi `McpServerSpec.IsLegacyEntry` nhận ra (`…\mailvault.exe mcp …`).

@@ -740,6 +740,14 @@ public sealed class Repository
     public int SetThreadClassification(IReadOnlyCollection<long> threadIds, ThreadGroup group, string? client, string? project,
         string? topic, string? note)
     {
+        var n = SetThreadClassificationCore(threadIds, group, client, project, topic, note);
+        Analysis.RetentionRules.Apply(this, [.. threadIds]);   // group/client/project rules follow the new group
+        return n;
+    }
+
+    private int SetThreadClassificationCore(IReadOnlyCollection<long> threadIds, ThreadGroup group, string? client, string? project,
+        string? topic, string? note)
+    {
         client = string.IsNullOrWhiteSpace(client) ? null : client.Trim();
         project = string.IsNullOrWhiteSpace(project) ? null : project.Trim();
         topic = string.IsNullOrWhiteSpace(topic) ? null : topic.Trim();
@@ -980,8 +988,8 @@ public sealed class Repository
                                   ELSE COALESCE(t.internal_topic,'General Internal') END AS entity_name,
                    t.first_sent_utc, t.last_sent_utc, t.email_count, t.analysis_status,
                    (SELECT MAX(retention_score) FROM assessments a WHERE a.thread_id=t.id) AS max_score,
-                   (SELECT COUNT(*) FROM assessments a WHERE a.thread_id=t.id AND COALESCE(a.override_disposition,a.ai_disposition)=0) AS keep_count,
-                   (SELECT COUNT(*) FROM assessments a WHERE a.thread_id=t.id AND COALESCE(a.override_disposition,a.ai_disposition)=1) AS delete_count
+                   (SELECT COUNT(*) FROM assessments a WHERE a.thread_id=t.id AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition)=0) AS keep_count,
+                   (SELECT COUNT(*) FROM assessments a WHERE a.thread_id=t.id AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition)=1) AS delete_count
             FROM threads t
             WHERE (@g IS NULL OR t."group"=@g)
               AND (@like IS NULL OR t.subject LIKE @like OR t.client_name LIKE @like OR t.project_name LIKE @like
@@ -1055,8 +1063,8 @@ public sealed class Repository
               (SELECT COUNT(*) FROM threads WHERE analysis_status IN (0,1,5)) AS threads_pending,
               (SELECT COUNT(*) FROM threads WHERE analysis_status=5) AS threads_needing_update,
               (SELECT COUNT(*) FROM threads WHERE analysis_status=3) AS threads_failed,
-              (SELECT COUNT(*) FROM assessments WHERE COALESCE(override_disposition,ai_disposition)=0) AS keep,
-              (SELECT COUNT(*) FROM assessments WHERE COALESCE(override_disposition,ai_disposition)=1) AS "delete",
+              (SELECT COUNT(*) FROM assessments WHERE COALESCE(override_disposition, rule_disposition, ai_disposition)=0) AS keep,
+              (SELECT COUNT(*) FROM assessments WHERE COALESCE(override_disposition, rule_disposition, ai_disposition)=1) AS "delete",
               (SELECT COUNT(*) FROM threads WHERE "group"=1) AS client,
               (SELECT COUNT(*) FROM threads WHERE "group"=2) AS project,
               (SELECT COUNT(*) FROM threads WHERE "group"=3) AS internal
@@ -1095,7 +1103,7 @@ public sealed class Repository
         using var c = Db.Open();
         return c.Query<EmailRecord>($"""
             SELECT e.id, e.eml_path FROM emails e JOIN assessments a ON a.email_id=e.id JOIN threads t ON t.id=e.thread_id
-            WHERE e.purged=0 AND COALESCE(a.override_disposition,a.ai_disposition)=1
+            WHERE e.purged=0 AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition)=1
               AND (a.override_disposition=1 OR t.analysis_status=2)
               AND NOT {HeldSql}
             """).Select(x => (x.Id, x.EmlPath)).ToList();
@@ -1113,7 +1121,7 @@ public sealed class Repository
         using var c = Db.Open();
         return c.ExecuteScalar<int>($"""
             SELECT COUNT(*) FROM emails e JOIN assessments a ON a.email_id=e.id JOIN threads t ON t.id=e.thread_id
-            WHERE e.purged=0 AND COALESCE(a.override_disposition,a.ai_disposition)=1
+            WHERE e.purged=0 AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition)=1
               AND (a.override_disposition=1 OR t.analysis_status=2)
               AND {HeldSql}
             """);

@@ -600,7 +600,7 @@
     <sys:String x:Key="Help.Rules.Title">Grouping</sys:String>
     <sys:String x:Key="Help.Rules.Body" xml:space="preserve">Each conversation goes into one group:&#10;• Client: someone from a client takes part.&#10;• Project: it belongs to a one-off engagement (M&amp;A, DD…) or an internal project.&#10;• Internal: only people from your firm, sorted by topic.&#10;&#10;Quickest way: open the "Domain discovery" tab, click "Scan list", label the domains you see most, then click "Apply labels".&#10;&#10;After saving the rules, click "Regroup" on the Sources &amp; scan page to apply them.</sys:String>
     <sys:String x:Key="Help.ManualGroup.Title">Groups set by hand</sys:String>
-    <sys:String x:Key="Help.ManualGroup.Body" xml:space="preserve">When the rules get it wrong, you can choose the group of a conversation yourself (Client, Project or Internal, with a name).&#10;&#10;Order used for grouping:&#10;1. Group set by hand&#10;2. One-off project (by keyword, or a party during the project period)&#10;3. Client (by domain or address)&#10;4. Internal project&#10;5. Internal (by topic)&#10;&#10;A group set by hand is never overridden by the rules, even when regrouping. To use the rules again, click × on the "Group set by hand" label.</sys:String>
+    <sys:String x:Key="Help.ManualGroup.Body" xml:space="preserve">When the rules get it wrong, click "Change group…" on the Manual review page to choose the group of a conversation yourself (Client, Project or Internal, with a name and a note).&#10;&#10;Order used for grouping:&#10;1. Group set by hand&#10;2. One-off project (by keyword, or a party during the project period)&#10;3. Client (by domain or address)&#10;4. Internal project&#10;5. Internal (by topic)&#10;&#10;A group set by hand is never overridden by the rules, even when regrouping. To use the rules again, click × on the "Group set by hand" label.</sys:String>
     <sys:String x:Key="Help.Ai.Title">What the AI analysis does</sys:String>
     <sys:String x:Key="Help.Ai.Body" xml:space="preserve">The AI reads each conversation and:&#10;• writes a summary and the key points;&#10;• scores every email from 1 to 5 by importance.&#10;&#10;The score decides whether an email is KEPT or DELETED (see Keep level). Then:&#10;• exports take only KEEP emails;&#10;• clean-up deletes only DELETE emails;&#10;• search hides DELETE emails.&#10;&#10;The app never calls an AI itself. Analysis runs in Claude Desktop, Claude Code or Antigravity:&#10;1. Settings → Connect AI → Install for your tool, then restart the tool.&#10;2. In that tool, type: "Use Mail Vault to analyse 10 client conversations".&#10;Results come back to the app after each conversation. Conversations with new emails send only the new ones.</sys:String>
     <sys:String x:Key="Help.Review.Title">Manual review</sys:String>
@@ -647,4 +647,69 @@
     <sys:String x:Key="Sources.Removed">Removed {0} from the list. The file itself is untouched.</sys:String>
     <sys:String x:Key="Sources.NothingAdded">Nothing new: already in the list or not a .pst/.ost file.</sys:String>
     <sys:String x:Key="Sources.WorkspaceInside">Cannot add {0}: the working folder is inside it. Sources are read-only, so move the working folder elsewhere first (Settings → General).</sys:String>
+    <sys:String x:Key="Criteria.Title">How the AI scores</sys:String>
+    <sys:String x:Key="Criteria.Help">By default the AI uses the scale above. You can reword any level or add your firm's own criteria; the AI uses them from the next analysis.</sys:String>
+    <sys:String x:Key="Criteria.Edit">Customise the criteria</sys:String>
+    <sys:String x:Key="Criteria.LevelHelper">Leave empty to use the built-in meaning of this level.</sys:String>
+    <sys:String x:Key="Criteria.Extra">Extra criteria (one per line)</sys:String>
+    <sys:String x:Key="Criteria.ExtraHelper">For example: "Emails with a filed tax return always score 5."</sys:String>
+    <sys:String x:Key="Criteria.Reset">Back to the built-in criteria</sys:String>
+    <sys:String x:Key="Criteria.Rescore" xml:space="preserve">The criteria changed. Re-score the conversations already analysed with the new criteria?&#10;&#10;They go back into the AI queue. KEEP/DELETE decisions you made by hand are kept.</sys:String>
+    <sys:String x:Key="Criteria.Requeued">{0:N0} conversations are back in the queue for the AI.</sys:String>
+    <sys:String x:Key="Rules2.Title">Always keep / always delete</sys:String>
+    <sys:String x:Key="Rules2.Help">The app applies these rules itself, without the AI. Order: your manual choice → rule → AI score. When two rules disagree, "Always keep" wins.</sys:String>
+    <sys:String x:Key="Rules2.Empty">No rules yet.</sys:String>
+    <sys:String x:Key="Rules2.Action">Action</sys:String>
+    <sys:String x:Key="Rules2.Action.KEEP">Always keep</sys:String>
+    <sys:String x:Key="Rules2.Action.DELETE">Always delete</sys:String>
+    <sys:String x:Key="Rules2.Kind">Condition</sys:String>
+    <sys:String x:Key="Rules2.Kind.group">Group</sys:String>
+    <sys:String x:Key="Rules2.Kind.client">Client</sys:String>
+    <sys:String x:Key="Rules2.Kind.project">Project</sys:String>
+    <sys:String x:Key="Rules2.Kind.sender">Sender</sys:String>
+    <sys:String x:Key="Rules2.Kind.subject">Subject contains</sys:String>
+    <sys:String x:Key="Rules2.Kind.attachment">Has an attachment</sys:String>
+    <sys:String x:Key="Rules2.Value">Value</sys:String>
+    <sys:String x:Key="Rules2.Hint.group">CLIENT, PROJECT or INTERNAL</sys:String>
+    <sys:String x:Key="Rules2.Hint.client">Client name as in the grouping rules</sys:String>
+    <sys:String x:Key="Rules2.Hint.project">Project name as in the grouping rules</sys:String>
+    <sys:String x:Key="Rules2.Hint.sender">An address (a@abc.vn) or a domain (abc.vn)</sys:String>
+    <sys:String x:Key="Rules2.Hint.subject">Words in the subject, accents optional</sys:String>
+    <sys:String x:Key="Rules2.Hint.attachment">Extensions such as "pdf, docx"; empty = any file</sys:String>
+    <sys:String x:Key="Rules2.Add">Add rule</sys:String>
+    <sys:String x:Key="Rules2.Added">Rule added and applied to the scored emails.</sys:String>
+    <sys:String x:Key="Rules2.Remove">Delete the rule</sys:String>
+    <sys:String x:Key="Rules2.RemoveConfirm">Delete the rule "{0}"? The emails it decided go back to the AI score.</sys:String>
+    <sys:String x:Key="ManualGroup.Open">Change group…</sys:String>
+    <sys:String x:Key="ManualGroup.Title">Change the group by hand</sys:String>
+    <sys:String x:Key="ManualGroup.Help">Pick the right group for this conversation. A group set by hand always wins and is never changed by the rules, even when regrouping.</sys:String>
+    <sys:String x:Key="ManualGroup.Group">Group</sys:String>
+    <sys:String x:Key="ManualGroup.Name">Client / project / topic</sys:String>
+    <sys:String x:Key="ManualGroup.NameHelp">Pick from the list or type a new name.</sys:String>
+    <sys:String x:Key="ManualGroup.Note">Note (why)</sys:String>
+    <sys:String x:Key="ManualGroup.NeedName">Enter the client or project name.</sys:String>
+    <sys:String x:Key="ManualGroup.Done">Group changed.</sys:String>
+    <sys:String x:Key="Review.TabSummary">Summary</sys:String>
+    <sys:String x:Key="Review.TabInsight">Insight</sys:String>
+    <sys:String x:Key="Review.NoInsight">No insight for this conversation yet. Insight is a second AI pass for scored conversations with KEEP emails. Ask the AI: "Use Mail Vault to extract insights for the scored conversations".</sys:String>
+    <sys:String x:Key="Review.NotAnalysedShort">Not analysed by the AI yet.</sys:String>
+    <sys:String x:Key="Review.ByRule">Decided by an always keep / always delete rule</sys:String>
+    <sys:String x:Key="Review.AgentTip">The AI tool that analysed this conversation</sys:String>
+    <sys:String x:Key="Disp.KeepRule">KEEP · rule</sys:String>
+    <sys:String x:Key="Disp.DeleteRule">DELETE · rule</sys:String>
+    <sys:String x:Key="Insight.Issue">Issue</sys:String>
+    <sys:String x:Key="Insight.Approach">Approach</sys:String>
+    <sys:String x:Key="Insight.Outcome">Outcome</sys:String>
+    <sys:String x:Key="Insight.Facts">Key facts</sys:String>
+    <sys:String x:Key="Insight.OpenCited">Open the cited email</sys:String>
+    <sys:String x:Key="Fact.Kind.decision">Decision</sys:String>
+    <sys:String x:Key="Fact.Kind.commitment">Commitment</sys:String>
+    <sys:String x:Key="Fact.Kind.deadline">Deadline</sys:String>
+    <sys:String x:Key="Fact.Kind.fee">Fee</sys:String>
+    <sys:String x:Key="Fact.Kind.position">Position</sys:String>
+    <sys:String x:Key="Fact.Kind.dispute_signal">Dispute signal</sys:String>
+    <sys:String x:Key="Fact.Kind.legal_ref">Legal reference</sys:String>
+    <sys:String x:Key="Fact.Kind.deliverable">Deliverable</sys:String>
+    <sys:String x:Key="Help.Criteria.Title">Criteria and keep rules</sys:String>
+    <sys:String x:Key="Help.Criteria.Body" xml:space="preserve">There are two ways to tailor what is kept:&#10;&#10;1. Criteria for the AI: reword what each score 1–5 means, or add your own criteria (e.g. "emails with a filed tax return always score 5"). The AI uses them from the next analysis; the app offers to re-score conversations already analysed.&#10;&#10;2. Always keep / always delete rules: applied by the app itself, without the AI, by group, client, project, sender, words in the subject or attachments. For example: always keep every email of client ABC; always delete newsletters from news@delta.vn.&#10;&#10;Order for each email: your manual choice → rule → AI score against the keep level. When two rules disagree, "Always keep" wins. Emails under a legal hold are never cleaned up.</sys:String>
 </ResourceDictionary>

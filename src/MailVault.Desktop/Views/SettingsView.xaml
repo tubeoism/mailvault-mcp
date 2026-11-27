@@ -139,6 +139,114 @@
                             </StackPanel>
                         </materialDesign:Card>
 
+                        <!-- The owner's own criteria for the AI -->
+                        <materialDesign:Card Style="{StaticResource Card}">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Criteria.Title}" VerticalAlignment="Center" />
+                                    <controls:HelpButton Topic="Criteria" />
+                                </StackPanel>
+                                <TextBlock Style="{StaticResource Hint}" Text="{DynamicResource Criteria.Help}" />
+                                <Expander Header="{DynamicResource Criteria.Edit}" Background="Transparent" Margin="-8,4,-8,0"
+                                          materialDesign:ExpanderAssist.HorizontalHeaderPadding="8,6">
+                                    <StackPanel Margin="8,0,8,8">
+                                        <ItemsControl ItemsSource="{Binding Levels}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <DockPanel Margin="0,4">
+                                                        <Border DockPanel.Dock="Left" Width="28" Height="28" CornerRadius="14" Margin="0,8,12,0" VerticalAlignment="Top"
+                                                                Background="{Binding Score, Converter={StaticResource ScoreBrush}}">
+                                                            <TextBlock Text="{Binding Score}" Foreground="{StaticResource ScoreForeground}" FontWeight="Bold"
+                                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                        </Border>
+                                                        <TextBox Text="{Binding Custom, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" AcceptsReturn="False"
+                                                                 materialDesign:HintAssist.Hint="{Binding Title}"
+                                                                 materialDesign:HintAssist.HelperText="{DynamicResource Criteria.LevelHelper}" />
+                                                    </DockPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <TextBox Text="{Binding ExtraCriteria, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" AcceptsReturn="True"
+                                                 MinHeight="80" VerticalContentAlignment="Top" Margin="0,16,0,8"
+                                                 materialDesign:HintAssist.Hint="{DynamicResource Criteria.Extra}"
+                                                 materialDesign:HintAssist.HelperText="{DynamicResource Criteria.ExtraHelper}" />
+                                        <Button Style="{StaticResource TextButton}" Command="{Binding ResetCriteriaCommand}" HorizontalAlignment="Left"
+                                                Content="{DynamicResource Criteria.Reset}" Margin="0,12,0,0" />
+                                    </StackPanel>
+                                </Expander>
+                            </StackPanel>
+                        </materialDesign:Card>
+
+                        <!-- Always keep / always delete rules, applied by the app without the AI -->
+                        <materialDesign:Card Style="{StaticResource Card}">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Rules2.Title}" VerticalAlignment="Center" />
+                                    <controls:HelpButton Topic="Criteria" />
+                                </StackPanel>
+                                <TextBlock Style="{StaticResource Hint}" Text="{DynamicResource Rules2.Help}" />
+                                <ItemsControl ItemsSource="{Binding Rules}" Margin="0,4,0,8">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource MaterialDesign.Brush.Separator.Background}" Padding="0,6">
+                                                <DockPanel>
+                                                    <Button DockPanel.Dock="Right" Style="{StaticResource MaterialDesignIconButton}"
+                                                            Command="{Binding DataContext.RemoveRuleCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                            CommandParameter="{Binding}" ToolTip="{DynamicResource Rules2.Remove}"
+                                                            AutomationProperties.Name="{DynamicResource Rules2.Remove}">
+                                                        <materialDesign:PackIcon Kind="Close" />
+                                                    </Button>
+                                                    <Border DockPanel.Dock="Left" CornerRadius="12" Padding="10,3" Margin="0,0,12,0" VerticalAlignment="Center">
+                                                        <Border.Style>
+                                                            <Style TargetType="Border">
+                                                                <Setter Property="Background" Value="{DynamicResource App.Brush.DangerContainer}" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsKeep}" Value="True">
+                                                                        <Setter Property="Background" Value="{DynamicResource App.Brush.SuccessContainer}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Border.Style>
+                                                        <TextBlock Text="{Binding ActionText}" FontSize="12" FontWeight="Medium">
+                                                            <TextBlock.Style>
+                                                                <Style TargetType="TextBlock">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.DangerContainer.Foreground}" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsKeep}" Value="True">
+                                                                            <Setter Property="Foreground" Value="{DynamicResource App.Brush.SuccessContainer.Foreground}" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </TextBlock.Style>
+                                                        </TextBlock>
+                                                    </Border>
+                                                    <StackPanel VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Text}" />
+                                                        <TextBlock Text="{Binding Note}" Style="{StaticResource Hint}" Margin="0"
+                                                                   Visibility="{Binding Note, Converter={StaticResource EmptyToVis}, ConverterParameter=Invert}" />
+                                                    </StackPanel>
+                                                </DockPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="{DynamicResource Rules2.Empty}" Style="{StaticResource Hint}"
+                                           Visibility="{Binding Rules.Count, Converter={StaticResource ZeroToVis}}" />
+                                <WrapPanel Margin="0,8,0,0">
+                                    <ComboBox ItemsSource="{Binding RuleActions}" SelectedItem="{Binding NewRuleAction}" DisplayMemberPath="Label" Width="150" Margin="0,0,12,8"
+                                              materialDesign:HintAssist.Hint="{DynamicResource Rules2.Action}" />
+                                    <ComboBox ItemsSource="{Binding RuleKinds}" SelectedItem="{Binding NewRuleKind}" DisplayMemberPath="Label" Width="200" Margin="0,0,12,8"
+                                              materialDesign:HintAssist.Hint="{DynamicResource Rules2.Kind}" />
+                                    <TextBox Text="{Binding NewRuleValue, UpdateSourceTrigger=PropertyChanged}" Width="240" Margin="0,0,12,8"
+                                             materialDesign:HintAssist.Hint="{DynamicResource Rules2.Value}" materialDesign:HintAssist.HelperText="{Binding NewRuleHint}" />
+                                    <TextBox Text="{Binding NewRuleNote, UpdateSourceTrigger=PropertyChanged}" Width="200" Margin="0,0,12,8"
+                                             materialDesign:HintAssist.Hint="{DynamicResource Rules.Note}" />
+                                    <Button Style="{StaticResource SecondaryButton}" Command="{Binding AddRuleCommand}" VerticalAlignment="Center"
+                                            Content="{DynamicResource Rules2.Add}" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </materialDesign:Card>
+
                         <materialDesign:Card Style="{StaticResource Card}">
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal">

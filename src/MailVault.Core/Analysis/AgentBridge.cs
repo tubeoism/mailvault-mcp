@@ -28,7 +28,7 @@ public sealed class AgentBridge(Repository repo, Func<string>? channel = null)
     public sealed record ClaimedThread(long ThreadId, string Group, string Entity, int EmailCount, IReadOnlyList<long> EmailIds, string Prompt);
     public sealed record ClaimResult(string Instructions, IReadOnlyList<ClaimedThread> Threads, int RemainingPending);
 
-    public string Instructions => AnalysisPrompt.BuildSystemPrompt(_analysis.Threshold) + """
+    public string Instructions => AnalysisPrompt.BuildSystemPrompt(_analysis.Threshold, AnalysisRubric.Load(repo)) + """
 
         Workflow: for EACH thread below, read its Prompt, then call submit_analysis (MCP) or
         `mailvault-mcp submit --thread <ThreadId>` (CLI, JSON on stdin) with a JSON object:

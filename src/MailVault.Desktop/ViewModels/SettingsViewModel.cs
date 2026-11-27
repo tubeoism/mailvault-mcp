@@ -15,7 +15,18 @@ public sealed partial class KeepLevelRow : ObservableObject
     public string Description => Loc.T($"Keep.Level{Score}.Desc");
     [ObservableProperty, NotifyPropertyChangedFor(nameof(OutcomeText))] public partial bool IsKept { get; set; }
     public string OutcomeText => Loc.T(IsKept ? "Keep.Outcome.Keep" : "Keep.Outcome.Delete");
+
+    /// <summary>The owner's own wording of this level for the AI (empty = built-in criteria).</summary>
+    [ObservableProperty] public partial string Custom { get; set; } = "";
 }
+
+/// <summary>One retention rule as shown in the settings.</summary>
+public sealed record RetentionRuleRow(long Id, string ActionText, bool IsKeep, string KindText, string Value, string? Note)
+{
+    public string Text => string.IsNullOrEmpty(Value) ? KindText : $"{KindText}: {Value}";
+}
+
+public sealed record RuleChoice(string Value, string Label);
 
 public sealed record ThemeOption(ThemeMode Value, string Label);
 public sealed record LanguageOption(string Value, string Label);
@@ -60,6 +71,18 @@ public sealed partial class SettingsViewModel : ObservableObject
     public IReadOnlyList<KeepLevelRow> Levels { get; } = [.. Enumerable.Range(1, 5).Reverse().Select(i => new KeepLevelRow { Score = i })];
     public string ThresholdSummary => Loc.F("Keep.Summary", Threshold);
 
+    // criteria for the AI and the owner's own rules
+    [ObservableProperty] public partial string ExtraCriteria { get; set; } = "";
+    public System.Collections.ObjectModel.ObservableCollection<RetentionRuleRow> Rules { get; } = [];
+    public IReadOnlyList<RuleChoice> RuleActions { get; } = [new("KEEP", Loc.T("Rules2.Action.KEEP")), new("DELETE", Loc.T("Rules2.Action.DELETE"))];
+    public IReadOnlyList<RuleChoice> RuleKinds { get; } =
+        [.. Core.Analysis.RetentionRules.Kinds.Select(k => new RuleChoice(k, Loc.T("Rules2.Kind." + k)))];
+    [ObservableProperty] public partial RuleChoice? NewRuleAction { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(NewRuleHint))] public partial RuleChoice? NewRuleKind { get; set; }
+    [ObservableProperty] public partial string NewRuleValue { get; set; } = "";
+    [ObservableProperty] public partial string NewRuleNote { get; set; } = "";
+    public string NewRuleHint => Loc.T("Rules2.Hint." + (NewRuleKind?.Value ?? "group"));
+
     public SettingsViewModel(AppState state, IUiDialogs ui, ThemeService theme, AssistantViewModel assistant, SearchViewModel search,
         IngestViewModel ingest, ExportViewModel export)
     {
@@ -70,6 +93,11 @@ public sealed partial class SettingsViewModel : ObservableObject
         _export = export;
         Assistant = assistant;
         Search = search;
+        foreach (var l in Levels)
+            l.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(KeepLevelRow.Custom) && !_loading) KeepDirty = true;
+            };
         state.WorkspaceChanged += Refresh;
         Refresh();
     }
@@ -86,6 +114,11 @@ public sealed partial class SettingsViewModel : ObservableObject
         Theme = Themes.FirstOrDefault(t => t.Value == _theme.Mode) ?? Themes[0];
         Threshold = int.TryParse(repo.GetSetting("ai.threshold"), out var t) && t is >= 1 and <= 5 ? t : 3;
         KeepColdTier = !WorkspaceSettings.GetBool(repo, WorkspaceSettings.PurgeEnabled);
+        foreach (var l in Levels) l.Custom = repo.GetSetting(WorkspaceSettings.RubricLevel(l.Score)) ?? "";
+        ExtraCriteria = repo.GetSetting(WorkspaceSettings.RubricExtra) ?? "";
+        NewRuleAction ??= RuleActions[0];
+        NewRuleKind ??= RuleKinds[0];
+        LoadRules();
         UpdateLevels();
         KeepDirty = false;
         _loading = false;
@@ -106,6 +139,60 @@ public sealed partial class SettingsViewModel : ObservableObject
     partial void OnKeepColdTierChanged(bool value)
     {
         if (!_loading) KeepDirty = true;
+    }
+
+    partial void OnExtraCriteriaChanged(string value)
+    {
+        if (!_loading) KeepDirty = true;
+    }
+
+    private void LoadRules()
+    {
+        Rules.Clear();
+        foreach (var r in Core.Analysis.RetentionRules.List(_state.Repo))
+        {
+            var keep = r.Action == Core.Domain.Disposition.Keep;
+            var value = r.Kind == "group" ? Loc.T("Group." + r.Value switch { "CLIENT" => "Client", "PROJECT" => "Project", _ => "Internal" }) : r.Value;
+            Rules.Add(new RetentionRuleRow(r.Id, Loc.T("Rules2.Action." + (keep ? "KEEP" : "DELETE")), keep, Loc.T("Rules2.Kind." + r.Kind), value, r.Note));
+        }
+    }
+
+    /// <summary>Adds a rule; it is applied at once to every scored email.</summary>
+    [RelayCommand]
+    private void AddRule()
+    {
+        if (NewRuleAction is null || NewRuleKind is null) return;
+        try
+        {
+            new Core.Agent.WorkspaceOperations(_state.Repo, _state.Workspace)
+                .SetRetentionRule(NewRuleAction.Value, NewRuleKind.Value, NewRuleValue, NewRuleNote);
+        }
+        catch (ArgumentException ex)
+        {
+            _ui.Error(Loc.T("Rules2.Title"), ex.Message);
+            return;
+        }
+        NewRuleValue = "";
+        NewRuleNote = "";
+        LoadRules();
+        _ui.Info("", Loc.T("Rules2.Added"));
+    }
+
+    [RelayCommand]
+    private void RemoveRule(RetentionRuleRow? row)
+    {
+        if (row is null || !_ui.Confirm(Loc.T("Rules2.Title"), Loc.F("Rules2.RemoveConfirm", row.Text))) return;
+        Core.Analysis.RetentionRules.Remove(_state.Repo, row.Id);
+        LoadRules();
+    }
+
+    /// <summary>Back to the built-in criteria for the AI.</summary>
+    [RelayCommand]
+    private void ResetCriteria()
+    {
+        foreach (var l in Levels) l.Custom = "";
+        ExtraCriteria = "";
+        KeepDirty = true;
     }
 
     /// <summary>The theme applies at once.</summary>
@@ -159,11 +246,24 @@ public sealed partial class SettingsViewModel : ObservableObject
             repo.SetSetting("ai.threshold", text);
             repo.ApplyThreshold(value);
         }
-        if (!SaveSettings(new Dictionary<string, string?> { [WorkspaceSettings.PurgeEnabled] = KeepColdTier ? "false" : "true" })) return;
+        var before = Core.Analysis.AnalysisPrompt.EffectiveVersion(Core.Analysis.AnalysisRubric.Load(repo));
+        var values = new Dictionary<string, string?>
+        {
+            [WorkspaceSettings.PurgeEnabled] = KeepColdTier ? "false" : "true",
+            [WorkspaceSettings.RubricExtra] = ExtraCriteria,
+        };
+        foreach (var l in Levels) values[WorkspaceSettings.RubricLevel(l.Score)] = l.Custom;
+        if (!SaveSettings(values)) return;
+        var criteriaChanged = before != Core.Analysis.AnalysisPrompt.EffectiveVersion(Core.Analysis.AnalysisRubric.Load(repo));
         SetupStatus.Acknowledge(repo, SetupStatus.Threshold, "done");
         SetupStatus.Acknowledge(repo, SetupStatus.Retention, "done");
         KeepDirty = false;
         _ui.Info("", Loc.T("Settings.Saved"));
+        if (criteriaChanged && repo.GetStats().ThreadsAnalyzed > 0 && _ui.Confirm(Loc.T("Criteria.Title"), Loc.T("Criteria.Rescore")))
+        {
+            var n = new Core.Agent.WorkspaceOperations(repo, _state.Workspace).RequeueOtherCriteria();
+            _ui.Info("", Loc.F("Criteria.Requeued", n));
+        }
     }
 
     private bool SaveSettings(Dictionary<string, string?> values)

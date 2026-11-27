@@ -600,7 +600,7 @@
     <sys:String x:Key="Help.Rules.Title">Phân nhóm</sys:String>
     <sys:String x:Key="Help.Rules.Body" xml:space="preserve">Mỗi cuộc hội thoại được xếp vào một nhóm:&#10;• Khách hàng: có người của khách hàng tham gia.&#10;• Dự án: thuộc một dự án đơn lẻ (M&amp;A, DD…) hoặc dự án nội bộ.&#10;• Nội bộ: chỉ người trong công ty, xếp theo chủ đề.&#10;&#10;Cách làm nhanh: mở tab "Phát hiện tên miền", bấm "Quét danh sách", gắn nhãn cho các tên miền hay gặp, rồi bấm "Áp dụng nhãn".&#10;&#10;Sau khi lưu quy tắc, bấm "Phân nhóm lại" ở trang Nguồn &amp; Quét để áp dụng.</sys:String>
     <sys:String x:Key="Help.ManualGroup.Title">Nhóm gán tay</sys:String>
-    <sys:String x:Key="Help.ManualGroup.Body" xml:space="preserve">Khi quy tắc xếp sai, bạn có thể tự chọn nhóm cho một cuộc hội thoại (Khách hàng, Dự án hoặc Nội bộ, kèm tên).&#10;&#10;Thứ tự ưu tiên khi xếp nhóm:&#10;1. Nhóm gán tay&#10;2. Dự án đơn lẻ (theo từ khóa, hoặc bên liên quan trong thời gian dự án)&#10;3. Khách hàng (theo tên miền hoặc địa chỉ)&#10;4. Dự án nội bộ&#10;5. Nội bộ (theo chủ đề)&#10;&#10;Nhóm gán tay không bao giờ bị quy tắc ghi đè, kể cả khi phân nhóm lại. Muốn dùng lại quy tắc, bấm dấu × trên nhãn "Nhóm gán tay".</sys:String>
+    <sys:String x:Key="Help.ManualGroup.Body" xml:space="preserve">Khi quy tắc xếp sai, bấm "Đổi nhóm…" ở trang Duyệt thủ công để tự chọn nhóm cho cuộc hội thoại (Khách hàng, Dự án hoặc Nội bộ, kèm tên và ghi chú).&#10;&#10;Thứ tự ưu tiên khi xếp nhóm:&#10;1. Nhóm gán tay&#10;2. Dự án đơn lẻ (theo từ khóa, hoặc bên liên quan trong thời gian dự án)&#10;3. Khách hàng (theo tên miền hoặc địa chỉ)&#10;4. Dự án nội bộ&#10;5. Nội bộ (theo chủ đề)&#10;&#10;Nhóm gán tay không bao giờ bị quy tắc ghi đè, kể cả khi phân nhóm lại. Muốn dùng lại quy tắc, bấm dấu × trên nhãn "Nhóm gán tay".</sys:String>
     <sys:String x:Key="Help.Ai.Title">AI phân tích làm gì</sys:String>
     <sys:String x:Key="Help.Ai.Body" xml:space="preserve">AI đọc từng cuộc hội thoại và:&#10;• viết tóm tắt và các ý chính;&#10;• chấm mỗi email từ 1 đến 5 theo mức quan trọng.&#10;&#10;Điểm này quyết định email được GIỮ hay XÓA (theo Mức giữ email). Từ đó:&#10;• Xuất dữ liệu chỉ lấy email GIỮ;&#10;• Dọn dẹp chỉ xóa email XÓA;&#10;• Tìm kiếm ẩn email XÓA.&#10;&#10;App không tự gọi AI. Việc phân tích chạy trong Claude Desktop, Claude Code hoặc Antigravity:&#10;1. Cài đặt → Kết nối AI → Cài đặt cho công cụ của bạn, rồi khởi động lại công cụ.&#10;2. Trong công cụ đó, gõ: "Dùng Mail Vault phân tích 10 cuộc hội thoại nhóm khách hàng".&#10;Kết quả ghi về app ngay sau mỗi cuộc. Cuộc nào có email mới chỉ gửi phần mới.</sys:String>
     <sys:String x:Key="Help.Review.Title">Duyệt thủ công</sys:String>
@@ -647,4 +647,69 @@
     <sys:String x:Key="Sources.Removed">Đã gỡ {0} khỏi danh sách. File gốc vẫn còn nguyên.</sys:String>
     <sys:String x:Key="Sources.NothingAdded">Không có mục mới: đã có trong danh sách hoặc không phải file .pst/.ost.</sys:String>
     <sys:String x:Key="Sources.WorkspaceInside">Không thể thêm {0}: thư mục làm việc đang nằm bên trong nó. Nguồn chỉ được đọc, nên hãy chuyển thư mục làm việc ra chỗ khác trước (Cài đặt → Chung).</sys:String>
+    <sys:String x:Key="Criteria.Title">Tiêu chí chấm điểm của AI</sys:String>
+    <sys:String x:Key="Criteria.Help">Mặc định AI dùng thang ở trên. Bạn có thể viết lại ý nghĩa của từng mức hoặc thêm tiêu chí riêng của công ty; AI sẽ chấm theo đó từ lần phân tích tới.</sys:String>
+    <sys:String x:Key="Criteria.Edit">Tùy chỉnh tiêu chí cho AI</sys:String>
+    <sys:String x:Key="Criteria.LevelHelper">Để trống = dùng tiêu chí mặc định của mức này.</sys:String>
+    <sys:String x:Key="Criteria.Extra">Tiêu chí bổ sung (mỗi dòng một ý)</sys:String>
+    <sys:String x:Key="Criteria.ExtraHelper">Ví dụ: "Email có tờ khai thuế đã nộp luôn được 5 điểm."</sys:String>
+    <sys:String x:Key="Criteria.Reset">Dùng lại tiêu chí mặc định</sys:String>
+    <sys:String x:Key="Criteria.Rescore" xml:space="preserve">Tiêu chí đã thay đổi. Chấm lại các cuộc hội thoại đã phân tích theo tiêu chí mới?&#10;&#10;Chúng sẽ được đưa lại vào hàng chờ của AI. Các quyết định GIỮ/XÓA bạn đã chọn tay vẫn được giữ.</sys:String>
+    <sys:String x:Key="Criteria.Requeued">Đã đưa {0:N0} cuộc hội thoại vào hàng chờ để AI chấm lại.</sys:String>
+    <sys:String x:Key="Rules2.Title">Quy tắc luôn giữ / luôn xóa</sys:String>
+    <sys:String x:Key="Rules2.Help">App tự áp các quy tắc này, không cần AI. Thứ tự quyết định: chọn tay → quy tắc → điểm AI. Khi hai quy tắc trái nhau, "Luôn giữ" thắng.</sys:String>
+    <sys:String x:Key="Rules2.Empty">Chưa có quy tắc nào.</sys:String>
+    <sys:String x:Key="Rules2.Action">Hành động</sys:String>
+    <sys:String x:Key="Rules2.Action.KEEP">Luôn giữ</sys:String>
+    <sys:String x:Key="Rules2.Action.DELETE">Luôn xóa</sys:String>
+    <sys:String x:Key="Rules2.Kind">Điều kiện</sys:String>
+    <sys:String x:Key="Rules2.Kind.group">Nhóm</sys:String>
+    <sys:String x:Key="Rules2.Kind.client">Khách hàng</sys:String>
+    <sys:String x:Key="Rules2.Kind.project">Dự án</sys:String>
+    <sys:String x:Key="Rules2.Kind.sender">Người gửi</sys:String>
+    <sys:String x:Key="Rules2.Kind.subject">Tiêu đề có chữ</sys:String>
+    <sys:String x:Key="Rules2.Kind.attachment">Có tệp đính kèm</sys:String>
+    <sys:String x:Key="Rules2.Value">Giá trị</sys:String>
+    <sys:String x:Key="Rules2.Hint.group">CLIENT, PROJECT hoặc INTERNAL</sys:String>
+    <sys:String x:Key="Rules2.Hint.client">Tên khách hàng như trong quy tắc phân nhóm</sys:String>
+    <sys:String x:Key="Rules2.Hint.project">Tên dự án như trong quy tắc phân nhóm</sys:String>
+    <sys:String x:Key="Rules2.Hint.sender">Địa chỉ (a@abc.vn) hoặc tên miền (abc.vn)</sys:String>
+    <sys:String x:Key="Rules2.Hint.subject">Từ trong tiêu đề, gõ không dấu cũng được</sys:String>
+    <sys:String x:Key="Rules2.Hint.attachment">Đuôi tệp như "pdf, docx"; để trống = mọi tệp</sys:String>
+    <sys:String x:Key="Rules2.Add">Thêm quy tắc</sys:String>
+    <sys:String x:Key="Rules2.Added">Đã thêm quy tắc và áp dụng cho các email đã chấm điểm.</sys:String>
+    <sys:String x:Key="Rules2.Remove">Xóa quy tắc</sys:String>
+    <sys:String x:Key="Rules2.RemoveConfirm">Xóa quy tắc "{0}"? Các email nó quyết định sẽ quay về theo điểm AI.</sys:String>
+    <sys:String x:Key="ManualGroup.Open">Đổi nhóm…</sys:String>
+    <sys:String x:Key="ManualGroup.Title">Đổi nhóm bằng tay</sys:String>
+    <sys:String x:Key="ManualGroup.Help">Chọn nhóm đúng cho cuộc hội thoại này. Nhóm gán tay luôn được ưu tiên và không bị quy tắc ghi đè, kể cả khi phân nhóm lại.</sys:String>
+    <sys:String x:Key="ManualGroup.Group">Nhóm</sys:String>
+    <sys:String x:Key="ManualGroup.Name">Khách hàng / dự án / chủ đề</sys:String>
+    <sys:String x:Key="ManualGroup.NameHelp">Chọn trong danh sách hoặc gõ tên mới.</sys:String>
+    <sys:String x:Key="ManualGroup.Note">Ghi chú (vì sao đổi)</sys:String>
+    <sys:String x:Key="ManualGroup.NeedName">Hãy nhập tên khách hàng hoặc dự án.</sys:String>
+    <sys:String x:Key="ManualGroup.Done">Đã đổi nhóm.</sys:String>
+    <sys:String x:Key="Review.TabSummary">Tóm tắt</sys:String>
+    <sys:String x:Key="Review.TabInsight">Insight</sys:String>
+    <sys:String x:Key="Review.NoInsight">Chưa có insight cho cuộc hội thoại này. Insight là lượt AI thứ hai, làm cho các cuộc đã chấm điểm và có email GIỮ. Nhờ trợ lý AI: "Dùng Mail Vault rút insight cho các cuộc hội thoại đã chấm điểm".</sys:String>
+    <sys:String x:Key="Review.NotAnalysedShort">Chưa được AI phân tích.</sys:String>
+    <sys:String x:Key="Review.ByRule">Theo quy tắc luôn giữ / luôn xóa</sys:String>
+    <sys:String x:Key="Review.AgentTip">Công cụ AI đã phân tích cuộc hội thoại này</sys:String>
+    <sys:String x:Key="Disp.KeepRule">GIỮ · quy tắc</sys:String>
+    <sys:String x:Key="Disp.DeleteRule">XÓA · quy tắc</sys:String>
+    <sys:String x:Key="Insight.Issue">Vấn đề</sys:String>
+    <sys:String x:Key="Insight.Approach">Cách xử lý</sys:String>
+    <sys:String x:Key="Insight.Outcome">Kết quả</sys:String>
+    <sys:String x:Key="Insight.Facts">Các mốc chính</sys:String>
+    <sys:String x:Key="Insight.OpenCited">Mở email được trích dẫn</sys:String>
+    <sys:String x:Key="Fact.Kind.decision">Quyết định</sys:String>
+    <sys:String x:Key="Fact.Kind.commitment">Cam kết</sys:String>
+    <sys:String x:Key="Fact.Kind.deadline">Hạn chót</sys:String>
+    <sys:String x:Key="Fact.Kind.fee">Phí</sys:String>
+    <sys:String x:Key="Fact.Kind.position">Lập trường</sys:String>
+    <sys:String x:Key="Fact.Kind.dispute_signal">Dấu hiệu tranh chấp</sys:String>
+    <sys:String x:Key="Fact.Kind.legal_ref">Căn cứ pháp lý</sys:String>
+    <sys:String x:Key="Fact.Kind.deliverable">Sản phẩm bàn giao</sys:String>
+    <sys:String x:Key="Help.Criteria.Title">Tiêu chí và quy tắc giữ email</sys:String>
+    <sys:String x:Key="Help.Criteria.Body" xml:space="preserve">Có hai cách tùy biến việc giữ email:&#10;&#10;1. Tiêu chí cho AI: viết lại ý nghĩa của từng mức 1–5, hoặc thêm tiêu chí riêng (vd. "email có tờ khai thuế đã nộp luôn 5 điểm"). AI dùng tiêu chí mới từ lần phân tích tới; app hỏi có muốn chấm lại các cuộc đã phân tích không.&#10;&#10;2. Quy tắc luôn giữ / luôn xóa: app tự áp, không cần AI, theo nhóm, khách hàng, dự án, người gửi, chữ trong tiêu đề hoặc tệp đính kèm. Ví dụ: luôn giữ mọi email của khách hàng ABC; luôn xóa bản tin từ news@delta.vn.&#10;&#10;Thứ tự quyết định cho mỗi email: chọn tay → quy tắc → điểm AI so với mức giữ. Khi hai quy tắc trái nhau, "Luôn giữ" thắng. Email đang giữ pháp lý không bao giờ bị dọn.</sys:String>
 </ResourceDictionary>

@@ -51,7 +51,7 @@ public sealed class SemanticService(Repository repo, IEmbeddingProvider? provide
     private const string Eligible = """
         EXISTS (SELECT 1 FROM emails e WHERE e.thread_id = t.id AND e.purged = 0)
         AND NOT (EXISTS (SELECT 1 FROM assessments x WHERE x.thread_id = t.id)
-                 AND NOT EXISTS (SELECT 1 FROM assessments x WHERE x.thread_id = t.id AND COALESCE(x.override_disposition, x.ai_disposition) = 0))
+                 AND NOT EXISTS (SELECT 1 FROM assessments x WHERE x.thread_id = t.id AND COALESCE(x.override_disposition, x.rule_disposition, x.ai_disposition) = 0))
         """;
 
     public SemanticProgress Progress()

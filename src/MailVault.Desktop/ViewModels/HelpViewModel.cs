@@ -20,7 +20,7 @@ public sealed partial class HelpViewModel : ObservableObject
     public IReadOnlyList<HelpTopic> Topics { get; } =
     [
         new("Start"), new("Overview"), new("Sources"), new("Rules"), new("ManualGroup"), new("Ai"), new("Review"), new("Insight"),
-        new("Export"), new("Search"), new("Profiles"), new("Evidence"), new("Workspace"), new("Keep"), new("Retention"),
+        new("Criteria"), new("Export"), new("Search"), new("Profiles"), new("Evidence"), new("Workspace"), new("Keep"), new("Retention"),
         new("Connect"), new("Advanced"),
     ];
 
