@@ -62,6 +62,10 @@ docs/design/              Thiết kế "Email Knowledge Vault" (lộ trình GĐ0
   - Bằng chứng: SHA-256 của `.eml` được ghi ngay khi file được viết (`emails.eml_sha256`); không sửa file trong `store/` sau đó.
     Email thuộc legal hold đang mở (`Repository.HeldSql`) không bao giờ bị purge; hold chỉ được release (không xoá), release
     và gỡ khỏi hold là ghi hai pha qua MCP. Gói bằng chứng không bao giờ ghi vào thư mục nguồn (`WorkspaceGuard`).
+  - Tri thức: lượt insight (`Knowledge/InsightService`) tách khỏi chấm điểm, có `InsightService.Version` riêng — đổi prompt
+    insight thì nâng nó (không nâng `AnalysisPrompt.Version`). Mọi fact phải dẫn `EmailId` thuộc luồng; mọi trích dẫn trong hồ sơ
+    phải thuộc phạm vi đối tượng (`ProfileService.Submit` kiểm tra). Lưu hồ sơ luôn giữ bản trước trong `profile_versions`.
+    Truy vấn Dapper có cột tính toán thì map vào lớp có setter (`Knowledge/Rows`), không map thẳng vào record vị trí.
   - Thay đổi schema phải là một migration mới thêm vào cuối `StateDatabase.Migrations`; không sửa migration cũ. DB được tự sao lưu trước khi nâng cấp.
 - Code vendored trong `src/MailVault.Ingestion/Vendor/XstReader` giữ header bản quyền Ms-PL; ghi chú thay đổi trong `THIRD-PARTY-NOTICES.md`.
 

@@ -38,16 +38,20 @@ public sealed class StateDatabase
         return c;
     }
 
-    public void Migrate()
+    public void Migrate() => Migrate(Migrations.Length);
+
+    /// <summary>Migrates up to <paramref name="target"/> (tests build databases of an older version this way).</summary>
+    internal void Migrate(int target)
     {
+        target = Math.Min(target, Migrations.Length);
         var dir = System.IO.Path.GetDirectoryName(Path);
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
         using var c = Open();
         c.Execute("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)");
         var current = c.ExecuteScalar<long?>("SELECT MAX(version) FROM schema_version") ?? 0;
         // An existing database is copied before its schema changes, so a failed or unwanted upgrade can be undone.
-        if (current > 0 && current < Migrations.Length) Backup(c, $"before-v{Migrations.Length}");
-        for (int v = (int)current; v < Migrations.Length; v++)
+        if (current > 0 && current < target) Backup(c, $"before-v{target}");
+        for (int v = (int)current; v < target; v++)
         {
             using var tx = c.BeginTransaction();
             c.Execute(Migrations[v], transaction: tx);
@@ -393,6 +397,100 @@ public sealed class StateDatabase
         CREATE UNIQUE INDEX ux_hold_items ON hold_items(hold_id, kind, COALESCE(email_id, thread_id));
         CREATE INDEX ix_hold_items_email ON hold_items(email_id);
         CREATE INDEX ix_hold_items_thread ON hold_items(thread_id);
+        """,
+        // v10: knowledge. Service lines (the firm's practice areas) and which threads belong to them; a second AI pass
+        // per thread ("insight": issue, approach, outcome, topics, cited facts) searchable through insight_fts; and
+        // profiles of a client / project / service line written by the AI from those insights, with their history.
+        """
+        CREATE TABLE service_lines (
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL,
+            keywords TEXT NOT NULL DEFAULT '',
+            folder_keywords TEXT NOT NULL DEFAULT '',
+            note TEXT
+        );
+        CREATE UNIQUE INDEX ux_service_lines ON service_lines(LOWER(TRIM(name)));
+        CREATE TABLE thread_service_lines (
+            thread_id INTEGER NOT NULL,
+            service_line TEXT NOT NULL,
+            source TEXT NOT NULL CHECK (source IN ('rule','ai','manual')),
+            PRIMARY KEY (thread_id, service_line, source)
+        );
+        CREATE INDEX ix_tsl_line ON thread_service_lines(service_line COLLATE NOCASE);
+
+        ALTER TABLE threads ADD COLUMN insight_status INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE threads ADD COLUMN insight_lease_until TEXT;
+        ALTER TABLE threads ADD COLUMN insight_lease_owner TEXT;
+        CREATE TABLE thread_insights (
+            thread_id INTEGER PRIMARY KEY,
+            issue TEXT NOT NULL,
+            approach TEXT,
+            outcome TEXT,
+            topics TEXT NOT NULL DEFAULT '',
+            facts TEXT NOT NULL DEFAULT '',
+            version TEXT NOT NULL,
+            model TEXT,
+            insight_utc TEXT NOT NULL
+        );
+        CREATE TABLE thread_topics (
+            thread_id INTEGER NOT NULL,
+            topic TEXT NOT NULL,
+            PRIMARY KEY (thread_id, topic)
+        );
+        CREATE INDEX ix_topics_topic ON thread_topics(topic COLLATE NOCASE);
+        CREATE TABLE thread_facts (
+            id INTEGER PRIMARY KEY,
+            thread_id INTEGER NOT NULL,
+            kind TEXT NOT NULL,
+            text TEXT NOT NULL,
+            fact_date TEXT,
+            actor TEXT,
+            email_id INTEGER NOT NULL
+        );
+        CREATE INDEX ix_facts_thread ON thread_facts(thread_id);
+        CREATE VIRTUAL TABLE insight_fts USING fts5(
+            issue, approach, outcome, topics, facts,
+            content='thread_insights', content_rowid='thread_id', tokenize='unicode61 remove_diacritics 2');
+        CREATE TRIGGER insight_fts_ai AFTER INSERT ON thread_insights BEGIN
+            INSERT INTO insight_fts(rowid, issue, approach, outcome, topics, facts)
+            VALUES (new.thread_id, new.issue, new.approach, new.outcome, new.topics, new.facts);
+        END;
+        CREATE TRIGGER insight_fts_ad AFTER DELETE ON thread_insights BEGIN
+            INSERT INTO insight_fts(insight_fts, rowid, issue, approach, outcome, topics, facts)
+            VALUES ('delete', old.thread_id, old.issue, old.approach, old.outcome, old.topics, old.facts);
+        END;
+        CREATE TRIGGER insight_fts_au AFTER UPDATE ON thread_insights BEGIN
+            INSERT INTO insight_fts(insight_fts, rowid, issue, approach, outcome, topics, facts)
+            VALUES ('delete', old.thread_id, old.issue, old.approach, old.outcome, old.topics, old.facts);
+            INSERT INTO insight_fts(rowid, issue, approach, outcome, topics, facts)
+            VALUES (new.thread_id, new.issue, new.approach, new.outcome, new.topics, new.facts);
+        END;
+
+        CREATE TABLE profiles (
+            id INTEGER PRIMARY KEY,
+            kind TEXT NOT NULL CHECK (kind IN ('client','project','service_line')),
+            name TEXT NOT NULL,
+            version INTEGER NOT NULL,
+            generated_utc TEXT NOT NULL,
+            model TEXT,
+            scope_threads INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE UNIQUE INDEX ux_profiles ON profiles(kind, LOWER(TRIM(name)));
+        CREATE TABLE profile_sections (
+            profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            section TEXT NOT NULL,
+            ord INTEGER NOT NULL,
+            markdown TEXT NOT NULL,
+            PRIMARY KEY (profile_id, section)
+        );
+        CREATE TABLE profile_versions (
+            id INTEGER PRIMARY KEY,
+            profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            version INTEGER NOT NULL,
+            generated_utc TEXT NOT NULL,
+            model TEXT,
+            content_json TEXT NOT NULL
+        );
         """,
     ];
 }

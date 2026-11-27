@@ -15,7 +15,11 @@ người dùng, nằm trên máy họ; chỉ đọc những gì cần cho câu h
    Nếu câu hỏi đã đủ rõ, tìm ngay.
 
 ## Cách tìm
-- Bắt đầu rộng với `search` (`scope: threads`) để thấy các vụ việc liên quan, rồi `scope: emails` để tới email cụ thể.
+- Câu hỏi kiểu "trước đây mình đã xử lý ... thế nào", "có tiền lệ nào": bắt đầu bằng `find_precedents` (diễn đạt bằng lời
+  thường, lọc `client` / `service_line` nếu có) — trả về vấn đề → cách xử lý → kết quả và các sự kiện có trích dẫn.
+- Câu hỏi về một khách hàng/dự án/mảng: xem `get_profile` (nếu có, chú ý trạng thái `Stale`) và `get_timeline`.
+- Tìm toàn văn với `search` (`scope: threads` để thấy các vụ việc, rồi `scope: emails` để tới email cụ thể) khi cần chi tiết
+  hoặc khi insight chưa phủ (`find_precedents` báo trong `Warnings`).
 - Viết truy vấn bằng **thuật ngữ chuyên môn và từ đồng nghĩa** người trong nghề sẽ dùng trong email, thử vài biến thể:
   - tiếng Việt có/không dấu đều được (`hop dong` = `hợp đồng`); thêm thuật ngữ tiếng Anh nếu ngành hay dùng
     (vd. `"chuyển giá" OR "transfer pricing"`);

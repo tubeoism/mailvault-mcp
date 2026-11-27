@@ -58,6 +58,14 @@ kho lớn) → `get_job`. Email mới được đưa vào chỉ mục tự độ
 - Người dùng muốn để sau: `mark_setup_step` (`step: projects`, `state: skipped`). Xong: `state: done`.
 - Chi tiết: xem `references/engagements.md`.
 
+### 5b. `service_lines` — Mảng dịch vụ (tuỳ chọn, nên làm)
+Mảng dịch vụ (thuế TNDN, GTGT, chuyển giá, kiểm toán, M&A…) giúp lọc tra cứu và lập hồ sơ theo mảng.
+- `list_service_lines` → nếu trống, trình bày danh sách `Suggested` dạng bảng (tên · từ khoá) và hỏi người dùng giữ/bỏ/sửa/thêm
+  mảng nào cho phù hợp với công ty.
+- Với từng mảng được duyệt: `upsert_service_line` (từ khoá ngăn cách bằng dấu phẩy, gõ không dấu cũng được). Báo số luồng
+  khớp sau mỗi mảng; nếu quá nhiều/quá ít, gợi ý chỉnh từ khoá.
+- Người dùng muốn để sau: `mark_setup_step` (`service_lines`, `skipped`).
+
 ### 6. `threshold` — Ngưỡng giữ email
 Giải thích thang điểm AI 1–5 (5 = tài liệu then chốt, 1 = rác/thông báo) và ngưỡng: điểm ≥ ngưỡng → KEEP.
 Đề xuất mặc định **3**; ngưỡng 2 nếu muốn giữ nhiều để làm kho tri thức/bằng chứng.

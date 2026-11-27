@@ -39,6 +39,33 @@ public static partial class SearchQuery
         return sb.ToString();
     }
 
+    private static readonly HashSet<string> StopWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "và", "của", "là", "có", "cho", "các", "những", "được", "với", "trong", "không", "thì", "này", "đã", "về", "khi", "như",
+        "để", "một", "nào", "gì", "thế", "sao", "ta", "mình", "chúng", "tôi", "bạn", "anh", "chị", "em", "đó", "ra", "làm", "hay",
+        "the", "a", "an", "of", "to", "and", "in", "for", "is", "on", "how", "what", "did", "we", "our", "with", "about", "was", "were",
+    };
+
+    /// <summary>
+    /// For a question in natural language: any of its words may match (OR), ranked by BM25, ignoring very common words.
+    /// "Phrases" are kept as phrases.
+    /// </summary>
+    public static string BuildAny(string? input)
+    {
+        if (string.IsNullOrWhiteSpace(input)) throw new ArgumentException("Ask something to look for.");
+        var items = new List<string>();
+        foreach (Match m in Token().Matches(input.Trim()))
+        {
+            var raw = m.Value.TrimStart('-');
+            if (raw == "OR" || StopWords.Contains(raw.Trim('"', '?', '.', ',', '!', ':', ';'))) continue;
+            var trimmed = raw.StartsWith('"') ? raw : raw.Trim('?', '.', ',', '!', ':', ';', '(', ')');
+            if (trimmed.Length < 2) continue;
+            if (Item(trimmed) is { } item && !items.Contains(item)) items.Add(item);
+        }
+        if (items.Count == 0) throw new ArgumentException("The question has no searchable words.");
+        return string.Join(" OR ", items);
+    }
+
     private static string? Item(string raw)
     {
         var prefix = raw.EndsWith('*');

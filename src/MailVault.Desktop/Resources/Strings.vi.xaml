@@ -462,4 +462,43 @@
     <sys:String x:Key="Search.Held">Đã giữ {0} trong "{1}".</sys:String>
     <sys:String x:Key="Search.AlreadyHeld">Mục này đã có trong "{0}".</sys:String>
     <sys:String x:Key="Export.HeldNote">Email trong hồ sơ giữ pháp lý không bao giờ bị dọn.</sys:String>
+
+    <!-- Profiles -->
+    <sys:String x:Key="Nav.Profiles">Hồ sơ</sys:String>
+    <sys:String x:Key="Profiles.Title">Hồ sơ</sys:String>
+    <sys:String x:Key="Profiles.Subtitle">Hồ sơ khách hàng, dự án và mảng dịch vụ do trợ lý AI viết từ kho email — tổng quan, dòng thời gian, đầu mối, vấn đề thường gặp, cách xử lý đã dùng, rủi ro, việc còn mở — có trích dẫn từng email.</sys:String>
+    <sys:String x:Key="Profiles.InsightProgress">Lượt tri thức: {0:N0}/{1:N0} luồng (đã chấm điểm, có email GIỮ) đã có insight.</sys:String>
+    <sys:String x:Key="Profiles.Kind">Loại hồ sơ</sys:String>
+    <sys:String x:Key="Profiles.Kind.client">Khách hàng</sys:String>
+    <sys:String x:Key="Profiles.Kind.project">Dự án</sys:String>
+    <sys:String x:Key="Profiles.Kind.service_line">Mảng dịch vụ</sys:String>
+    <sys:String x:Key="Profiles.Filter">Lọc theo tên</sys:String>
+    <sys:String x:Key="Profiles.Meta">{0:N0} luồng · {1:N0} có insight · gần nhất {2:dd/MM/yyyy}</sys:String>
+    <sys:String x:Key="Profiles.Status.Missing">Chưa có</sys:String>
+    <sys:String x:Key="Profiles.Status.Current">Mới nhất</sys:String>
+    <sys:String x:Key="Profiles.Status.Stale">Cần cập nhật</sys:String>
+    <sys:String x:Key="Profiles.SelectHint">Chọn một khách hàng, dự án hoặc mảng dịch vụ. Hồ sơ được trợ lý AI viết bằng skill mailvault-profile; ứng dụng lưu các phiên bản và cho xuất Markdown.</sys:String>
+    <sys:String x:Key="Profiles.CopyRequest">Sao chép yêu cầu cho AI</sys:String>
+    <sys:String x:Key="Profiles.CopyRequestTip">Sao chép câu yêu cầu lập/cập nhật hồ sơ để dán vào Claude hoặc Antigravity</sys:String>
+    <sys:String x:Key="Profiles.RequestNew">Hãy lập hồ sơ {0} "{1}" bằng skill mailvault-profile của Mail Vault, có trích dẫn email.</sys:String>
+    <sys:String x:Key="Profiles.RequestUpdate">Hãy cập nhật hồ sơ {0} "{1}" bằng skill mailvault-profile của Mail Vault với dữ liệu mới nhất.</sys:String>
+    <sys:String x:Key="Profiles.RequestCopied">Đã sao chép yêu cầu — dán vào trợ lý AI.</sys:String>
+    <sys:String x:Key="Profiles.Export">Xuất Markdown</sys:String>
+    <sys:String x:Key="Profiles.NoProfile">Chưa có hồ sơ. Bấm "Sao chép yêu cầu cho AI" rồi dán vào trợ lý AI để lập hồ sơ.</sys:String>
+    <sys:String x:Key="Profiles.LinesTitle">Mảng dịch vụ</sys:String>
+    <sys:String x:Key="Profiles.LineName">Tên mảng</sys:String>
+    <sys:String x:Key="Profiles.LineKeywords">Từ khoá, ngăn cách bằng dấu phẩy (gõ không dấu cũng được)</sys:String>
+    <sys:String x:Key="Profiles.SaveLine">Lưu mảng</sys:String>
+    <sys:String x:Key="Profiles.RemoveLine">Xoá</sys:String>
+    <sys:String x:Key="Profiles.RemoveLineConfirm">Xoá mảng dịch vụ "{0}" ({1:N0} luồng đang thuộc mảng này)?</sys:String>
+    <sys:String x:Key="Profiles.Suggested">Dùng danh sách gợi ý</sys:String>
+    <sys:String x:Key="Profiles.SuggestedTip">Thêm các mảng dịch vụ phổ biến (thuế, kiểm toán, M&amp;A…) để chỉnh sửa tiếp</sys:String>
+    <sys:String x:Key="Profiles.SuggestedConfirm">Thêm các mảng dịch vụ sau (sửa hoặc xoá được sau)?
+
+{0}</sys:String>
+    <sys:String x:Key="Profiles.SuggestedNone">Các mảng gợi ý đều đã có.</sys:String>
+    <sys:String x:Key="Setup.Step.service_lines">Mảng dịch vụ</sys:String>
+    <sys:String x:Key="Setup.Desc.service_lines">Các mảng như thuế, kiểm toán, M&amp;A để lọc tra cứu và lập hồ sơ theo mảng. Thiết lập ở trang Hồ sơ.</sys:String>
+    <sys:String x:Key="Setup.Step.insights">Lượt tri thức (insight)</sys:String>
+    <sys:String x:Key="Setup.Desc.insights">Trợ lý AI rút ra vấn đề, cách xử lý, kết quả và sự kiện có trích dẫn cho từng luồng — nền cho hồ sơ và tìm tiền lệ.</sys:String>
 </ResourceDictionary>

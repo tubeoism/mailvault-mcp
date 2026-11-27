@@ -226,7 +226,7 @@ public sealed class SearchService(Repository repo)
         public bool Analysed { get; set; }
     }
 
-    internal static DateTime? ParseDay(string? s) =>
+    public static DateTime? ParseDay(string? s) =>
         string.IsNullOrWhiteSpace(s) ? null
         : DateTime.TryParseExact(s.Trim(), ["yyyy-MM-dd", "yyyy-MM", "yyyy"], CultureInfo.InvariantCulture,
             DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var d)

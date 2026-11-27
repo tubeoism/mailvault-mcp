@@ -212,6 +212,7 @@ public sealed class IngestionPipeline(Repository repo, Workspace workspace, IMai
     public void Classify(IProgress<PipelineProgress>? progress, CancellationToken ct)
     {
         ClassifyThreads(repo, null, progress, ct);
+        new Knowledge.ServiceLineService(repo).ApplyRules();   // keyword membership of the service lines follows the threads
         repo.Db.Checkpoint();   // threading/classification rewrite many rows; keep the WAL small for the next open
     }
 

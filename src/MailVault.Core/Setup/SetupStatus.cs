@@ -25,12 +25,15 @@ public sealed record SetupStatusReport(int Done, int Total, bool Complete, Setup
 public static class SetupStatus
 {
     public const string Firm = "firm", InternalDomains = "internal_domains", Scan = "scan", TagDomains = "tag_domains",
-        Projects = "projects", Threshold = "threshold", Retention = "retention", Analysis = "analysis", SearchIndex = "search_index";
+        Projects = "projects", Threshold = "threshold", Retention = "retention", Analysis = "analysis", SearchIndex = "search_index",
+        ServiceLines = "service_lines", Insights = "insights";
 
     public const string OnboardingSkill = "mailvault-onboarding", CurateSkill = "mailvault-curate";
 
     /// <summary>Steps the user confirms explicitly (the others follow from the data).</summary>
-    public static IReadOnlyList<string> Acknowledgeable { get; } = [Projects, Threshold, Retention];
+    public static IReadOnlyList<string> Acknowledgeable { get; } = [Projects, ServiceLines, Threshold, Retention];
+
+    public const string ResearchSkill = "mailvault-research", ProfileSkill = "mailvault-profile";
 
     private static string AckKey(string step) => "setup.ack." + step;
 
@@ -86,6 +89,13 @@ public static class SetupStatus
             rules.Projects.Count > 0 ? $"{rules.Projects.Count} project(s); {stats.Project:N0} project threads." : "None defined.",
             false, true, OnboardingSkill, ["suggest_projects", "upsert_project", "set_project_parties"]));
 
+        var lineCount = new Knowledge.ServiceLineService(repo).Names().Count;
+        var linesAck = Ack(ServiceLines);
+        steps.Add(new(ServiceLines, "Service lines (practice areas)",
+            lineCount > 0 ? SetupStepState.Done : linesAck == "skipped" ? SetupStepState.Skipped : linesAck == "done" ? SetupStepState.Done : SetupStepState.Pending,
+            lineCount > 0 ? $"{lineCount} service line(s) defined." : "None defined: profiles by service line and filtering by practice area are not available.",
+            false, true, OnboardingSkill, ["list_service_lines", "upsert_service_line"]));
+
         steps.Add(new(Threshold, "KEEP threshold",
             Ack(Threshold) == "done" ? SetupStepState.Done : SetupStepState.Pending,
             $"Score >= {WorkspaceSettings.Get(repo, WorkspaceSettings.Threshold)} is kept" + (Ack(Threshold) == "done" ? "." : " (default, not confirmed yet)."),
@@ -108,6 +118,13 @@ public static class SetupStatus
               (stats.ThreadsNeedingUpdate > 0 ? $", {stats.ThreadsNeedingUpdate:N0} need an update" : ""),
             true, false, CurateSkill, ["claim_threads", "submit_analysis", "get_progress"]));
 
+        var ip = new Knowledge.InsightService(repo).Progress();
+        steps.Add(new(Insights, "Knowledge pass (insights) for profiles and precedents",
+            ip.Eligible == 0 ? SetupStepState.Pending : ip.Pending == 0 ? SetupStepState.Done : ip.Failed > 0 ? SetupStepState.Attention : SetupStepState.Pending,
+            ip.Eligible == 0 ? "Runs on analysed threads that keep at least one email."
+            : $"{ip.Done:N0}/{ip.Eligible:N0} threads have an insight" + (ip.Failed > 0 ? $", {ip.Failed:N0} failed" : ""),
+            false, false, CurateSkill, ["claim_insights", "submit_insights"]));
+
         static bool Finished(SetupStep s) => s.State is SetupStepState.Done or SetupStepState.Skipped;
         var required = steps.Where(s => s.Required).ToList();
         var next = steps.FirstOrDefault(s => s.Required && !Finished(s)) ?? steps.FirstOrDefault(s => !Finished(s));
@@ -123,7 +140,7 @@ public static class SetupStatus
         var st = state?.Trim().ToLowerInvariant() switch
         {
             "done" => "done",
-            "skipped" when id == Projects => "skipped",
+            "skipped" when id is Projects or ServiceLines => "skipped",
             "skipped" => throw new ArgumentException($"{id} is required and cannot be skipped."),
             "pending" => null,
             _ => throw new ArgumentException("state must be done, skipped or pending."),
