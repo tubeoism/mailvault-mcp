@@ -2,6 +2,20 @@
 
 All notable changes to Mail Vault CLI. Versions follow SemVer; this file is updated by release.bat.
 
+## v0.4.0 — 2026-11-27
+
+### Features
+- knowledge pass, service lines and cited client/project profiles (23ba0aa)
+- legal holds and verifiable evidence packs (43af8c1)
+- full-text search of the archive with cited results (c1e5927)
+- guided setup with skills, setup status and read-only MCP (937a2f8)
+
+### Fixes
+- write Claude Desktop config to its Claude-Data folder (f0e58f1)
+
+### Other changes
+- design for knowledge vault, evidence and guided MCP skills (2a5ad08)
+
 ## v0.3.0 — 2026-11-18
 
 ### Features
