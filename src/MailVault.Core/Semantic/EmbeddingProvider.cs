@@ -36,7 +36,7 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IDisposable
         var options = new SessionOptions
         {
             GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL,
-            IntraOpNumThreads = Math.Max(1, Environment.ProcessorCount / 2),
+            IntraOpNumThreads = Math.Max(1, Environment.ProcessorCount - 1),
         };
         _session = new InferenceSession(modelFile, options);
         _tokenTypes = _session.InputMetadata.ContainsKey("token_type_ids");

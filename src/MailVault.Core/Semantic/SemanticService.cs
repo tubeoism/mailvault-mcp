@@ -27,7 +27,9 @@ public sealed record HybridHit(ThreadSearchHit Thread, int? KeywordRank, int? Se
 public sealed class SemanticService(Repository repo, IEmbeddingProvider? provider)
 {
     public const string Kind = "thread";
-    public const int RrfK = 60, Candidates = 200, BatchSize = 16, DocumentChars = 2_000;
+    // DocumentChars: cost grows quickly with length (measured on 8 cores: 300 chars ≈ 110 docs/s, 800 ≈ 30, 2000 ≈ 7.5);
+    // subject + the start of the summary carry the topic. Batches are filled from a window sorted by length (less padding).
+    public const int RrfK = 60, Candidates = 200, BatchSize = 16, Window = 128, DocumentChars = 800;
 
     /// <summary>The configured provider, or null with the reason (no model folder set, or it cannot be loaded).</summary>
     public static (IEmbeddingProvider? Provider, string? Problem) Configured(Repository repo)
@@ -80,7 +82,10 @@ public sealed class SemanticService(Repository repo, IEmbeddingProvider? provide
         void Flush()
         {
             if (batch.Count == 0) return;
-            var vectors = p.Embed(batch.Select(b => b.Text).ToList(), query: false);
+            batch.Sort((x, y) => x.Text.Length.CompareTo(y.Text.Length));
+            var vectors = new List<float[]>(batch.Count);
+            for (int s = 0; s < batch.Count; s += BatchSize)
+                vectors.AddRange(p.Embed(batch.Skip(s).Take(BatchSize).Select(b => b.Text).ToList(), query: false));
             using var c = repo.Db.Open();
             using var tx = c.BeginTransaction();
             for (int i = 0; i < batch.Count; i++)
@@ -108,7 +113,7 @@ public sealed class SemanticService(Repository repo, IEmbeddingProvider? provide
             var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..16];
             if (hash == oldHash) { unchanged++; continue; }
             batch.Add((id, text, hash));
-            if (batch.Count >= BatchSize) Flush();
+            if (batch.Count >= Window) Flush();
             if (i % 64 == 0) progress?.Report(new Ingestion.PipelineProgress("embed", "Computing meaning vectors", i, candidates.Count));
         }
         Flush();
