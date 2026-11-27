@@ -1,0 +1,290 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using Dapper;
+using MailVault.Core.Analysis;
+using MailVault.Core.Data;
+using MailVault.Core.Search;
+using MailVault.Core.Text;
+
+namespace MailVault.Core.Semantic;
+
+public sealed record SemanticProgress(bool ModelReady, string? Model, string? Problem, int Eligible, int Embedded, int Pending);
+
+public sealed record SemanticRunResult(int Embedded, int Unchanged, int Remaining, double Seconds);
+
+/// <param name="KeywordRank">Rank in the keyword (BM25) results, 1-based; null when only found by meaning.</param>
+/// <param name="SemanticRank">Rank by meaning, 1-based; null when only found by keywords.</param>
+/// <param name="Similarity">Cosine similarity of the thread to the question (0-1).</param>
+public sealed record HybridHit(ThreadSearchHit Thread, int? KeywordRank, int? SemanticRank, float? Similarity, double Score);
+
+/// <summary>
+/// Search by meaning: each thread (subject, client/project, AI insight or summary, else its first emails) gets one vector
+/// from a local embedding model; a question is embedded the same way and compared by cosine similarity. Combined with the
+/// keyword ranking by Reciprocal Rank Fusion, so exact terms (names, numbers, legal references) and paraphrases both count.
+/// </summary>
+public sealed class SemanticService(Repository repo, IEmbeddingProvider? provider)
+{
+    public const string Kind = "thread";
+    // DocumentChars: cost grows quickly with length (measured on 8 cores: 300 chars ≈ 110 docs/s, 800 ≈ 30, 2000 ≈ 7.5);
+    // subject + the start of the summary carry the topic. Batches are filled from a window sorted by length (less padding).
+    public const int RrfK = 60, Candidates = 200, BatchSize = 16, Window = 128, DocumentChars = 800;
+
+    /// <summary>The configured provider, or null with the reason (no model folder set, or it cannot be loaded).</summary>
+    public static (IEmbeddingProvider? Provider, string? Problem) Configured(Repository repo)
+    {
+        var dir = Setup.WorkspaceSettings.Get(repo, Setup.WorkspaceSettings.SemanticModelDir);
+        if (string.IsNullOrWhiteSpace(dir)) return (null, "No embedding model configured (setting semantic.model_dir).");
+        try { return (OnnxEmbeddingProvider.Open(dir), null); }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IOException or Microsoft.ML.OnnxRuntime.OnnxRuntimeException)
+        {
+            return (null, "The embedding model cannot be loaded: " + ex.Message);
+        }
+    }
+
+    public static SemanticService ForWorkspace(Repository repo) => new(repo, Configured(repo).Provider);
+
+    public bool Ready => provider is not null;
+
+    // Live threads that are not entirely in the cold tier (every assessed email DELETE).
+    private const string Eligible = """
+        EXISTS (SELECT 1 FROM emails e WHERE e.thread_id = t.id AND e.purged = 0)
+        AND NOT (EXISTS (SELECT 1 FROM assessments x WHERE x.thread_id = t.id)
+                 AND NOT EXISTS (SELECT 1 FROM assessments x WHERE x.thread_id = t.id AND COALESCE(x.override_disposition, x.ai_disposition) = 0))
+        """;
+
+    public SemanticProgress Progress()
+    {
+        var problem = provider is null ? Configured(repo).Problem : null;
+        using var c = repo.Db.Open();
+        var eligible = c.ExecuteScalar<int>($"SELECT COUNT(*) FROM threads t WHERE {Eligible}");
+        if (provider is null) return new SemanticProgress(false, null, problem, eligible, 0, eligible);
+        var embedded = c.ExecuteScalar<int>($"SELECT COUNT(*) FROM threads t JOIN embeddings m ON m.kind = @Kind AND m.ref_id = t.id AND m.model = @model WHERE {Eligible}",
+            new { Kind, model = provider.ModelId });
+        return new SemanticProgress(true, provider.ModelId, null, eligible, embedded, eligible - embedded);
+    }
+
+    /// <summary>Embeds the threads with no vector or whose text changed (all, or the first <paramref name="max"/>).</summary>
+    public SemanticRunResult Run(int? max = null, IProgress<Ingestion.PipelineProgress>? progress = null, CancellationToken ct = default)
+    {
+        var p = provider ?? throw new InvalidOperationException(Configured(repo).Problem ?? "No embedding model.");
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        List<(long Id, string? Hash)> candidates;
+        using (var c = repo.Db.Open())
+            candidates = c.Query<(long, string?)>($"""
+                SELECT t.id, m.content_hash FROM threads t
+                LEFT JOIN embeddings m ON m.kind = @Kind AND m.ref_id = t.id AND m.model = @model
+                WHERE {Eligible} ORDER BY m.id IS NOT NULL, t.last_sent_utc DESC
+                """, new { Kind, model = p.ModelId }).ToList();
+        int embedded = 0, unchanged = 0;
+        var batch = new List<(long Id, string Text, string Hash)>();
+        void Flush()
+        {
+            if (batch.Count == 0) return;
+            batch.Sort((x, y) => x.Text.Length.CompareTo(y.Text.Length));
+            var vectors = new List<float[]>(batch.Count);
+            for (int s = 0; s < batch.Count; s += BatchSize)
+                vectors.AddRange(p.Embed(batch.Skip(s).Take(BatchSize).Select(b => b.Text).ToList(), query: false));
+            using var c = repo.Db.Open();
+            using var tx = c.BeginTransaction();
+            for (int i = 0; i < batch.Count; i++)
+            {
+                var (sq, scale) = VectorMath.Quantize(vectors[i]);
+                var q = new byte[sq.Length];
+                Buffer.BlockCopy(sq, 0, q, 0, sq.Length);
+                c.Execute("""
+                    INSERT INTO embeddings(kind, ref_id, model, content_hash, dim, scale, vector, created_utc)
+                    VALUES(@Kind, @id, @model, @hash, @dim, @scale, @vector, @now)
+                    ON CONFLICT(kind, ref_id, model) DO UPDATE SET content_hash=excluded.content_hash, dim=excluded.dim,
+                      scale=excluded.scale, vector=excluded.vector, created_utc=excluded.created_utc
+                    """, new { Kind, id = batch[i].Id, model = p.ModelId, hash = batch[i].Hash, dim = q.Length, scale, vector = q, now = DateTime.UtcNow }, tx);
+            }
+            tx.Commit();
+            embedded += batch.Count;
+            batch.Clear();
+        }
+        for (int i = 0; i < candidates.Count && (max is null || embedded + batch.Count < max); i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var (id, oldHash) = candidates[i];
+            var text = Document(id);
+            if (text is null) continue;
+            var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..16];
+            if (hash == oldHash) { unchanged++; continue; }
+            batch.Add((id, text, hash));
+            if (batch.Count >= Window) Flush();
+            if (i % 64 == 0) progress?.Report(new Ingestion.PipelineProgress("embed", "Computing meaning vectors", i, candidates.Count));
+        }
+        Flush();
+        VectorIndex.Invalidate(repo.Db.Path);
+        if (embedded > 0) repo.RecordAudit("semantic.embed", "threads", "", $"{embedded} vector(s), model {p.ModelId}");
+        return new SemanticRunResult(embedded, unchanged, Progress().Pending, sw.Elapsed.TotalSeconds);
+    }
+
+    /// <summary>The text that represents a thread: what it is about, preferring the AI's reading of it.</summary>
+    internal string? Document(long threadId)
+    {
+        var t = repo.GetThread(threadId);
+        if (t is null) return null;
+        var sb = new StringBuilder();
+        sb.AppendLine(t.Subject);
+        if (t.ClientName is not null || t.ProjectName is not null) sb.AppendLine(string.Join(" · ", new[] { t.ClientName, t.ProjectName }.Where(x => x is not null)));
+        using (var c = repo.Db.Open())
+        {
+            var ins = c.QuerySingleOrDefault<(string Issue, string? Approach, string? Outcome, string Topics)?>(
+                "SELECT issue, approach, outcome, topics FROM thread_insights WHERE thread_id=@threadId", new { threadId });
+            if (ins is { } i)
+            {
+                sb.AppendLine(i.Issue);
+                if (i.Approach is not null) sb.AppendLine(i.Approach);
+                if (i.Outcome is not null) sb.AppendLine(i.Outcome);
+                if (i.Topics.Length > 0) sb.AppendLine(i.Topics);
+                return TextNormalizer.Truncate(sb.ToString(), DocumentChars);
+            }
+        }
+        if (t.ProblemContext is not null)
+        {
+            sb.AppendLine(t.ProblemContext);
+            foreach (var b in AnalysisValidator.ParseExchange(t.ProfessionalExchangeJson)) sb.AppendLine(b);
+            return TextNormalizer.Truncate(sb.ToString(), DocumentChars);
+        }
+        foreach (var e in repo.GetThreadEmails(threadId).Take(3))
+            sb.AppendLine(TextNormalizer.Truncate(e.BodyDelta ?? "", 600));
+        return TextNormalizer.Truncate(sb.ToString(), DocumentChars);
+    }
+
+    /// <summary>Threads closest in meaning to <paramref name="question"/> (best first).</summary>
+    public IReadOnlyList<(long ThreadId, float Similarity)> Nearest(string question, int k = Candidates, IReadOnlySet<long>? within = null)
+    {
+        var p = provider ?? throw new InvalidOperationException(Configured(repo).Problem ?? "No embedding model.");
+        if (string.IsNullOrWhiteSpace(question)) throw new ArgumentException("Ask something to look for.");
+        var q = p.Embed([question], query: true)[0];
+        return VectorIndex.For(repo, p.ModelId).Top(q, k, within);
+    }
+
+    /// <summary>
+    /// Keyword and meaning rankings fused (RRF). With <paramref name="semantic"/> false (or no model) it is the keyword
+    /// ranking; with <paramref name="keyword"/> false, meaning only.
+    /// </summary>
+    public SearchPage<HybridHit> SearchThreads(string query, SearchFilters filters, bool keyword = true, bool semantic = true, int limit = 20, int offset = 0)
+    {
+        semantic &= provider is not null;
+        if (!keyword && !semantic) throw new InvalidOperationException(Configured(repo).Problem ?? "No embedding model.");
+        var search = new SearchService(repo);
+        var kw = new List<ThreadSearchHit>();
+        string fts = "";
+        if (keyword)
+        {
+            try
+            {
+                var page = search.SearchThreads(query, filters, SearchSort.Relevance, Candidates, 0);
+                kw.AddRange(page.Items);
+                fts = page.Query;
+            }
+            catch (ArgumentException) when (semantic) { /* e.g. only excluded words: rely on meaning */ }
+        }
+        var sem = new List<(ThreadSearchHit Hit, float Sim)>();
+        if (semantic)
+        {
+            var near = Nearest(query, Candidates);
+            var hits = search.ThreadHits(near.Select(n => n.ThreadId).ToList(), filters).ToDictionary(h => h.ThreadId);
+            sem.AddRange(near.Where(n => hits.ContainsKey(n.ThreadId)).Select(n => (hits[n.ThreadId], n.Similarity)));
+        }
+        var fused = new Dictionary<long, (ThreadSearchHit Hit, int? K, int? S, float? Sim, double Score)>();
+        for (int i = 0; i < kw.Count; i++)
+            fused[kw[i].ThreadId] = (kw[i], i + 1, null, null, 1.0 / (RrfK + i + 1));
+        for (int i = 0; i < sem.Count; i++)
+        {
+            var (hit, sim) = sem[i];
+            var add = 1.0 / (RrfK + i + 1);
+            fused[hit.ThreadId] = fused.TryGetValue(hit.ThreadId, out var f) ? (f.Hit, f.K, i + 1, sim, f.Score + add) : (hit, null, i + 1, sim, add);
+        }
+        var ordered = fused.Values.OrderByDescending(x => x.Score).ToList();
+        var pageItems = ordered.Skip(Math.Max(0, offset)).Take(Math.Clamp(limit, 1, SearchService.MaxPage)).ToList();
+        var snippets = MeaningSnippets(pageItems.Where(x => string.IsNullOrEmpty(x.Hit.Snippet)).Select(x => x.Hit.ThreadId).ToList());
+        var items = pageItems.Select(x => new HybridHit(
+            string.IsNullOrEmpty(x.Hit.Snippet) && snippets.TryGetValue(x.Hit.ThreadId, out var s) ? x.Hit with { Snippet = s } : x.Hit,
+            x.K, x.S, x.Sim is { } v ? MathF.Round(v, 3) : null, Math.Round(x.Score, 5))).ToList();
+        return new SearchPage<HybridHit>(fts, ordered.Count, Math.Max(0, offset), items, search.IndexComplete);
+    }
+
+    /// <summary>For threads found by meaning only: the start of their insight or AI summary.</summary>
+    private Dictionary<long, string> MeaningSnippets(IReadOnlyList<long> ids)
+    {
+        if (ids.Count == 0) return [];
+        using var c = repo.Db.Open();
+        return c.Query<(long Id, string? Text)>("""
+            SELECT t.id, COALESCE(i.issue, t.problem_context, '') FROM threads t LEFT JOIN thread_insights i ON i.thread_id = t.id WHERE t.id IN @ids
+            """, new { ids }).ToDictionary(x => x.Id, x => "≈ " + TextNormalizer.Truncate((x.Text ?? "").Replace('\n', ' '), 220));
+    }
+}
+
+/// <summary>
+/// The quantised thread vectors of one database and model, kept in memory for brute-force cosine search (about 400 bytes
+/// per thread). Reloaded when the stored vectors change (count or newest timestamp).
+/// </summary>
+internal sealed class VectorIndex
+{
+    private static readonly ConcurrentDictionary<string, VectorIndex> Loaded = new(StringComparer.OrdinalIgnoreCase);
+
+    private readonly long[] _ids;
+    private readonly sbyte[] _values;
+    private readonly float[] _scales;
+    private readonly int _dim;
+    private readonly (int Count, string? Newest) _stamp;
+
+    private VectorIndex(long[] ids, sbyte[] values, float[] scales, int dim, (int, string?) stamp)
+    {
+        _ids = ids; _values = values; _scales = scales; _dim = dim; _stamp = stamp;
+    }
+
+    public static void Invalidate(string dbPath)
+    {
+        foreach (var key in Loaded.Keys.Where(k => k.StartsWith(dbPath + "|", StringComparison.OrdinalIgnoreCase))) Loaded.TryRemove(key, out _);
+    }
+
+    public static VectorIndex For(Repository repo, string model)
+    {
+        var key = repo.Db.Path + "|" + model;
+        using var c = repo.Db.Open();
+        var stamp = c.QuerySingle<(int, string?)>("SELECT COUNT(*), MAX(created_utc) FROM embeddings WHERE kind=@kind AND model=@model",
+            new { kind = SemanticService.Kind, model });
+        if (Loaded.TryGetValue(key, out var idx) && idx._stamp == stamp) return idx;
+        var rows = c.Query<(long RefId, int Dim, double Scale, byte[] Vector)>("SELECT ref_id, dim, scale, vector FROM embeddings WHERE kind=@kind AND model=@model",
+            new { kind = SemanticService.Kind, model }).ToList();
+        var dim = rows.Count == 0 ? 0 : rows[0].Dim;
+        var values = new sbyte[rows.Count * dim];
+        var ids = new long[rows.Count];
+        var scales = new float[rows.Count];
+        for (int i = 0; i < rows.Count; i++)
+        {
+            ids[i] = rows[i].RefId;
+            scales[i] = (float)rows[i].Scale;
+            Buffer.BlockCopy(rows[i].Vector, 0, values, i * dim, Math.Min(dim, rows[i].Vector.Length));
+        }
+        idx = new VectorIndex(ids, values, scales, dim, stamp);
+        Loaded[key] = idx;
+        return idx;
+    }
+
+    public IReadOnlyList<(long Id, float Similarity)> Top(float[] query, int k, IReadOnlySet<long>? within)
+    {
+        if (_ids.Length == 0 || query.Length != _dim) return [];
+        var best = new PriorityQueue<(long, float), float>();
+        var span = _values.AsSpan();
+        for (int i = 0; i < _ids.Length; i++)
+        {
+            if (within is not null && !within.Contains(_ids[i])) continue;
+            var s = VectorMath.Dot(query, span.Slice(i * _dim, _dim), _scales[i]);
+            if (best.Count < k) best.Enqueue((_ids[i], s), s);
+            else if (s > best.Peek().Item2) { best.Dequeue(); best.Enqueue((_ids[i], s), s); }
+        }
+        var list = new List<(long, float)>(best.Count);
+        while (best.Count > 0) list.Add(best.Dequeue());
+        list.Reverse();
+        return list;
+    }
+
+    internal static string Describe(long count) => count.ToString("N0", CultureInfo.InvariantCulture);
+}

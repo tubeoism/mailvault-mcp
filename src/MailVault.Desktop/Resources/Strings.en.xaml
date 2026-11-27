@@ -511,4 +511,18 @@
     <sys:String x:Key="Search.AttachmentHeader">📎 {0} — text extracted from the file (status: {1})</sys:String>
     <sys:String x:Key="Setup.Step.attachments">Attachment text</sys:String>
     <sys:String x:Key="Setup.Desc.attachments">Reads the text of PDF, Word, Excel, PowerPoint files and attached emails for search and the AI (no OCR). Run it from the Search page.</sys:String>
+
+    <!-- Semantic search -->
+    <sys:String x:Key="Search.UseMeaning">By meaning</sys:String>
+    <sys:String x:Key="Search.UseMeaningTip">Threads scope: rank by keywords and meaning (finds paraphrases, English ↔ Vietnamese). Runs entirely on this computer.</sys:String>
+    <sys:String x:Key="Search.SemanticOff">Search by meaning is off — it needs a local embedding model (e.g. multilingual-e5-small in ONNX, ~120 MB; download it yourself, then pick its folder).</sys:String>
+    <sys:String x:Key="Search.SemanticOn">Search by meaning: {0:N0}/{1:N0} threads have a vector ({2}).</sys:String>
+    <sys:String x:Key="Search.PickModel">Pick model folder…</sys:String>
+    <sys:String x:Key="Search.PickModelTip">Folder with the model tokenizer.json and .onnx file (e.g. onnx/model_quantized.onnx)</sys:String>
+    <sys:String x:Key="Search.Embed">Compute missing vectors</sys:String>
+    <sys:String x:Key="Search.Embedding">Computing meaning vectors for the threads…</sys:String>
+    <sys:String x:Key="Search.Embedded">Computed {0:N0} vectors ({1:N0} s).</sys:String>
+    <sys:String x:Key="Search.ByMeaning">≈ meaning</sys:String>
+    <sys:String x:Key="Setup.Step.semantic">Search by meaning</sys:String>
+    <sys:String x:Key="Setup.Desc.semantic">Optional: a local embedding model to find paraphrases too. Set it up on the Search page.</sys:String>
 </ResourceDictionary>

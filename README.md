@@ -51,6 +51,16 @@ lần dù được gửi nhiều lần; tệp quá `attachments.max_mb` (mặc �
 không bỏ qua im lặng. Chạy tiếp được nếu dừng giữa chừng; email mới được đọc ở lần chạy sau. Phạm vi *Tệp đính kèm* trên
 trang Tra cứu tìm bên trong tệp (trích dẫn `E<id>/T<id>#A<n>`); tìm theo luồng cũng tính cả tệp đính kèm, và lượt tri thức
 đưa đoạn đầu nội dung tệp của email GIỮ cho AI. Dọn email sẽ xoá luôn nội dung tệp đã trích (trừ khi email khác còn dùng).
+**Tìm theo ý nghĩa (tuỳ chọn, chạy hoàn toàn trên máy):** với một mô hình nhúng cục bộ, phạm vi *Luồng* xếp hạng theo cả
+từ khoá lẫn ý nghĩa (gộp bằng Reciprocal Rank Fusion), nên tìm được cách diễn đạt khác và tiếng Anh ↔ tiếng Việt
+("transfer pricing" ↔ "giao dịch liên kết"); `find_precedents` cũng dùng ý nghĩa. Ứng dụng **không tự tải mô hình**:
+1. Tự tải `multilingual-e5-small` bản ONNX (giấy phép MIT; kho Hugging Face `Xenova/multilingual-e5-small`): `tokenizer.json`
+   và `onnx/model_quantized.onnx` (~120 MB) vào một thư mục, vd. `D:\Data\email-processing\models\multilingual-e5-small`.
+2. Trang Tra cứu → *Chọn thư mục mô hình…* (hoặc setting `semantic.model_dir`).
+3. *Tạo vector còn thiếu* (hoặc `mailvault.exe embed`, tool `start_embed`): mỗi luồng một vector (tiêu đề, khách hàng/dự án,
+   insight hoặc tóm tắt AI, nếu chưa có thì vài email đầu), lưu 8-bit trong DB; luồng đổi nội dung thì tính lại; luồng toàn
+   email XÓA được bỏ qua. Kết quả chỉ khớp theo ý nghĩa có nhãn *≈ ý nghĩa*.
+
 Workspace tạo trước phiên bản này cần **Dựng chỉ mục** một lần (nút trên trang, `mailvault.exe reindex` hoặc tool
 `start_reindex`); email mới được đưa vào chỉ mục tự động.
 
@@ -134,7 +144,7 @@ Qua MCP, Claude thao tác được gần như toàn bộ quy trình. Các thao t
 | Nhóm | Tools |
 |---|---|
 | Thiết lập | `get_setup_status` (gọi đầu tiên: các bước, bước tiếp theo, skill gợi ý), `get_settings`, `update_settings` (hai pha), `mark_setup_step`, `get_guide` |
-| Tri thức | `search` (toàn văn email/luồng/tệp đính kèm, xếp hạng, trích dẫn `E<id>/T<id>`), `get_email` (đầy đủ + nguồn .pst), `get_attachment_text`, `start_extract_attachments`, `start_reindex` |
+| Tri thức | `search` (toàn văn email/luồng/tệp đính kèm, xếp hạng, trích dẫn `E<id>/T<id>`), `get_email` (đầy đủ + nguồn .pst), `get_attachment_text`, `start_extract_attachments`, `semantic_status`, `start_embed`, `start_reindex` |
 | Hồ sơ & tiền lệ | `list_service_lines`, `upsert_service_line`, `remove_service_line`, `set_thread_service_lines`, `claim_insights`, `submit_insights`, `release_insights`, `get_insight`, `find_precedents`, `get_timeline`, `list_topics`, `list_profiles`, `claim_profile`, `submit_profile`, `get_profile`, `export_profile` |
 | Bằng chứng | `list_holds`, `get_hold`, `create_hold`, `add_to_hold`, `remove_from_hold` (hai pha), `release_hold` (hai pha), `start_evidence_export`, `verify_evidence`, `start_fingerprint` |
 | Tra cứu | `get_progress`, `list_sources`, `search_threads`, `get_thread`, `search_emails` (lọc theo thuộc tính), `get_audit_log` |
@@ -205,6 +215,7 @@ mailvault.exe verify                     # kiểm tra toàn vẹn, xuất Output
 mailvault.exe setup-status               # các bước thiết lập và bước tiếp theo (JSON)
 mailvault.exe reindex                    # dựng lại chỉ mục tìm kiếm toàn văn
 mailvault.exe extract-attachments        # đọc nội dung tệp đính kèm chưa đọc (--max N: theo lô)
+mailvault.exe embed                      # vector ý nghĩa cho các luồng (cần semantic.model_dir; --max N)
 mailvault.exe fingerprint --verify       # ghi/đối chiếu SHA-256 các file .eml trong kho (exit 4 nếu có file đã đổi)
 mailvault.exe verify-evidence "D:\Data\email-processing\Output\Evidence\Evidence_..."   # kiểm tra gói bằng chứng
 mailvault.exe skills-install             # cài bộ skill vào Claude Code (--check: chỉ xem; --zip <thư mục>: gói cho Claude Desktop)

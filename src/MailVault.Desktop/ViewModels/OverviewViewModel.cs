@@ -82,7 +82,7 @@ public sealed partial class OverviewViewModel : ObservableObject
                 {
                     SetupStatus.Firm or SetupStatus.Retention => null,
                     SetupStatus.Scan or SetupStatus.Analysis => IngestTab,
-                    SetupStatus.SearchIndex or SetupStatus.AttachmentText => SearchTab,
+                    SetupStatus.SearchIndex or SetupStatus.AttachmentText or SetupStatus.Semantic => SearchTab,
                     SetupStatus.ServiceLines or SetupStatus.Insights => ProfilesTab,
                     _ => SourcesTab,
                 },

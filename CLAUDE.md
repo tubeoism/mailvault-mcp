@@ -69,6 +69,10 @@ docs/design/              Thiết kế "Email Knowledge Vault" (lộ trình GĐ0
   - Tệp đính kèm: chỉ đọc từ `.eml` trong kho, trong bộ nhớ (không ghi file tạm). Nội dung khử trùng lặp theo SHA-256
     (`attachment_texts`), mỗi email quét một lần cho mỗi `AttachmentTextExtractor.Version` — đổi cách trích thì nâng nó. Không
     bỏ qua im lặng: mọi tệp có trạng thái (ok/empty/unsupported/too_large/failed). Purge xoá cả nội dung đã trích không còn dùng.
+  - Tìm theo ý nghĩa: mô hình nhúng chạy cục bộ (ONNX Runtime) từ thư mục người dùng tự cấu hình (`semantic.model_dir`) —
+    app không tự tải mô hình, không gửi văn bản ra ngoài. Vector theo `model` (không so vector khác mô hình), tính lại khi
+    `content_hash` đổi. Không có mô hình thì mọi tìm kiếm vẫn chạy bằng từ khoá. Test dùng bộ nhúng giả; test với mô hình thật
+    chỉ chạy khi đặt `MAILVAULT_EMBED_MODEL`.
   - Thay đổi schema phải là một migration mới thêm vào cuối `StateDatabase.Migrations`; không sửa migration cũ. DB được tự sao lưu trước khi nâng cấp.
 - Code vendored trong `src/MailVault.Ingestion/Vendor/XstReader` giữ header bản quyền Ms-PL; ghi chú thay đổi trong `THIRD-PARTY-NOTICES.md`.
 

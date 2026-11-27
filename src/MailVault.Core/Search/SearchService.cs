@@ -238,6 +238,24 @@ public sealed class SearchService(Repository repo)
         return (string.Join(" AND ", w), p);
     }
 
+    /// <summary>The given threads that pass <paramref name="filters"/>, as hits (no snippet), in the order given.</summary>
+    internal IReadOnlyList<ThreadSearchHit> ThreadHits(IReadOnlyList<long> ids, SearchFilters filters)
+    {
+        if (ids.Count == 0) return [];
+        var p = new DynamicParameters(new { ids });
+        var where = ThreadFilters(filters, p);
+        using var c = repo.Db.Open();
+        var rows = c.Query<ThreadRow>($"""
+            SELECT t.id, t.subject, t."group" AS grp, t.client_name AS client, t.project_name AS project, t.internal_topic AS topic,
+                   t.first_sent_utc AS first, t.last_sent_utc AS last, t.email_count AS emails, 0 AS matches,
+                   (t.problem_context IS NOT NULL) AS analysed
+            FROM threads t WHERE t.id IN @ids AND {where}
+            """, p).ToDictionary(r => r.Id);
+        return ids.Where(rows.ContainsKey).Select(id => rows[id])
+            .Select(r => new ThreadSearchHit($"T{r.Id}", r.Id, r.Subject, "", GroupText(r.Grp), r.Client, r.Project, r.Topic, r.First, r.Last, r.Emails, 0, r.Analysed))
+            .ToList();
+    }
+
     private static string ThreadFilters(SearchFilters f, DynamicParameters p)
     {
         var w = new List<string> { "1 = 1" };

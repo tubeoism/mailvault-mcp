@@ -61,6 +61,12 @@ public sealed partial class SearchViewModel : ObservableObject
     [ObservableProperty] public partial string AttachmentHeader { get; set; } = "";
     [ObservableProperty] public partial string? AttachmentBody { get; set; }
     [ObservableProperty] public partial int AttachmentsPending { get; set; }
+    [ObservableProperty] public partial bool UseMeaning { get; set; } = true;
+    [ObservableProperty] public partial bool SemanticReady { get; set; }
+    [ObservableProperty] public partial string SemanticText { get; set; } = "";
+    [ObservableProperty] public partial int SemanticPending { get; set; }
+    public bool CanEmbed => SemanticReady && SemanticPending > 0;
+    public bool NeedsModel => !SemanticReady;
     public bool AttachmentsMissing => AttachmentsPending > 0;
     public string AttachmentsPendingText => Loc.F("Search.AttachmentsPending", AttachmentsPending);
     public string ReaderBody => AttachmentBody ?? Email?.Body ?? "";
@@ -102,6 +108,14 @@ public sealed partial class SearchViewModel : ObservableObject
     {
         IndexComplete = new SearchService(_state.Repo).IndexComplete;
         AttachmentsPending = new Core.Attachments.AttachmentService(_state.Repo, _state.Workspace).Progress().Pending;
+        var sp = Core.Semantic.SemanticService.ForWorkspace(_state.Repo).Progress();
+        SemanticReady = sp.ModelReady;
+        SemanticPending = sp.Pending;
+        SemanticText = !sp.ModelReady
+            ? (sp.Problem is { } pr && !string.IsNullOrEmpty(Core.Setup.WorkspaceSettings.Get(_state.Repo, Core.Setup.WorkspaceSettings.SemanticModelDir)) ? pr : Loc.T("Search.SemanticOff"))
+            : Loc.F("Search.SemanticOn", sp.Embedded, sp.Eligible, sp.Model);
+        OnPropertyChanged(nameof(CanEmbed));
+        OnPropertyChanged(nameof(NeedsModel));
         OnPropertyChanged(nameof(AttachmentsMissing));
         OnPropertyChanged(nameof(AttachmentsPendingText));
         var keep = HoldForAdd?.Id;
@@ -162,6 +176,22 @@ public sealed partial class SearchViewModel : ObservableObject
                         Title = "📎 " + h.FileName, Citation = h.Citation, EmailId = h.EmailId, ThreadId = h.ThreadId, AttachmentOrdinal = h.Ordinal,
                         Snippet = h.Snippet, Meta = $"{h.Subject} · {h.From} · {h.Sent:dd/MM/yyyy}",
                     });
+            }
+            else if (Scope == 1 && UseMeaning && SemanticReady)
+            {
+                var page = Core.Semantic.SemanticService.ForWorkspace(_state.Repo).SearchThreads(Query, filters, keyword: true, semantic: true, PageSize, _offset);
+                total = page.Total;
+                IndexComplete = page.IndexComplete;
+                foreach (var x in page.Items)
+                {
+                    var h = x.Thread;
+                    Results.Add(new SearchResultItem
+                    {
+                        Title = h.Subject, Citation = h.Citation, ThreadId = h.ThreadId, Snippet = h.Snippet,
+                        Meta = $"{Entity(h.Group, h.Client, h.Project, h.Topic)} · {h.First:dd/MM/yyyy} – {h.Last:dd/MM/yyyy} · {Loc.F("Search.EmailCount", h.Emails)}",
+                        Badge = x.KeywordRank is null ? Loc.T("Search.ByMeaning") : h.Analysed ? "AI" : null,
+                    });
+                }
             }
             else if (Scope == 1)
             {
@@ -272,6 +302,48 @@ public sealed partial class SearchViewModel : ObservableObject
         if (Selected is null) return;
         System.Windows.Clipboard.SetText(Selected.Citation);
         _ui.Info("", Loc.F("Search.CitationCopied", Selected.Citation));
+    }
+
+    /// <summary>Points the workspace at a local embedding model folder (validated) for search by meaning.</summary>
+    [RelayCommand]
+    private void PickModel()
+    {
+        var folder = _ui.PickFolder(Loc.T("Search.PickModel"), Path.Combine(_state.Workspace.Root, "models"));
+        if (folder is null) return;
+        try
+        {
+            var value = Core.Setup.WorkspaceSettings.Normalize(Core.Setup.WorkspaceSettings.Find(Core.Setup.WorkspaceSettings.SemanticModelDir), folder);
+            _state.Repo.SetSetting(Core.Setup.WorkspaceSettings.SemanticModelDir, value);
+            _state.Repo.RecordAudit("settings.update", "setting", Core.Setup.WorkspaceSettings.SemanticModelDir, value);
+        }
+        catch (ArgumentException ex) { _ui.Error(Loc.T("Search.Title"), ex.Message); }
+        Refresh();
+        if (!SemanticReady) _ui.Error(Loc.T("Search.Title"), SemanticText);
+    }
+
+    /// <summary>Computes the missing meaning vectors in the background (local model).</summary>
+    [RelayCommand]
+    private async Task Embed()
+    {
+        if (IsBusy) return;
+        IsBusy = true;
+        Summary = Loc.T("Search.Embedding");
+        try
+        {
+            var r = await Task.Run(() =>
+            {
+                using var lck = WorkspaceLock.Acquire(_state.Workspace, "desktop: meaning vectors");
+                return Core.Semantic.SemanticService.ForWorkspace(_state.Repo).Run();
+            });
+            Summary = Loc.F("Search.Embedded", r.Embedded, r.Seconds);
+        }
+        catch (WorkspaceBusyException ex) { _ui.Error(Loc.T("Search.Title"), Loc.F("Common.WorkspaceBusy", ex.Holder)); Summary = ""; }
+        catch (InvalidOperationException ex) { _ui.Error(Loc.T("Search.Title"), ex.Message); Summary = ""; }
+        finally
+        {
+            IsBusy = false;
+            Refresh();
+        }
     }
 
     /// <summary>Reads the text of the attachments not read yet, in the background.</summary>

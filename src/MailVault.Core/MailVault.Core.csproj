@@ -9,6 +9,7 @@
     <PackageReference Include="ClosedXML" />
     <PackageReference Include="DocumentFormat.OpenXml" />
     <PackageReference Include="PdfPig" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" />
     <PackageReference Include="PstBuilder.All" />
   </ItemGroup>
   <ItemGroup>

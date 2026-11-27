@@ -38,6 +38,7 @@ using MailVault.Ingestion;
 //   mailvault setup-status                    → setup checklist and the next step (JSON)
 //   mailvault reindex                         → (re)build the full-text search index (once after upgrading)
 //   mailvault extract-attachments [--max N]   → read the text of attachments not read yet (PDF, Office, text; no OCR)
+//   mailvault embed [--max N]                 → meaning vectors for search by meaning (needs semantic.model_dir)
 //   mailvault fingerprint [--verify]          → record missing .eml SHA-256 fingerprints (--verify: re-check all)
 //   mailvault verify-evidence <folder>        → re-check an evidence pack (exit code 0 = intact, 4 = problems)
 //   mailvault verify [--live false] [--files false] [--out report.xlsx]
@@ -65,7 +66,7 @@ var repo = new Repository(db);
 var bridge = new AgentBridge(repo);
 
 WorkspaceLock? jobLock = null;
-if (command is "ingest" or "classify" or "export" or "export-pst" or "reindex" or "fingerprint" or "extract-attachments")
+if (command is "ingest" or "classify" or "export" or "export-pst" or "reindex" or "fingerprint" or "extract-attachments" or "embed")
 {
     try { jobLock = WorkspaceLock.Acquire(workspace, "cli: " + command); }
     catch (WorkspaceBusyException ex)
@@ -255,6 +256,17 @@ switch (command)
         Console.WriteLine($"Done in {sw.Elapsed.TotalSeconds:N0} s.");
         return 0;
     }
+    case "embed":
+    {
+        var sem = MailVault.Core.Semantic.SemanticService.ForWorkspace(repo);
+        if (!sem.Ready) { Console.Error.WriteLine(MailVault.Core.Semantic.SemanticService.Configured(repo).Problem); return 2; }
+        int? max = int.TryParse(opts.Get("max"), out var mx) && mx > 0 ? mx : null;
+        var progress = new Progress<PipelineProgress>(p => Console.Error.Write($"\r{p.Stage}: {p.Done:N0}/{p.Total:N0}   "));
+        var r = sem.Run(max, progress);
+        Console.Error.WriteLine();
+        Console.WriteLine($"Vectors {r.Embedded:N0} new/changed, {r.Unchanged:N0} unchanged, {r.Remaining:N0} remaining ({r.Seconds:N0} s).");
+        return 0;
+    }
     case "extract-attachments":
     {
         int? max = int.TryParse(opts.Get("max"), out var m) && m > 0 ? m : null;
@@ -302,7 +314,7 @@ switch (command)
         return report.IsClean ? 0 : 4;
     }
     default:
-        Console.Error.WriteLine($"Unknown command '{command}'. Commands: mcp, mcp-install, skills-install, setup-status, reindex, extract-attachments, fingerprint, verify-evidence, progress, claim, submit, release, ingest, classify, domains, tag, set-group, export, export-pst, verify");
+        Console.Error.WriteLine($"Unknown command '{command}'. Commands: mcp, mcp-install, skills-install, setup-status, reindex, extract-attachments, embed, fingerprint, verify-evidence, progress, claim, submit, release, ingest, classify, domains, tag, set-group, export, export-pst, verify");
         return 2;
 }
 

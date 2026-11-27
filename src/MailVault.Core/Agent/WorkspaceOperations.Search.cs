@@ -20,8 +20,14 @@ public sealed partial class WorkspaceOperations
     /// <summary>Ranked search for emails or threads; see <see cref="SearchQuery"/> for the query syntax.</summary>
     public ToolResult Search(string query, string? scope = null, string? group = null, string? client = null, string? project = null,
         string? from = null, string? to = null, string? sender = null, string? domain = null, bool? hasAttachments = null,
-        bool includeCold = false, string? sort = null, int limit = 20, int offset = 0)
+        bool includeCold = false, string? sort = null, int limit = 20, int offset = 0, string? mode = null)
     {
+        var m = mode?.Trim().ToLowerInvariant() switch
+        {
+            null or "" or "auto" => "auto",
+            "keyword" or "keywords" or "hybrid" or "semantic" or "meaning" => mode.Trim().ToLowerInvariant(),
+            _ => throw new ArgumentException("mode must be auto, keyword, semantic or hybrid."),
+        };
         var filters = new SearchFilters(ParseGroupFilter(group), client, project, SearchService.ParseDay(from), EndOfPeriod(to),
             sender, domain, hasAttachments, includeCold);
         var s = sort?.Trim().ToLowerInvariant() switch
@@ -39,9 +45,21 @@ public sealed partial class WorkspaceOperations
         switch (scope?.Trim().ToLowerInvariant())
         {
             case "threads" or "thread":
+                var sem = Semantic.SemanticService.ForWorkspace(repo);
+                var useMeaning = m is "semantic" or "meaning" or "hybrid" || (m == "auto" && sem.Ready && s == SearchSort.Relevance && sem.Progress().Embedded > 0);
+                if (useMeaning)
+                {
+                    if (!sem.Ready) throw new InvalidOperationException(Semantic.SemanticService.Configured(repo).Problem + " Use mode=keyword, or set semantic.model_dir.");
+                    var hp = sem.SearchThreads(query, filters, keyword: m is not ("semantic" or "meaning"), semantic: true, limit, offset);
+                    (page, total, shown, complete, citations) = (hp, hp.Total, hp.Items.Count, hp.IndexComplete, hp.Items.Select(i => i.Thread.Citation).ToList());
+                    break;
+                }
                 var tp = svc.SearchThreads(query, filters, s, limit, offset);
                 (page, total, shown, complete, citations) = (tp, tp.Total, tp.Items.Count, tp.IndexComplete, tp.Items.Select(i => i.Citation).ToList());
                 break;
+            case "attachments" or "attachment" or "files" when m is "semantic" or "meaning":
+            case null or "" or "emails" or "email" when m is "semantic" or "meaning":
+                throw new ArgumentException("Search by meaning works on scope=threads; use keywords for emails and attachments.");
             case "attachments" or "attachment" or "files":
                 var ap = svc.SearchAttachments(query, filters, s, limit, offset);
                 (page, total, shown, complete, citations) = (ap, ap.Total, ap.Items.Count, ap.IndexComplete, ap.Items.Select(i => i.Citation).ToList());
