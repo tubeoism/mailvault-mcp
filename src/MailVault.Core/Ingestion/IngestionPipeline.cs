@@ -150,8 +150,8 @@ public sealed class IngestionPipeline(Repository repo, Workspace workspace, IMai
     // ERROR_SHARING_VIOLATION (32) / ERROR_LOCK_VIOLATION (33)
     internal static bool IsLockViolation(IOException ex) => (ex.HResult & 0xFFFF) is 32 or 33;
 
-    /// <summary>Writes the .eml atomically (tmp + move). Returns false (and logs) when it could not be written.</summary>
-    private bool WriteEml(SourceEnvelope env, string relativePath, string sourceName)
+    /// <summary>Writes the .eml atomically (tmp + move) and returns its byte fingerprint; null (and a log line) when it could not be written.</summary>
+    private Evidence.EmlFingerprint? WriteEml(SourceEnvelope env, string relativePath, string sourceName)
     {
         var full = workspace.Resolve(relativePath);
         var tmp = full + ".tmp";
@@ -160,15 +160,16 @@ public sealed class IngestionPipeline(Repository repo, Workspace workspace, IMai
             Directory.CreateDirectory(Path.GetDirectoryName(full)!);
             using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
                 env.WriteEml(fs);
+            var fp = Evidence.EmlFingerprint.Of(tmp);
             File.Move(tmp, full, overwrite: true);
-            return true;
+            return fp;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or FormatException
                                    or NotSupportedException or ArgumentException)
         {
             workspace.Log("ingest", $"[{sourceName}] .eml write failed for {env.Message.SourceKey}: {ex.Message}");
             try { File.Delete(tmp); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-            return false;
+            return null;
         }
     }
 

@@ -373,8 +373,9 @@ public sealed class Repository
             """, new { sourceId, folderPath, sourceKey, kind, message, now }, tx);
 
     // ------------------------------------------------------------------ ingestion batch
-    /// <summary>An email to store. <see cref="WriteEml"/> writes the .eml to the given relative path; false = failed.</summary>
-    public sealed record IngestItem(EmailRecord Email, string SourceKey, string FolderPath, Func<string, bool>? WriteEml);
+    /// <summary>An email to store. <see cref="WriteEml"/> writes the .eml to the given relative path and returns its
+    /// byte fingerprint; null = the write failed.</summary>
+    public sealed record IngestItem(EmailRecord Email, string SourceKey, string FolderPath, Func<string, Evidence.EmlFingerprint?>? WriteEml);
     public sealed record SkippedItem(string SourceKey, string? MessageClass);
     public sealed record FailedItem(string SourceKey, string Error);
     public sealed record BatchResult(int New, int Duplicates);
@@ -429,8 +430,11 @@ public sealed class Repository
                 // Heal a missing .eml (an earlier write failed) from this copy. Purged emails stay purged.
                 if (existing.Purged == 0 && existing.EmlPath is null && it.WriteEml is not null && e.EmlPath is not null)
                 {
-                    emlOk = it.WriteEml(e.EmlPath);
-                    if (emlOk) c.Execute("UPDATE emails SET eml_path=@p WHERE id=@id", new { p = e.EmlPath, id }, tx);
+                    var fp = it.WriteEml(e.EmlPath);
+                    emlOk = fp is not null;
+                    if (fp is not null)
+                        c.Execute("UPDATE emails SET eml_path=@p, eml_sha256=@Sha256, eml_size=@Size, eml_hashed_utc=@now WHERE id=@id",
+                            new { p = e.EmlPath, fp.Sha256, fp.Size, now, id }, tx);
                 }
             }
             else
@@ -447,8 +451,11 @@ public sealed class Repository
                 added++;
                 if (it.WriteEml is not null && e.EmlPath is not null)
                 {
-                    emlOk = it.WriteEml(e.EmlPath);
-                    if (!emlOk) c.Execute("UPDATE emails SET eml_path=NULL WHERE id=@id", new { id }, tx);
+                    var fp = it.WriteEml(e.EmlPath);
+                    emlOk = fp is not null;
+                    if (fp is null) c.Execute("UPDATE emails SET eml_path=NULL WHERE id=@id", new { id }, tx);
+                    else c.Execute("UPDATE emails SET eml_sha256=@Sha256, eml_size=@Size, eml_hashed_utc=@now WHERE id=@id",
+                        new { fp.Sha256, fp.Size, now, id }, tx);
                 }
             }
             c.Execute("""
@@ -1081,11 +1088,30 @@ public sealed class Repository
     public IReadOnlyList<(long Id, string? EmlPath)> GetDeletedEmails()
     {
         using var c = Db.Open();
-        return c.Query<EmailRecord>("""
+        return c.Query<EmailRecord>($"""
             SELECT e.id, e.eml_path FROM emails e JOIN assessments a ON a.email_id=e.id JOIN threads t ON t.id=e.thread_id
             WHERE e.purged=0 AND COALESCE(a.override_disposition,a.ai_disposition)=1
               AND (a.override_disposition=1 OR t.analysis_status=2)
+              AND NOT {HeldSql}
             """).Select(x => (x.Id, x.EmlPath)).ToList();
+    }
+
+    /// <summary>True for an email <c>e</c> covered by an open legal hold (held itself, or its whole thread is held).</summary>
+    public const string HeldSql = """
+        EXISTS (SELECT 1 FROM hold_items hi JOIN holds h ON h.id = hi.hold_id
+                WHERE h.released_utc IS NULL AND (hi.email_id = e.id OR (hi.kind = 'thread' AND hi.thread_id = e.thread_id)))
+        """;
+
+    /// <summary>DELETE emails that would otherwise be purgeable but are kept by an open legal hold.</summary>
+    public int CountHeldDeletedEmails()
+    {
+        using var c = Db.Open();
+        return c.ExecuteScalar<int>($"""
+            SELECT COUNT(*) FROM emails e JOIN assessments a ON a.email_id=e.id JOIN threads t ON t.id=e.thread_id
+            WHERE e.purged=0 AND COALESCE(a.override_disposition,a.ai_disposition)=1
+              AND (a.override_disposition=1 OR t.analysis_status=2)
+              AND {HeldSql}
+            """);
     }
 
     public void MarkPurged(IEnumerable<long> emailIds) =>

@@ -1,0 +1,32 @@
+---
+name: mailvault-cleanup
+description: Dọn kho email Mail Vault có kiểm soát - xem chính sách lưu trữ, thống kê email bị đánh giá XÓA, kiểm tra giữ pháp lý và mẫu ngẫu nhiên, rồi mới xoá bản .eml trong workspace sau hai lần xác nhận. Dùng khi người dùng muốn "dọn dẹp", "xoá email rác", "giải phóng dung lượng", "purge", "clean up the archive".
+---
+
+# Mail Vault — Dọn kho có kiểm soát
+
+Xoá bản `.eml` trong workspace là **không hoàn tác được** (file `.pst` gốc không bao giờ bị động đến; cơ sở dữ liệu được sao
+lưu trước khi dọn). Mục tiêu là chỉ xoá những gì người dùng thật sự không cần — kể cả cho tra cứu và bằng chứng sau này.
+
+## 1. Kiểm tra điều kiện
+- `get_setup_status`: bước `analysis` nên xong; nếu còn nhiều luồng chưa phân tích, đề nghị chạy **mailvault-curate** trước.
+- `get_settings`: nếu `retention.purge_enabled` = `false` (giữ ở tầng lạnh), giải thích rằng chính sách hiện tại **không cho
+  dọn** và lợi ích của tầng lạnh (vẫn đối chứng được khi tranh chấp). Chỉ khi người dùng muốn đổi chính sách mới dùng
+  `update_settings` (hai pha) — và chỉ sau khi họ xác nhận rõ.
+- `list_holds`: nhắc rằng email trong các hold đang mở sẽ được giữ lại.
+
+## 2. Xem trước
+- `purge_deleted` với `confirm: false` → báo: số email và dung lượng sẽ xoá, số được giữ vì legal hold (`KeptByLegalHold`),
+  số chưa xoá được vì luồng chưa phân tích xong.
+- Lấy mẫu 5–10 luồng có email XÓA (`search_threads`, `get_thread`), cho người dùng xem tiêu đề/tóm tắt/lý do. Email nào cần
+  giữ → `set_disposition` (`KEEP`, kèm `reason`). Nếu thấy cả một nhóm bị chấm thấp sai, đề nghị chỉnh ngưỡng hoặc phân tích lại.
+- Khuyên xuất báo cáo trước (`start_export` tạo `Disposition_Audit_Log.xlsx`) để có hồ sơ những gì đã xoá.
+
+## 3. Dọn (chỉ khi người dùng đồng ý hai lần)
+1. Trình bày con số cuối cùng và hỏi: "Xoá vĩnh viễn N bản .eml khỏi workspace? Không hoàn tác được." — chờ "đồng ý".
+2. Hỏi lại một lần nữa, nêu rõ thư mục workspace. Chỉ khi người dùng xác nhận lần hai mới gọi `purge_deleted` với `confirm: true`.
+3. Báo kết quả: số đã xoá, file sao lưu cơ sở dữ liệu.
+
+## Không được làm
+- Không gọi `purge_deleted` với `confirm: true` khi chưa có hai lần đồng ý rõ ràng trong cuộc trò chuyện này.
+- Không release legal hold để dọn được nhiều hơn.

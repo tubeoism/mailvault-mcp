@@ -136,14 +136,17 @@ public class SearchTests
         env.Sql("""
             DROP TRIGGER email_fts_ai; DROP TRIGGER email_fts_ad; DROP TRIGGER email_fts_au; DROP TABLE email_fts;
             DROP TRIGGER thread_fts_ai; DROP TRIGGER thread_fts_ad; DROP TRIGGER thread_fts_au; DROP TABLE thread_fts;
-            DELETE FROM settings WHERE key='search.index'; DELETE FROM schema_version WHERE version=8;
+            DELETE FROM settings WHERE key='search.index';
+            DROP TABLE hold_items; DROP TABLE holds;
+            ALTER TABLE emails DROP COLUMN eml_sha256; ALTER TABLE emails DROP COLUMN eml_size; ALTER TABLE emails DROP COLUMN eml_hashed_utc;
+            DELETE FROM schema_version WHERE version>=8;
             """);
-        env.Ws.Repo.Db.Migrate();                                             // v7 → v8 on a database that already holds mail
+        env.Ws.Repo.Db.Migrate();                                             // v7 → current on a database that already holds mail
         Assert.False(env.Svc.IndexComplete);
         Assert.Empty(env.Svc.SearchEmails("chuyen gia").Items);
         env.Svc.Rebuild();
         Assert.Single(env.Svc.SearchEmails("chuyen gia").Items);
-        Assert.Contains(Directory.GetFiles(Path.Combine(env.Ws.Root, "backups")), f => f.Contains("before-v8"));
+        Assert.Contains(Directory.GetFiles(Path.Combine(env.Ws.Root, "backups")), f => f.Contains("before-v"));
     }
 
     [Fact]

@@ -1,0 +1,152 @@
+using System.Collections.ObjectModel;
+using System.IO;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using MailVault.Core;
+using MailVault.Core.Evidence;
+using MailVault.Desktop.Services;
+
+namespace MailVault.Desktop.ViewModels;
+
+/// <summary>
+/// Evidence page: legal holds (create, see what they preserve, release), evidence packs (export, verify) and the
+/// fingerprint check of the .eml store. Emails are added to a hold from the Search page or by the AI assistant.
+/// </summary>
+public sealed partial class EvidenceViewModel : ObservableObject
+{
+    private readonly AppState _state;
+    private readonly IUiDialogs _ui;
+
+    public ObservableCollection<HoldInfo> Holds { get; } = [];
+    public ObservableCollection<HeldEmail> HeldEmails { get; } = [];
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasHold), nameof(CanRelease))] public partial HoldInfo? SelectedHold { get; set; }
+    [ObservableProperty] public partial string NewName { get; set; } = "";
+    [ObservableProperty] public partial string NewMatter { get; set; } = "";
+    [ObservableProperty] public partial string NewReason { get; set; } = "";
+    [ObservableProperty] public partial string ReleaseReason { get; set; } = "";
+    [ObservableProperty] public partial bool IsBusy { get; set; }
+    [ObservableProperty] public partial string Status { get; set; } = "";
+
+    public bool HasHold => SelectedHold is not null;
+    public bool CanRelease => SelectedHold?.IsOpen == true;
+
+    public EvidenceViewModel(AppState state, IUiDialogs ui)
+    {
+        _state = state;
+        _ui = ui;
+        state.WorkspaceChanged += Refresh;
+        Refresh();
+    }
+
+    private HoldService Service => new(_state.Repo);
+
+    [RelayCommand]
+    public void Refresh()
+    {
+        var keep = SelectedHold?.Id;
+        Holds.Clear();
+        foreach (var h in Service.List()) Holds.Add(h);
+        SelectedHold = Holds.FirstOrDefault(h => h.Id == keep) ?? Holds.FirstOrDefault();
+    }
+
+    partial void OnSelectedHoldChanged(HoldInfo? value)
+    {
+        HeldEmails.Clear();
+        if (value is null) return;
+        foreach (var e in Service.Emails(value.Id, 2000)) HeldEmails.Add(e);
+    }
+
+    [RelayCommand]
+    private void Create()
+    {
+        try
+        {
+            var h = Service.Create(NewName, NewMatter, NewReason);
+            NewName = NewMatter = NewReason = "";
+            Refresh();
+            SelectedHold = Holds.First(x => x.Id == h.Id);
+            _ui.Info("", Loc.F("Evidence.Created", h.Name));
+        }
+        catch (ArgumentException ex) { _ui.Error(Loc.T("Evidence.Title"), ex.Message); }
+    }
+
+    [RelayCommand]
+    private void Release()
+    {
+        if (SelectedHold is not { IsOpen: true } h) return;
+        if (string.IsNullOrWhiteSpace(ReleaseReason)) { _ui.Error(Loc.T("Evidence.Title"), Loc.T("Evidence.ReasonRequired")); return; }
+        if (!_ui.Confirm(Loc.T("Evidence.ReleaseTitle"), Loc.F("Evidence.ReleaseConfirm", h.Name, h.Emails))) return;
+        Service.Release(h.Id, ReleaseReason);
+        ReleaseReason = "";
+        Refresh();
+    }
+
+    [RelayCommand]
+    private async Task Export()
+    {
+        if (SelectedHold is not { } h || IsBusy) return;
+        if (h.Emails == 0) { _ui.Info("", Loc.T("Evidence.Empty")); return; }
+        IsBusy = true;
+        Status = Loc.T("Evidence.Exporting");
+        try
+        {
+            var root = Path.Combine(_state.Workspace.OutputRoot, "Evidence");
+            var r = await Task.Run(() =>
+            {
+                using var lck = WorkspaceLock.Acquire(_state.Workspace, "desktop: evidence pack");
+                return new EvidencePackService(_state.Repo, _state.Workspace).Export(root, "", h.Id, null);
+            });
+            Status = Loc.F("Evidence.Exported", r.Emails, r.Missing, r.ManifestSha256);
+            if (r.ChangedSinceStored > 0) _ui.Error(Loc.T("Evidence.Title"), Loc.F("Evidence.ChangedWarning", r.ChangedSinceStored));
+            _ui.OpenPath(r.Folder);
+            Refresh();
+        }
+        catch (WorkspaceBusyException ex) { _ui.Error(Loc.T("Evidence.Title"), Loc.F("Common.WorkspaceBusy", ex.Holder)); Status = ""; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        {
+            _ui.Error(Loc.T("Evidence.Title"), ex.Message);
+            Status = "";
+        }
+        finally { IsBusy = false; }
+    }
+
+    [RelayCommand]
+    private void Verify()
+    {
+        var folder = _ui.PickFolder(Loc.T("Evidence.PickPack"), Path.Combine(_state.Workspace.OutputRoot, "Evidence"));
+        if (folder is null) return;
+        try
+        {
+            var v = EvidencePackService.Verify(folder);
+            if (v.Ok) _ui.Info(Loc.T("Evidence.VerifyTitle"), Loc.F("Evidence.VerifyOk", v.Checked, folder));
+            else _ui.Error(Loc.T("Evidence.VerifyTitle"), Loc.F("Evidence.VerifyBad", v.Problems.Count) + "\n\n" +
+                string.Join("\n", v.Problems.Take(20).Select(p => $"{p.File}: {p.Problem}")));
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException)
+        {
+            _ui.Error(Loc.T("Evidence.VerifyTitle"), ex.Message);
+        }
+    }
+
+    [RelayCommand]
+    private async Task CheckStore()
+    {
+        if (IsBusy) return;
+        IsBusy = true;
+        Status = Loc.T("Evidence.Checking");
+        try
+        {
+            var r = await Task.Run(() =>
+            {
+                using var lck = WorkspaceLock.Acquire(_state.Workspace, "desktop: fingerprint");
+                return new FingerprintService(_state.Repo, _state.Workspace).Run(verifyExisting: true);
+            });
+            Status = Loc.F("Evidence.Checked", r.Hashed, r.Verified, r.Changed.Count, r.Missing);
+            if (r.Changed.Count > 0)
+                _ui.Error(Loc.T("Evidence.Title"), Loc.F("Evidence.StoreChanged", r.Changed.Count, string.Join(", ", r.Changed.Take(30).Select(i => "E" + i))));
+        }
+        catch (WorkspaceBusyException ex) { _ui.Error(Loc.T("Evidence.Title"), Loc.F("Common.WorkspaceBusy", ex.Holder)); Status = ""; }
+        finally { IsBusy = false; }
+    }
+}

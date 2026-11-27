@@ -362,5 +362,37 @@ public sealed class StateDatabase
         INSERT INTO settings(key, value) SELECT 'search.index', '1' WHERE NOT EXISTS (SELECT 1 FROM emails) AND NOT EXISTS (SELECT 1 FROM threads)
             ON CONFLICT(key) DO UPDATE SET value=excluded.value;
         """,
+        // v9: evidence. Byte fingerprint (SHA-256) of every stored .eml, recorded when it is written (older ones by the
+        // fingerprint job), and legal holds: emails in an open hold can never be purged.
+        """
+        ALTER TABLE emails ADD COLUMN eml_sha256 TEXT;
+        ALTER TABLE emails ADD COLUMN eml_size INTEGER;
+        ALTER TABLE emails ADD COLUMN eml_hashed_utc TEXT;
+        CREATE TABLE holds (
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL,
+            matter TEXT,
+            reason TEXT,
+            created_by TEXT NOT NULL,
+            created_utc TEXT NOT NULL,
+            released_utc TEXT,
+            released_by TEXT,
+            release_reason TEXT
+        );
+        CREATE UNIQUE INDEX ux_holds_name ON holds(LOWER(TRIM(name)));
+        CREATE TABLE hold_items (
+            id INTEGER PRIMARY KEY,
+            hold_id INTEGER NOT NULL REFERENCES holds(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL CHECK (kind IN ('email','thread')),
+            email_id INTEGER,
+            thread_id INTEGER,
+            added_by TEXT NOT NULL,
+            added_utc TEXT NOT NULL,
+            note TEXT
+        );
+        CREATE UNIQUE INDEX ux_hold_items ON hold_items(hold_id, kind, COALESCE(email_id, thread_id));
+        CREATE INDEX ix_hold_items_email ON hold_items(email_id);
+        CREATE INDEX ix_hold_items_thread ON hold_items(thread_id);
+        """,
     ];
 }

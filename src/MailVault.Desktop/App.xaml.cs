@@ -51,6 +51,7 @@ public partial class App : Application
         services.AddSingleton<OverviewViewModel>();
         services.AddSingleton<AssistantViewModel>();
         services.AddSingleton<SearchViewModel>();
+        services.AddSingleton<EvidenceViewModel>();
         services.AddSingleton<SourceRulesViewModel>();
         services.AddSingleton<IngestViewModel>();
         services.AddSingleton<ReviewViewModel>();

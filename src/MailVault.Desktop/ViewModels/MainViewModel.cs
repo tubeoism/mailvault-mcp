@@ -16,6 +16,7 @@ public sealed partial class MainViewModel : ObservableObject
     public IngestViewModel Ingest { get; }
     public ReviewViewModel Review { get; }
     public SearchViewModel Search { get; }
+    public EvidenceViewModel Evidence { get; }
     public ExportViewModel Export { get; }
     public AssistantViewModel Assistant { get; }
     public SnackbarMessageQueue Snackbar { get; }
@@ -33,14 +34,15 @@ public sealed partial class MainViewModel : ObservableObject
         new(Loc.T("Nav.Step2"), PackIconKind.DatabaseSearch, PackIconKind.DatabaseSearchOutline),
         new(Loc.T("Nav.Step3"), PackIconKind.ClipboardCheck, PackIconKind.ClipboardCheckOutline),
         new(Loc.T("Nav.Search"), PackIconKind.TextBoxSearch, PackIconKind.TextBoxSearchOutline),
+        new(Loc.T("Nav.Evidence"), PackIconKind.ShieldLock, PackIconKind.ShieldLockOutline),
         new(Loc.T("Nav.Step4"), PackIconKind.PackageVariantClosed, PackIconKind.PackageVariantClosed),
         new(Loc.T("Nav.Assistant"), PackIconKind.RobotHappy, PackIconKind.RobotHappyOutline),
     ];
 
     public MainViewModel(OverviewViewModel overview, SourceRulesViewModel sources, IngestViewModel ingest, ReviewViewModel review,
-        SearchViewModel search, ExportViewModel export, AssistantViewModel assistant, AppSettings settings, ThemeService theme, IUiDialogs ui, SnackbarMessageQueue snackbar)
+        SearchViewModel search, EvidenceViewModel evidence, ExportViewModel export, AssistantViewModel assistant, AppSettings settings, ThemeService theme, IUiDialogs ui, SnackbarMessageQueue snackbar)
     {
-        Overview = overview; Sources = sources; Ingest = ingest; Review = review; Search = search; Export = export; Assistant = assistant;
+        Overview = overview; Sources = sources; Ingest = ingest; Review = review; Search = search; Evidence = evidence; Export = export; Assistant = assistant;
         Overview.Navigate = tab => SelectedTab = tab;
         _settings = settings; _theme = theme; _ui = ui; Snackbar = snackbar;
         _theme.Changed += () => { OnPropertyChanged(nameof(ThemeIcon)); OnPropertyChanged(nameof(ThemeTooltip)); };
@@ -54,12 +56,13 @@ public sealed partial class MainViewModel : ObservableObject
             case OverviewViewModel.IngestTab: Ingest.Refresh(); break;
             case OverviewViewModel.ReviewTab: Review.Reload(); break;
             case OverviewViewModel.SearchTab: Search.Refresh(); break;
+            case OverviewViewModel.EvidenceTab: Evidence.Refresh(); break;
             case OverviewViewModel.ExportTab: Export.Refresh(); break;
             case OverviewViewModel.AssistantTab: Assistant.RefreshCommand.Execute(null); break;
         }
     }
 
-    /// <summary>Ctrl+1…7 keyboard shortcuts for the pages.</summary>
+    /// <summary>Ctrl+1…8 keyboard shortcuts for the pages.</summary>
     [RelayCommand]
     private void SelectTab(string index) => SelectedTab = int.Parse(index, System.Globalization.CultureInfo.InvariantCulture);
 

@@ -108,6 +108,22 @@
 
             <!-- Reader -->
             <materialDesign:Card Grid.Column="2" Style="{StaticResource Card}" Margin="0" Padding="16">
+                <DockPanel>
+                <!-- Preserve what is being read under a legal hold -->
+                <Border DockPanel.Dock="Bottom" BorderThickness="0,1,0,0" Padding="0,8,0,0" Margin="0,8,0,0"
+                        BorderBrush="{DynamicResource MaterialDesign.Brush.Separator.Background}"
+                        Visibility="{Binding HasSelection, Converter={StaticResource BoolToVis}}">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Command="{Binding AddToHoldCommand}" Margin="8,0,0,0">
+                            <StackPanel Orientation="Horizontal">
+                                <materialDesign:PackIcon Kind="ShieldLockOutline" Margin="0,0,8,0" />
+                                <TextBlock Text="{DynamicResource Search.AddToHold}" />
+                            </StackPanel>
+                        </Button>
+                        <ComboBox ItemsSource="{Binding OpenHolds}" SelectedItem="{Binding HoldForAdd}" DisplayMemberPath="Name"
+                                  materialDesign:HintAssist.Hint="{DynamicResource Search.HoldPick}" ToolTip="{DynamicResource Search.HoldTip}" />
+                    </DockPanel>
+                </Border>
                 <Grid>
                     <TextBlock Text="{DynamicResource Search.SelectHint}" Style="{StaticResource Hint}" HorizontalAlignment="Center" VerticalAlignment="Center"
                                Visibility="{Binding HasSelection, Converter={StaticResource InvBoolToVis}}" />
@@ -200,6 +216,7 @@
                         </ScrollViewer>
                     </DockPanel>
                 </Grid>
+                </DockPanel>
             </materialDesign:Card>
         </Grid>
     </DockPanel>

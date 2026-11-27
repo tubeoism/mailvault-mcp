@@ -128,6 +128,7 @@
                         <StackPanel>
                             <TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Export.PurgeCard}" />
                             <TextBlock Text="{DynamicResource Export.PurgeHelp}" TextWrapping="Wrap" Opacity="0.8" />
+                            <TextBlock Text="{DynamicResource Export.HeldNote}" TextWrapping="Wrap" Opacity="0.8" Margin="0,4,0,0" />
                         </StackPanel>
                     </DockPanel>
                 </materialDesign:Card>

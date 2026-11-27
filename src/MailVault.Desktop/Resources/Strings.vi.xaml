@@ -410,4 +410,56 @@
     <sys:String x:Key="Search.Indexed">Đã dựng xong chỉ mục — mọi email đều tìm được.</sys:String>
     <sys:String x:Key="Setup.Step.search_index">Chỉ mục tìm kiếm</sys:String>
     <sys:String x:Key="Setup.Desc.search_index">Dựng một lần cho email đã lưu trước khi có tính năng tra cứu; email mới được đưa vào tự động.</sys:String>
+
+    <!-- Evidence -->
+    <sys:String x:Key="Nav.Evidence">Bằng chứng</sys:String>
+    <sys:String x:Key="Evidence.Title">Bằng chứng</sys:String>
+    <sys:String x:Key="Evidence.Subtitle">Giữ pháp lý (legal hold) các email của một vụ việc để chúng không bao giờ bị dọn, rồi xuất gói bằng chứng có SHA-256, nguồn gốc file .pst và biên bản giao nhận — kiểm tra lại được bất cứ lúc nào.</sys:String>
+    <sys:String x:Key="Evidence.Holds">Hồ sơ đang giữ</sys:String>
+    <sys:String x:Key="Evidence.NoHolds">Chưa có hồ sơ nào. Tạo một hồ sơ cho vụ việc ở bên dưới.</sys:String>
+    <sys:String x:Key="Evidence.NewHold">Hồ sơ giữ mới</sys:String>
+    <sys:String x:Key="Evidence.Name">Tên (vd. Tranh chấp phí — Delta 2024)</sys:String>
+    <sys:String x:Key="Evidence.Matter">Vụ việc</sys:String>
+    <sys:String x:Key="Evidence.Reason">Lý do giữ</sys:String>
+    <sys:String x:Key="Evidence.Create">Tạo hồ sơ giữ</sys:String>
+    <sys:String x:Key="Evidence.Created">Đã tạo hồ sơ giữ "{0}". Thêm email/luồng từ trang Tra cứu hoặc nhờ trợ lý AI.</sys:String>
+    <sys:String x:Key="Evidence.SelectHint">Chọn một hồ sơ để xem các email đang được giữ.</sys:String>
+    <sys:String x:Key="Evidence.CreatedBy">Tạo bởi</sys:String>
+    <sys:String x:Key="Evidence.Released">Đã ngừng giữ:</sys:String>
+    <sys:String x:Key="Evidence.Export">Xuất gói bằng chứng</sys:String>
+    <sys:String x:Key="Evidence.Release">Ngừng giữ</sys:String>
+    <sys:String x:Key="Evidence.ReleaseReason">Lý do ngừng giữ (bắt buộc)</sys:String>
+    <sys:String x:Key="Evidence.ReasonRequired">Nhập lý do ngừng giữ (được ghi vào nhật ký).</sys:String>
+    <sys:String x:Key="Evidence.ReleaseTitle">Ngừng giữ pháp lý</sys:String>
+    <sys:String x:Key="Evidence.ReleaseConfirm">Ngừng giữ "{0}"? {1:N0} email sẽ không còn được bảo vệ và có thể bị dọn nếu đánh dấu XÓA. Chỉ làm khi vụ việc đã kết thúc. Lịch sử hồ sơ vẫn được lưu.</sys:String>
+    <sys:String x:Key="Evidence.AddHint">Thêm email hoặc cả luồng vào hồ sơ từ khung đọc của trang Tra cứu (nút Giữ pháp lý), hoặc nhờ trợ lý AI (skill mailvault-evidence).</sys:String>
+    <sys:String x:Key="Evidence.Empty">Hồ sơ chưa có email nào.</sys:String>
+    <sys:String x:Key="Evidence.Exporting">Đang xuất gói bằng chứng…</sys:String>
+    <sys:String x:Key="Evidence.Exported">Đã xuất {0:N0} email ({1:N0} không còn trong kho). SHA-256 của manifest: {2}</sys:String>
+    <sys:String x:Key="Evidence.ChangedWarning">{0:N0} bản lưu trong workspace khác với dấu vân tay đã ghi lúc trích xuất. Xem FingerprintCheck trong manifest.json trước khi dùng các email này.</sys:String>
+    <sys:String x:Key="Evidence.Verify">Kiểm tra gói…</sys:String>
+    <sys:String x:Key="Evidence.VerifyTip">Chọn thư mục một gói bằng chứng để kiểm tra manifest và SHA-256 của từng email</sys:String>
+    <sys:String x:Key="Evidence.PickPack">Chọn thư mục gói bằng chứng</sys:String>
+    <sys:String x:Key="Evidence.VerifyTitle">Kiểm tra gói bằng chứng</sys:String>
+    <sys:String x:Key="Evidence.VerifyOk">Gói còn nguyên vẹn: manifest và {0:N0} email khớp SHA-256.
+{1}</sys:String>
+    <sys:String x:Key="Evidence.VerifyBad">Phát hiện {0:N0} vấn đề:</sys:String>
+    <sys:String x:Key="Evidence.CheckStore">Kiểm tra kho .eml</sys:String>
+    <sys:String x:Key="Evidence.CheckStoreTip">Ghi dấu vân tay SHA-256 cho các .eml chưa có và đối chiếu lại các dấu vân tay đã ghi</sys:String>
+    <sys:String x:Key="Evidence.Checking">Đang kiểm tra dấu vân tay các file .eml…</sys:String>
+    <sys:String x:Key="Evidence.Checked">Ghi mới {0:N0}, khớp {1:N0}, khác {2:N0}, thiếu file {3:N0}.</sys:String>
+    <sys:String x:Key="Evidence.StoreChanged">{0:N0} file .eml đã thay đổi sau khi được ghi: {1}</sys:String>
+    <sys:String x:Key="Evidence.ColCitation">Trích dẫn</sys:String>
+    <sys:String x:Key="Evidence.ColDate">Ngày</sys:String>
+    <sys:String x:Key="Evidence.ColFrom">Người gửi</sys:String>
+    <sys:String x:Key="Evidence.ColSubject">Tiêu đề</sys:String>
+    <sys:String x:Key="Evidence.ColThread">Cả luồng</sys:String>
+    <sys:String x:Key="Evidence.ColEml">Có .eml</sys:String>
+    <sys:String x:Key="Search.AddToHold">Giữ pháp lý</sys:String>
+    <sys:String x:Key="Search.HoldPick">Hồ sơ giữ</sys:String>
+    <sys:String x:Key="Search.HoldTip">Email đang đọc (hoặc cả luồng) sẽ được giữ trong hồ sơ này và không bao giờ bị dọn</sys:String>
+    <sys:String x:Key="Search.NoHold">Chưa có hồ sơ giữ nào đang mở — tạo ở trang Bằng chứng.</sys:String>
+    <sys:String x:Key="Search.Held">Đã giữ {0} trong "{1}".</sys:String>
+    <sys:String x:Key="Search.AlreadyHeld">Mục này đã có trong "{0}".</sys:String>
+    <sys:String x:Key="Export.HeldNote">Email trong hồ sơ giữ pháp lý không bao giờ bị dọn.</sys:String>
 </ResourceDictionary>
