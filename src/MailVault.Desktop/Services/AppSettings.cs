@@ -4,35 +4,48 @@ using MailVault.Core;
 
 namespace MailVault.Desktop.Services;
 
-/// <summary>User settings in %LOCALAPPDATA%\MailVault\settings.json. (AI runs in Claude through MCP: no API keys are stored.)</summary>
+/// <summary>
+/// User settings in <c>%LOCALAPPDATA%\mailvault-mcp\settings.json</c> (see <see cref="UserSettingsFile"/>; the CLI/MCP server
+/// reads the workspace folder from the same file). AI runs in Claude through MCP: no API keys are stored. The KEEP threshold
+/// lives in the workspace database (<c>ai.threshold</c>), not here.
+/// </summary>
 public sealed class AppSettings
 {
     public string SourceFolder { get; set; } = Workspace.DefaultSourceFolder;
     public string WorkspaceFolder { get; set; } = Workspace.DefaultRoot;
     public List<string> ExcludedSources { get; set; } = ["Calendar Items.pst"];
-    public int Threshold { get; set; } = 3;
     public string Language { get; set; } = "vi";
     public ThemeMode Theme { get; set; } = ThemeMode.System;
     /// <summary>Register the MCP server in read-only mode (the AI can look things up but not change anything).</summary>
     public bool McpReadOnly { get; set; }
 
-    public static string SettingsPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MailVault", "settings.json");
+    /// <summary>True when no settings file existed (first start on this computer): the app asks for the workspace folder.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsFirstRun { get; private set; }
+
+    private static UserSettingsFile File => UserSettingsFile.Current();
 
     public static AppSettings Load()
     {
+        var file = File;
+        file.MigrateLegacy();
         try
         {
-            if (File.Exists(SettingsPath))
-                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(SettingsPath)) ?? new AppSettings();
+            if (file.Exists)
+                return JsonSerializer.Deserialize<AppSettings>(System.IO.File.ReadAllText(file.Path)) ?? new AppSettings();
         }
-        catch (Exception ex) when (ex is IOException or JsonException) { }
-        return new AppSettings();
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { return new AppSettings(); }
+        return new AppSettings { IsFirstRun = true };
     }
 
-    /// <summary>Writes the settings (older files with API keys are rewritten without them).</summary>
+    /// <summary>Writes the settings (older files with API keys or a threshold are rewritten without them).</summary>
     public void Save()
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
-        File.WriteAllText(SettingsPath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        var file = File;
+        Directory.CreateDirectory(file.Folder);
+        var tmp = file.Path + ".tmp";
+        System.IO.File.WriteAllText(tmp, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        System.IO.File.Move(tmp, file.Path, overwrite: true);
+        IsFirstRun = false;
     }
 }

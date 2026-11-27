@@ -1,4 +1,4 @@
-# CLAUDE.md — Mail Vault CLI
+# CLAUDE.md — Mail Vault MCP
 
 Ứng dụng desktop Windows (.NET 10 / C# 14 / WPF) trích xuất, khử trùng lặp, dựng luồng hội thoại, phân loại,
 tóm tắt và chấm điểm lưu trữ email từ file Outlook `.pst`. Ngôn ngữ giao tiếp chính với người dùng: **tiếng Việt**.
@@ -34,9 +34,9 @@ tóm tắt và chấm điểm lưu trữ email từ file Outlook `.pst`. Ngôn n
 MailVault.slnx
 src/MailVault.Core        Domain, chuẩn hóa, hash, quote-stripper, threading, classifier, SQLite repo, AI analyzer, exporter
 src/MailVault.Ingestion   XstReader (Ms-PL, vendored trong Vendor/XstReader) + PstReader adapter, MimeKit, AngleSharp
-src/MailVault.Desktop     WPF (net10.0-windows), Material Design 3 (MaterialDesignInXamlToolkit), CommunityToolkit.Mvvm, DI — 4 bước,
+src/MailVault.Desktop     `mailvault.exe`: WPF (net10.0-windows), Material Design 3 (MaterialDesignInXamlToolkit), CommunityToolkit.Mvvm, DI — 4 bước,
                           sáng/tối, song ngữ VI/EN (Resources/Strings.*.xaml)
-src/MailVault.Cli         `mailvault.exe`: CLI (ingest/classify/domains/tag/set-group/export/export-pst/verify) + MCP server stdio
+src/MailVault.Cli         `mailvault-mcp.exe`: CLI (ingest/classify/domains/tag/set-group/export/export-pst/verify) + MCP server stdio
                           cho Claude for Teams (McpTools.cs — lớp mỏng gọi Core/Agent: WorkspaceOperations, JobManager)
 tests/MailVault.Tests     xUnit
 skills/                   Bộ skill dẫn hướng (SKILL.md + references), nguồn duy nhất — nhúng vào Core (SkillCatalog), phát
@@ -49,7 +49,12 @@ docs/design/              Thiết kế "Email Knowledge Vault" (lộ trình GĐ0
   - Dựng lại luồng không đổi thread id và không xoá assessment. Luồng có thêm email chuyển sang `NeedsUpdate`, và chỉ email mới được gửi cho AI.
   - Đổi rubric hoặc prompt thì nâng `AnalysisPrompt.Version`.
   - Thứ tự phân nhóm: gán tay → dự án đơn lẻ (từ khoá, hoặc bên liên quan trong thời gian dự án) → khách hàng (+ dự án thường xuyên) → dự án nội bộ → nội bộ. Gán tay không bao giờ bị quy tắc ghi đè (test trong `ProjectClassificationTests`).
-  - `McpClientInstaller` chỉ thêm/thay mục `mailvault` trong file cấu hình của công cụ AI: giữ các mục khác, không ghi nếu đã đúng, sao lưu trước khi ghi, không đụng file JSON lỗi.
+  - `McpClientInstaller` chỉ thêm/thay mục `mailvault-mcp` trong file cấu hình của công cụ AI: giữ các mục khác, không ghi nếu đã đúng, sao lưu trước khi ghi, không đụng file JSON lỗi.
+    Mục cũ `mailvault` (trước khi đổi tên) chỉ bị gỡ khi `McpServerSpec.IsLegacyEntry` nhận ra (`…\mailvault.exe mcp …`).
+  - Thiết lập người dùng ở `%LOCALAPPDATA%\mailvault-mcp\settings.json` (`UserSettingsFile`, Desktop ghi, CLI/MCP đọc thư mục
+    workspace); gỡ cài đặt không xoá. Ngưỡng KEEP chỉ lưu trong DB (`ai.threshold`). `WorkspaceMover` chép có kiểm SHA-256 từng
+    file trước khi xoá thư mục cũ; đích phải trống và nằm ngoài nguồn.
+  - Bộ cài (`installer/MailVault.iss`) gỡ sản phẩm cũ "Mail Vault CLI" (AppId `{7C4E2B8A-…}`) trước khi cài; không xoá dữ liệu người dùng.
   - Logic tool MCP nằm trong `Core/Agent` (có test trong `WorkspaceOperationsTests`). Thao tác chạy lâu đi qua `JobManager`, giữ `WorkspaceLock`. Thao tác ghi đều được audit.
   - Trạng thái thiết lập (`Core/Setup/SetupStatus`) suy ra từ dữ liệu; chỉ các quyết định (projects, threshold, retention)
     lưu dạng `setup.ack.<bước>`. Setting cho AI sửa phải khai báo trong `WorkspaceSettings`; `update_settings` ghi hai pha

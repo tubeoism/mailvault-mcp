@@ -10,7 +10,7 @@ public sealed class McpClientInstallerTests : IDisposable
     private string Local => Path.Combine(_root, "Local");
     private string Home => Path.Combine(_root, "home");
 
-    private static readonly McpServerSpec Spec = McpServerSpec.ForWorkspace(@"C:\Tools\Mail Vault\mailvault.exe", @"D:\Work\mail");
+    private static readonly McpServerSpec Spec = McpServerSpec.ForWorkspace(@"C:\Tools\Mail Vault\mailvault-mcp.exe", @"D:\Work\mail");
 
     public McpClientInstallerTests()
     {
@@ -55,7 +55,7 @@ public sealed class McpClientInstallerTests : IDisposable
         var json = JsonNode.Parse(File.ReadAllText(classic))!;
         Assert.Equal("Ctrl+Space", json["globalShortcut"]!.GetValue<string>());
         Assert.NotNull(json["mcpServers"]!["other"]);
-        Assert.Equal(@"C:\Tools\Mail Vault\mailvault.exe", json["mcpServers"]!["mailvault"]!["command"]!.GetValue<string>());
+        Assert.Equal(@"C:\Tools\Mail Vault\mailvault-mcp.exe", json["mcpServers"]!["mailvault-mcp"]!["command"]!.GetValue<string>());
         Assert.Equal(McpInstallState.UpToDate, Installer().Inspect(McpClientKind.ClaudeDesktop, Spec).State);
     }
 
@@ -77,7 +77,7 @@ public sealed class McpClientInstallerTests : IDisposable
         Assert.True(r.Changed);
         var json = JsonNode.Parse(File.ReadAllText(files[0]))!;
         Assert.True(json["preferences"]!["x"]!.GetValue<bool>());
-        Assert.NotNull(json["mcpServers"]!["mailvault"]);
+        Assert.NotNull(json["mcpServers"]!["mailvault-mcp"]);
         Assert.False(File.Exists(Path.Combine(AppData, "Claude", "claude_desktop_config.json")));
     }
 
@@ -94,12 +94,12 @@ public sealed class McpClientInstallerTests : IDisposable
         Assert.False(again.Changed);
         Assert.Equal(stamp, File.GetLastWriteTimeUtc(file));
 
-        var moved = McpServerSpec.ForWorkspace(@"C:\Tools\Mail Vault\mailvault.exe", @"E:\Other");
+        var moved = McpServerSpec.ForWorkspace(@"C:\Tools\Mail Vault\mailvault-mcp.exe", @"E:\Other");
         Assert.Equal(McpInstallState.Outdated, Installer().Inspect(McpClientKind.Antigravity, moved).State);
         var r = Installer().Install(McpClientKind.Antigravity, moved);
         Assert.True(r.Changed);
         Assert.Single(r.Backups);
-        Assert.Equal(@"E:\Other", JsonNode.Parse(File.ReadAllText(file))!["mcpServers"]!["mailvault"]!["args"]![2]!.GetValue<string>());
+        Assert.Equal(@"E:\Other", JsonNode.Parse(File.ReadAllText(file))!["mcpServers"]!["mailvault-mcp"]!["args"]![2]!.GetValue<string>());
     }
 
     [Fact]
@@ -121,17 +121,73 @@ public sealed class McpClientInstallerTests : IDisposable
         var cli = Path.Combine(Home, "claude.exe");
 
         Installer(cli, Run).Install(McpClientKind.ClaudeCode, Spec);
-        Assert.Equal(["mcp add-json mailvault"], calls);
+        Assert.Equal(["mcp add-json mailvault-mcp"], calls);
 
         // Already registered with the same command/args: nothing to run.
         File.WriteAllText(Path.Combine(Home, ".claude.json"),
-            new JsonObject { ["mcpServers"] = new JsonObject { ["mailvault"] = Spec.ToJson(withType: true) } }.ToJsonString());
+            new JsonObject { ["mcpServers"] = new JsonObject { ["mailvault-mcp"] = Spec.ToJson(withType: true) } }.ToJsonString());
         calls.Clear();
         Assert.False(Installer(cli, Run).Install(McpClientKind.ClaudeCode, Spec).Changed);
         Assert.Empty(calls);
 
         // Registered differently: removed, then added again.
-        Installer(cli, Run).Install(McpClientKind.ClaudeCode, McpServerSpec.ForWorkspace(@"C:\Other\mailvault.exe", @"D:\Work\mail"));
-        Assert.Equal(["mcp remove mailvault", "mcp add-json mailvault"], calls);
+        Installer(cli, Run).Install(McpClientKind.ClaudeCode, McpServerSpec.ForWorkspace(@"C:\Other\mailvault-mcp.exe", @"D:\Work\mail"));
+        Assert.Equal(["mcp remove mailvault-mcp", "mcp add-json mailvault-mcp"], calls);
+    }
+
+    private static JsonObject LegacyEntry(string command = @"C:\Program Files\Mail Vault CLI\mailvault.exe") =>
+        new() { ["command"] = command, ["args"] = new JsonArray("mcp", "--workspace", @"D:\Work\mail") };
+
+    [Fact]
+    public void Legacy_mailvault_entry_is_replaced_by_mailvault_mcp_and_other_servers_are_kept()
+    {
+        var file = Path.Combine(AppData, "Claude", "claude_desktop_config.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllText(file, new JsonObject
+        {
+            ["mcpServers"] = new JsonObject { ["mailvault"] = LegacyEntry(), ["other"] = new JsonObject { ["command"] = "x.exe" } },
+        }.ToJsonString());
+
+        var installer = Installer();
+        Assert.True(installer.HasLegacyEntry(McpClientKind.ClaudeDesktop, Spec));
+        Assert.Equal(McpInstallState.Outdated, installer.Inspect(McpClientKind.ClaudeDesktop, Spec).State);
+
+        var r = installer.Install(McpClientKind.ClaudeDesktop, Spec);
+        Assert.True(r.Changed);
+        Assert.Single(r.Backups);
+        var servers = JsonNode.Parse(File.ReadAllText(file))!["mcpServers"]!.AsObject();
+        Assert.False(servers.ContainsKey("mailvault"));
+        Assert.NotNull(servers["mailvault-mcp"]);
+        Assert.NotNull(servers["other"]);
+        Assert.False(installer.HasLegacyEntry(McpClientKind.ClaudeDesktop, Spec));
+        Assert.Equal(McpInstallState.UpToDate, installer.Inspect(McpClientKind.ClaudeDesktop, Spec).State);
+    }
+
+    [Fact]
+    public void A_foreign_entry_named_mailvault_is_never_touched()
+    {
+        var file = Path.Combine(Home, ".gemini", "config", "mcp_config.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        var foreign = new JsonObject { ["command"] = "npx", ["args"] = new JsonArray("some-other-mailvault") };
+        File.WriteAllText(file, new JsonObject { ["mcpServers"] = new JsonObject { ["mailvault"] = foreign } }.ToJsonString());
+
+        Assert.False(Installer().HasLegacyEntry(McpClientKind.Antigravity, Spec));
+        Installer().Install(McpClientKind.Antigravity, Spec);
+        var servers = JsonNode.Parse(File.ReadAllText(file))!["mcpServers"]!.AsObject();
+        Assert.Equal("npx", servers["mailvault"]!["command"]!.GetValue<string>());
+        Assert.NotNull(servers["mailvault-mcp"]);
+    }
+
+    [Fact]
+    public void Claude_code_legacy_entry_is_removed_with_its_cli()
+    {
+        var calls = new List<string>();
+        (int, string) Run(string exe, IReadOnlyList<string> args) { calls.Add(string.Join(' ', args.Take(3))); return (0, ""); }
+        var cli = Path.Combine(Home, "claude.exe");
+        File.WriteAllText(Path.Combine(Home, ".claude.json"),
+            new JsonObject { ["mcpServers"] = new JsonObject { ["mailvault"] = LegacyEntry() } }.ToJsonString());
+
+        Installer(cli, Run).Install(McpClientKind.ClaudeCode, Spec);
+        Assert.Equal(["mcp remove mailvault", "mcp add-json mailvault-mcp"], calls);
     }
 }

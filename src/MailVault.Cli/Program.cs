@@ -13,50 +13,50 @@ using MailVault.Core.Ingestion;
 using MailVault.Ingestion;
 
 // MailVault agent bridge.
-//   mailvault --version                        → print version
-//   mailvault [mcp] [--toolsets setup,curate] [--read-only]
+//   mailvault-mcp --version                        → print version
+//   mailvault-mcp [mcp] [--toolsets setup,curate] [--read-only]
 //                                             → MCP stdio server (Claude Desktop / Claude Code / Antigravity);
 //                                               --read-only offers only the tools that never write
 //   MailVault.Cli progress                    → JSON progress
-//   mailvault claim [--count N] [--group CLIENT|PROJECT|INTERNAL]
-//   mailvault submit --thread ID [--file analysis.json]   (JSON on stdin when --file is omitted)
+//   mailvault-mcp claim [--count N] [--group CLIENT|PROJECT|INTERNAL]
+//   mailvault-mcp submit --thread ID [--file analysis.json]   (JSON on stdin when --file is omitted)
 //   MailVault.Cli release --thread ID[,ID…]
 //   MailVault.Cli ingest --source <folder|file.pst>[;…]  → ingest + thread + classify (headless)
 //   MailVault.Cli classify                    → rebuild threads + classification
 //   MailVault.Cli export [--out <folder>]
 //   MailVault.Cli export-pst [--out file.pst] [--include-pending]  → KEEP emails into a new PST
 //   MailVault.Cli domains [--min N]           → external domains/addresses found, for rule tagging
-//   mailvault tag --key <domain|address> --tag CLIENT|INTERNAL|NEUTRAL|PROJECT_PARTY|NONE [--name <client/party name>]
+//   mailvault-mcp tag --key <domain|address> --tag CLIENT|INTERNAL|NEUTRAL|PROJECT_PARTY|NONE [--name <client/party name>]
 //                 [--project <name> --role client|target|advisor|counterparty|other]
-//   mailvault set-group --thread ID[,ID…] --group CLIENT|PROJECT|INTERNAL [--client X] [--project Y] [--topic Z] [--note …]
-//   mailvault set-group --thread ID[,ID…] --clear
-//   mailvault mcp-install [--client all|claude-desktop|claude-code|antigravity] [--check] [--read-only] [--toolsets …]
+//   mailvault-mcp set-group --thread ID[,ID…] --group CLIENT|PROJECT|INTERNAL [--client X] [--project Y] [--topic Z] [--note …]
+//   mailvault-mcp set-group --thread ID[,ID…] --clear
+//   mailvault-mcp mcp-install [--client all|claude-desktop|claude-code|antigravity] [--check] [--read-only] [--toolsets …]
 //                                             → add/update the "mailvault" MCP server in the AI tools (--check: report only)
-//   mailvault skills-install [--check] [--zip <folder>]
+//   mailvault-mcp skills-install [--check] [--zip <folder>]
 //                                             → guided skills into Claude Code (~/.claude/skills); --zip writes one .zip per
 //                                               skill for upload in Claude Desktop (Settings → Capabilities → Skills)
-//   mailvault setup-status                    → setup checklist and the next step (JSON)
-//   mailvault reindex                         → (re)build the full-text search index (once after upgrading)
-//   mailvault extract-attachments [--max N]   → read the text of attachments not read yet (PDF, Office, text; no OCR)
-//   mailvault embed [--max N]                 → meaning vectors for search by meaning (needs semantic.model_dir)
-//   mailvault fingerprint [--verify]          → record missing .eml SHA-256 fingerprints (--verify: re-check all)
-//   mailvault verify-evidence <folder>        → re-check an evidence pack (exit code 0 = intact, 4 = problems)
-//   mailvault verify [--live false] [--files false] [--out report.xlsx]
+//   mailvault-mcp setup-status                    → setup checklist and the next step (JSON)
+//   mailvault-mcp reindex                         → (re)build the full-text search index (once after upgrading)
+//   mailvault-mcp extract-attachments [--max N]   → read the text of attachments not read yet (PDF, Office, text; no OCR)
+//   mailvault-mcp embed [--max N]                 → meaning vectors for search by meaning (needs semantic.model_dir)
+//   mailvault-mcp fingerprint [--verify]          → record missing .eml SHA-256 fingerprints (--verify: re-check all)
+//   mailvault-mcp verify-evidence <folder>        → re-check an evidence pack (exit code 0 = intact, 4 = problems)
+//   mailvault-mcp verify [--live false] [--files false] [--out report.xlsx]
 //                                             → integrity check: PST ↔ DB reconciliation, .eml store, threads, AI coverage
 //                                               (exit code 0 = clean, 4 = problems found)
-// Options: --workspace <dir> (or env MAILVAULT_WORKSPACE; default D:\Data\email-processing)
+// Options: --workspace <dir> (or env MAILVAULT_WORKSPACE; else the folder chosen in the desktop app; else Documents\mailvault-mcp)
 
 Console.OutputEncoding = Encoding.UTF8;
 var appVersion = System.Reflection.CustomAttributeExtensions
     .GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(Cli).Assembly)?.InformationalVersion ?? "0.0.0";
 if (args.Length > 0 && args[0] is "--version" or "-v" or "version")
 {
-    Console.WriteLine($"Mail Vault CLI {appVersion}");
+    Console.WriteLine($"Mail Vault MCP {appVersion}");
     return 0;
 }
 var opts = Cli.Parse(args);
 var command = opts.Command;
-var workspacePath = opts.Get("workspace") ?? Environment.GetEnvironmentVariable("MAILVAULT_WORKSPACE") ?? Workspace.DefaultRoot;
+var workspacePath = opts.Get("workspace") ?? Workspace.ResolveDefault();
 var sourceFolder = Environment.GetEnvironmentVariable("MAILVAULT_SOURCE") ?? Workspace.DefaultSourceFolder;
 var workspace = new Workspace(workspacePath, [sourceFolder]);
 workspace.EnsureCreated();
@@ -286,7 +286,7 @@ switch (command)
     case "verify-evidence":
     {
         var folder = args.Length > 1 && !args[1].StartsWith("--", StringComparison.Ordinal) ? args[1] : opts.Get("folder");
-        if (string.IsNullOrWhiteSpace(folder)) { Console.Error.WriteLine("Usage: mailvault verify-evidence <folder>"); return 2; }
+        if (string.IsNullOrWhiteSpace(folder)) { Console.Error.WriteLine("Usage: mailvault-mcp verify-evidence <folder>"); return 2; }
         try
         {
             var v = MailVault.Core.Evidence.EvidencePackService.Verify(folder);

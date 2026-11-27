@@ -6,7 +6,7 @@ using MailVault.Core.Ingestion;
 
 namespace MailVault.Core.Export;
 
-public sealed record PstExportOptions(string OutputPath, bool IncludePending = false, string StoreDisplayName = "Mail Vault CLI – Email lưu trữ");
+public sealed record PstExportOptions(string OutputPath, bool IncludePending = false, string StoreDisplayName = "Mail Vault MCP – Email lưu trữ");
 
 public sealed record PstExportSummary(int Emails, int Folders, int Skipped, IReadOnlyList<string> Files);
 

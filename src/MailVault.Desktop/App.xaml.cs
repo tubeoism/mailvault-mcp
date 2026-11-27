@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Threading;
 using MaterialDesignThemes.Wpf;
 using Microsoft.Extensions.DependencyInjection;
+using MailVault.Core;
 using MailVault.Desktop.Services;
 using MailVault.Desktop.ViewModels;
 
@@ -25,6 +26,13 @@ public partial class App : Application
         var theme = new ThemeService();
         theme.Apply(settings.Theme);
 
+        // First start on this computer: ask where the workspace should live (default Documents\mailvault-mcp).
+        if (settings.IsFirstRun)
+        {
+            settings.WorkspaceFolder = Views.WelcomeWindow.Ask();
+            settings.Save();
+        }
+
         // Opening a large workspace (schema upgrade, statistics) can take a while: never do it on the UI thread.
         var splash = new SplashWindow(Loc.F("App.OpeningWorkspace", settings.WorkspaceFolder));
         splash.Show();
@@ -36,9 +44,9 @@ public partial class App : Application
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.IO.IOException or UnauthorizedAccessException)
         {
-            MessageBox.Show(splash, Loc.F("App.WorkspaceFallback", settings.WorkspaceFolder, ex.Message), "Mail Vault CLI",
+            MessageBox.Show(splash, Loc.F("App.WorkspaceFallback", settings.WorkspaceFolder, ex.Message), "Mail Vault MCP",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
-            settings.WorkspaceFolder = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MailVault", "workspace");
+            settings.WorkspaceFolder = System.IO.Path.Combine(UserSettingsFile.Current().Folder, "workspace");
             state = await Task.Run(() => new AppState(settings));
         }
 
@@ -66,6 +74,25 @@ public partial class App : Application
         ShutdownMode = ShutdownMode.OnMainWindowClose;
         window.Show();
         splash.Close();
+        MigrateMcpEntries();
+    }
+
+    /// <summary>
+    /// After the rename to Mail Vault MCP, AI tools may still start the old "mailvault" server (mailvault.exe, removed by the
+    /// installer): point them at mailvault-mcp.exe once. Other MCP entries are never touched.
+    /// </summary>
+    private static void MigrateMcpEntries()
+    {
+        try
+        {
+            var changed = Services.GetRequiredService<AssistantViewModel>().UpdateInstalledEntries(legacyOnly: true);
+            if (changed.Count > 0)
+                Services.GetRequiredService<IUiDialogs>().Info("", Loc.F("Mcp.Migrated", string.Join(", ", changed)));
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            Services.GetService<AppState>()?.Workspace.Log("mcp", "migrate: " + ex.Message);
+        }
     }
 
     /// <summary>Restarts the application (used after switching UI language).</summary>

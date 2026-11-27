@@ -50,7 +50,7 @@ Tóm tắt lại thành 2–3 dòng và xin xác nhận.
 
 ## 5. Kiểm tra và bàn giao
 - `verify_evidence` trên thư mục vừa tạo → phải "Ok". Hướng dẫn người nhận tự kiểm tra lại bằng
-  `mailvault verify-evidence <thư mục>` hoặc bằng cách so SHA-256 từng file với manifest.
+  `mailvault-mcp verify-evidence <thư mục>` hoặc bằng cách so SHA-256 từng file với manifest.
 - Nêu rõ giới hạn (có trong manifest): file `.eml` được **dựng lại từ dữ liệu MAPI trong file .pst** (chỉ đọc), không phải
   bản MIME gốc trên máy chủ thư; header gốc được giữ nếu Outlook có lưu. Nếu cần bằng chứng mức cao hơn, gợi ý lấy thêm bản
   từ máy chủ thư/nhà cung cấp dịch vụ email.

@@ -7,13 +7,32 @@ namespace MailVault.Core.Agent;
 
 public enum McpClientKind { ClaudeDesktop, ClaudeCode, Antigravity }
 
-/// <summary>NotDetected = the tool is not installed; Missing = installed, no "mailvault" entry; Outdated = entry differs.</summary>
+/// <summary>NotDetected = the tool is not installed; Missing = installed, no "mailvault-mcp" entry; Outdated = entry differs
+/// (or the pre-rename "mailvault" entry is still there).</summary>
 public enum McpInstallState { NotDetected, Missing, Outdated, UpToDate, Error }
 
-/// <summary>The MCP server entry written into every client: <c>"mailvault": { "command": …, "args": [ … ] }</c>.</summary>
+/// <summary>The MCP server entry written into every client: <c>"mailvault-mcp": { "command": …, "args": [ … ] }</c>.</summary>
 public sealed record McpServerSpec(string Command, IReadOnlyList<string> Args, string Name = McpServerSpec.DefaultName)
 {
-    public const string DefaultName = "mailvault";
+    public const string DefaultName = "mailvault-mcp";
+
+    /// <summary>Entry name used before the rename to Mail Vault MCP (server <c>mailvault.exe mcp …</c>).</summary>
+    public const string LegacyName = "mailvault";
+
+    /// <summary>
+    /// True for the entry the pre-rename app wrote: named <see cref="LegacyName"/>, command <c>…\mailvault.exe</c>, first
+    /// argument <c>mcp</c>. Anything else under that name belongs to someone else and is never touched.
+    /// </summary>
+    public static bool IsLegacyEntry(JsonNode? entry)
+    {
+        if (entry is not JsonObject o || o["command"] is not JsonValue cmdNode || !cmdNode.TryGetValue<string>(out var cmd)) return false;
+        string file;
+        try { file = Path.GetFileName(cmd.Trim().Trim('"')); }
+        catch (ArgumentException) { return false; }
+        if (!string.Equals(file, "mailvault.exe", StringComparison.OrdinalIgnoreCase)) return false;
+        var first = (o["args"] as JsonArray)?.FirstOrDefault() as JsonValue;
+        return first is not null && first.TryGetValue<string>(out var a) && a == "mcp";
+    }
 
     /// <param name="readOnly">Only the tools that never write (look-ups, search, status) are offered to the AI.</param>
     /// <param name="toolsets">Comma-separated tool groups (setup, curate…); null or empty = all.</param>
@@ -84,7 +103,8 @@ public sealed record McpClientPaths(string AppData, string LocalAppData, string 
 }
 
 /// <summary>
-/// Adds the Mail Vault MCP server to Claude Desktop, Claude Code and Antigravity IDE. Only the "mailvault" entry is touched:
+/// Adds the Mail Vault MCP server to Claude Desktop, Claude Code and Antigravity IDE. Only the "mailvault-mcp" entry is touched
+/// (plus the pre-rename "mailvault" entry, removed only when <see cref="McpServerSpec.IsLegacyEntry"/> recognises it):
 /// an identical entry is left alone (file not rewritten), a different one is replaced, every other server and setting is kept.
 /// Each file is backed up (<c>*.mailvault-backup-&lt;time&gt;</c>) before it is changed, and written atomically.
 /// Unparseable files are never overwritten.
@@ -159,9 +179,18 @@ public sealed class McpClientInstaller(McpClientPaths paths, Func<string, IReadO
         if (!File.Exists(file)) return new McpConfigFile(file, McpInstallState.Missing);
         var (root, error) = Read(file);
         if (root is null) return new McpConfigFile(file, McpInstallState.Error, error);
-        var entry = (root["mcpServers"] as JsonObject)?[spec.Name];
+        var servers = root["mcpServers"] as JsonObject;
+        var entry = servers?[spec.Name];
+        if (HasLegacy(servers, spec)) return new McpConfigFile(file, McpInstallState.Outdated, "legacy \"mailvault\" entry");
         return new McpConfigFile(file, entry is null ? McpInstallState.Missing : spec.Matches(entry) ? McpInstallState.UpToDate : McpInstallState.Outdated);
     }
+
+    private static bool HasLegacy(JsonObject? servers, McpServerSpec spec) =>
+        spec.Name != McpServerSpec.LegacyName && servers is not null && McpServerSpec.IsLegacyEntry(servers[McpServerSpec.LegacyName]);
+
+    /// <summary>True when a client still has the pre-rename "mailvault" entry (the app migrates it at start-up).</summary>
+    public bool HasLegacyEntry(McpClientKind kind, McpServerSpec spec) =>
+        ConfigFiles(kind).Any(f => File.Exists(f) && Read(f).Root is { } root && HasLegacy(root["mcpServers"] as JsonObject, spec));
 
     private static McpInstallState Worst(IEnumerable<McpInstallState> states)
     {
@@ -201,7 +230,13 @@ public sealed class McpClientInstaller(McpClientPaths paths, Func<string, IReadO
         var state = InspectFile(file, spec).State;
         if (state == McpInstallState.UpToDate) return new McpInstallResult(McpClientKind.ClaudeCode, false, state, [], []);
         var run = runCli ?? RunProcess;
-        if (state == McpInstallState.Outdated)
+        var (root, _) = File.Exists(file) ? Read(file) : (null, null);
+        var servers = root?["mcpServers"] as JsonObject;
+        if (HasLegacy(servers, spec))
+            run(paths.ClaudeCli!, ["mcp", "remove", McpServerSpec.LegacyName, "--scope", "user"]);
+        if (servers?[spec.Name] is { } current && spec.Matches(current))
+            return new McpInstallResult(McpClientKind.ClaudeCode, true, McpInstallState.UpToDate, [file], []);
+        if (servers?[spec.Name] is not null)
             run(paths.ClaudeCli!, ["mcp", "remove", spec.Name, "--scope", "user"]);
         var json = spec.ToJson(withType: true).ToJsonString();
         var (code, output) = run(paths.ClaudeCli!, ["mcp", "add-json", spec.Name, json, "--scope", "user"]);
@@ -243,8 +278,10 @@ public sealed class McpClientInstaller(McpClientPaths paths, Func<string, IReadO
             if (root["mcpServers"] is not null) return new FileResult(false, null, $"{file}: \"mcpServers\" is not an object — not changed.");
             root["mcpServers"] = servers = new JsonObject();
         }
-        if (spec.Matches(servers[spec.Name])) return new FileResult(false, null, null);   // identical: leave the file alone
-        servers[spec.Name] = spec.ToJson(withType);
+        bool legacy = HasLegacy(servers, spec);
+        if (spec.Matches(servers[spec.Name]) && !legacy) return new FileResult(false, null, null);   // identical: leave the file alone
+        if (!spec.Matches(servers[spec.Name])) servers[spec.Name] = spec.ToJson(withType);
+        if (legacy) servers.Remove(McpServerSpec.LegacyName);
 
         string? backup = null;
         if (File.Exists(file) && new FileInfo(file).Length > 0)

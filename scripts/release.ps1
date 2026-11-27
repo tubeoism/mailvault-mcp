@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  Mail Vault CLI release helper: computes the next SemVer from Conventional Commits, updates VERSION and CHANGELOG.md,
+  Mail Vault MCP release helper: computes the next SemVer from Conventional Commits, updates VERSION and CHANGELOG.md,
   commits and creates an annotated tag vX.Y.Z.
 
 .DESCRIPTION
@@ -74,7 +74,7 @@ if (-not $lastTag) {
     $reason = "$kind bump from $($commits.Count) commit(s) since $lastTag"
 }
 
-Write-Host "Mail Vault CLI: $current -> $next ($reason)"
+Write-Host "Mail Vault MCP: $current -> $next ($reason)"
 
 # ---- CHANGELOG.md section ----
 $groups = [ordered]@{ 'Features' = @(); 'Fixes' = @(); 'Other changes' = @() }
@@ -93,7 +93,7 @@ if ($DryRun) { Write-Host ''; $section | ForEach-Object { Write-Host $_ }; exit 
 
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 [IO.File]::WriteAllText((Join-Path $PWD 'VERSION'), "$next`n", $utf8)
-$header = "# Changelog`n`nAll notable changes to Mail Vault CLI. Versions follow SemVer; this file is updated by release.bat.`n"
+$header = "# Changelog`n`nAll notable changes to Mail Vault MCP. Versions follow SemVer; this file is updated by release.bat.`n"
 $existing = if (Test-Path CHANGELOG.md) { [IO.File]::ReadAllText((Join-Path $PWD 'CHANGELOG.md')) -replace '(?s)^# Changelog.*?\n(?=## |\z)', '' } else { '' }
 [IO.File]::WriteAllText((Join-Path $PWD 'CHANGELOG.md'), ($header + "`n" + ($section -join "`n") + "`n" + $existing).TrimEnd() + "`n", $utf8)
 
@@ -101,7 +101,7 @@ $existing = if (Test-Path CHANGELOG.md) { [IO.File]::ReadAllText((Join-Path $PWD
 & git.exe commit -q -m "chore(release): v$next"
 if ($LASTEXITCODE -ne 0) { throw 'git commit failed.' }
 if (-not $NoTag) {
-    & git.exe tag -a "v$next" -m "Mail Vault CLI v$next"
+    & git.exe tag -a "v$next" -m "Mail Vault MCP v$next"
     if ($LASTEXITCODE -ne 0) { throw 'git tag failed.' }
 }
 Write-Host "Released v$next. Run build.bat to produce the installer. Push with: git push --follow-tags"

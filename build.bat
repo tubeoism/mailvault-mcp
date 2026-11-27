@@ -1,16 +1,16 @@
 @echo off
 rem ===========================================================================
-rem  Mail Vault CLI - build, test, publish and create the Windows installer
+rem  Mail Vault MCP - build, test, publish and create the Windows installer
 rem
 rem  Usage:  build.bat [--skip-tests] [--no-installer] [--debug]
 rem
 rem  Output:
-rem    artifacts\publish\desktop\MailVaultApp.exe (WPF app, framework-dependent single file)
-rem    artifacts\publish\cli\mailvault.exe       (CLI + MCP server, framework-dependent single file)
+rem    artifacts\publish\desktop\mailvault.exe   (WPF app, framework-dependent single file)
+rem    artifacts\publish\cli\mailvault-mcp.exe   (CLI + MCP server, framework-dependent single file)
 rem  The .NET runtime is NOT bundled: target machines need the .NET 10 Desktop Runtime (x64),
 rem  which the installer detects and offers to download from Microsoft. ReadyToRun precompiles the app and its
 rem  libraries: without it the desktop window took ~20 s to appear (JIT), with it ~2 s.
-rem    artifacts\installer\MailVault-CLI-Setup-<version>-x64.exe
+rem    artifacts\installer\MailVault-MCP-Setup-<version>-x64.exe
 rem
 rem  Requirements: .NET 10 SDK; Inno Setup 6 or 7 for the installer (https://jrsoftware.org/isdl.php).
 rem  ISCC.exe is looked up in %ISCC%, PATH, the default Inno Setup 7/6 folders, then the uninstall registry.
@@ -51,7 +51,7 @@ if not defined INFOVERSION set "INFOVERSION=%VERSION%"
 rem File-name friendly version: drop the "+commit" build metadata
 for /f "tokens=1 delims=+" %%x in ("%INFOVERSION%") do set "PKGVERSION=%%x"
 echo.
-echo === Mail Vault CLI %INFOVERSION% (%CONFIG%, %RID%) ===
+echo === Mail Vault MCP %INFOVERSION% (%CONFIG%, %RID%) ===
 
 echo.
 echo [1/4] Restore and build
@@ -75,8 +75,8 @@ dotnet publish "src\MailVault.Desktop\MailVault.Desktop.csproj" -c %CONFIG% -r %
 dotnet publish "src\MailVault.Cli\MailVault.Cli.csproj" -c %CONFIG% -r %RID% --self-contained false ^
     -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishReadyToRun=true -p:DebugType=None ^
     -o "%PUBLISH%\cli" -nologo || goto :fail
-echo     %PUBLISH%\desktop\MailVaultApp.exe
-echo     %PUBLISH%\cli\mailvault.exe
+echo     %PUBLISH%\desktop\mailvault.exe
+echo     %PUBLISH%\cli\mailvault-mcp.exe
 
 if "%MAKE_INSTALLER%"=="0" (
     echo.
@@ -111,7 +111,7 @@ if not defined ISCC_EXE (
 )
 echo     Using %ISCC_EXE%
 "%ISCC_EXE%" /Q /DMyAppVersion=%PKGVERSION% /DMyFileVersion=%FILEVERSION% /DPublishDir="%PUBLISH%" /DOutputDir="%ARTIFACTS%\installer" "installer\MailVault.iss" || goto :fail
-echo     %ARTIFACTS%\installer\MailVault-CLI-Setup-%PKGVERSION%-x64.exe
+echo     %ARTIFACTS%\installer\MailVault-MCP-Setup-%PKGVERSION%-x64.exe
 
 :done
 echo.

@@ -3,7 +3,22 @@ namespace MailVault.Core;
 /// <summary>Workspace layout and the guard that keeps every write away from the read-only source folder.</summary>
 public sealed class Workspace
 {
-    public const string DefaultRoot = @"D:\Data\email-processing";
+    /// <summary>Default workspace for a new installation: <c>Documents\mailvault-mcp</c>.</summary>
+    public static string DefaultRoot =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), UserSettingsFile.FolderName);
+
+    /// <summary>
+    /// Workspace used when none is given: <c>--workspace</c> is handled by the caller, then <c>MAILVAULT_WORKSPACE</c>, the
+    /// folder the desktop app saved, and finally <see cref="DefaultRoot"/>.
+    /// </summary>
+    public static string ResolveDefault(UserSettingsFile? settings = null)
+    {
+        var env = Environment.GetEnvironmentVariable("MAILVAULT_WORKSPACE");
+        if (!string.IsNullOrWhiteSpace(env)) return env.Trim();
+        var file = settings ?? UserSettingsFile.Current();
+        return file.ReadWorkspaceFolder() ?? DefaultRoot;
+    }
+
     public const string DefaultSourceFolder = @"D:\Data\Email Archive by Year";
 
     public string Root { get; }

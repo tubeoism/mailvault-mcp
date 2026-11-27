@@ -1,4 +1,4 @@
-# Mail Vault CLI
+# Mail Vault MCP
 
 Ứng dụng Windows chắt lọc kho lưu trữ Outlook `.pst`: **trích xuất → khử trùng lặp → dựng luồng hội thoại → phân nhóm
 (KHÁCH HÀNG / DỰ ÁN / NỘI BỘ) → AI tóm tắt & chấm điểm lưu trữ 1–5 → kiểm duyệt → xuất bộ lưu trữ đã tinh lọc**.
@@ -24,7 +24,7 @@ trợ lý AI đọc qua `get_setup_status`, nên làm trên app hay qua AI đề
 công ty, ngôn ngữ tóm tắt và chính sách cho email XÓA: **giữ ở tầng lạnh** (khuyến nghị khi dùng kho làm tri thức/bằng
 chứng — chức năng dọn bị tắt) hoặc cho phép dọn sau khi xác nhận.
 
-1. **Nguồn dữ liệu & Quy tắc** — chọn thư mục `.pst`, workspace (mặc định `D:\Data\email-processing`), khai báo
+1. **Nguồn dữ liệu & Quy tắc** — chọn thư mục `.pst`, workspace (hỏi ở lần chạy đầu; mặc định `Documents\mailvault-mcp`), khai báo
    tên miền nội bộ, khách hàng (tên miền **hoặc địa chỉ cụ thể**, vd. Gmail của khách), dự án (từ khóa/regex),
    bên **Trung lập** (kiểm toán, nhà cung cấp, máy scan…), chủ đề nội bộ (có nhập/xuất Excel). Mục **Phát hiện tên miền**
    liệt kê mọi tên miền/địa chỉ đã gặp kèm gợi ý mã khách hàng từ tiêu đề để gắn nhãn nhanh.
@@ -44,7 +44,7 @@ gửi/nhận, tên tệp đính kèm và tóm tắt AI; gõ không dấu vẫn r
 có, `"cụm từ chính xác"`, `a OR b`, `-loại_trừ`, `tiền_tố*`. Lọc theo nhóm, khách hàng/dự án, thời gian; mặc định ẩn email
 XÓA (tầng lạnh). Kết quả là email hoặc luồng (luồng khớp qua tóm tắt AI hay qua bất kỳ email nào của nó); khung đọc hiện
 email đầy đủ kèm nguồn `.pst`/thư mục, hoặc cả luồng. Nút *Sao chép trích dẫn* cho mã `E<id>/T<id>` để hỏi tiếp trợ lý AI.
-**Tệp đính kèm:** nút *Đọc tệp đính kèm* (hoặc `mailvault.exe extract-attachments`, tool `start_extract_attachments`)
+**Tệp đính kèm:** nút *Đọc tệp đính kèm* (hoặc `mailvault-mcp.exe extract-attachments`, tool `start_extract_attachments`)
 đọc chữ trong PDF (lớp chữ, **không OCR**), Word, Excel, PowerPoint (định dạng Office mới), file văn bản/CSV/HTML và email
 đính kèm — ngay trong file `.eml` của kho, không ghi file nào ra ngoài. Mỗi tệp khác nhau (theo SHA-256 nội dung) chỉ đọc một
 lần dù được gửi nhiều lần; tệp quá `attachments.max_mb` (mặc định 25 MB), ảnh, `.doc/.xls` cũ được ghi nhận trạng thái chứ
@@ -55,13 +55,13 @@ trang Tra cứu tìm bên trong tệp (trích dẫn `E<id>/T<id>#A<n>`); tìm th
 từ khoá lẫn ý nghĩa (gộp bằng Reciprocal Rank Fusion), nên tìm được cách diễn đạt khác và tiếng Anh ↔ tiếng Việt
 ("transfer pricing" ↔ "giao dịch liên kết"); `find_precedents` cũng dùng ý nghĩa. Ứng dụng **không tự tải mô hình**:
 1. Tự tải `multilingual-e5-small` bản ONNX (giấy phép MIT; kho Hugging Face `Xenova/multilingual-e5-small`): `tokenizer.json`
-   và `onnx/model_quantized.onnx` (~120 MB) vào một thư mục, vd. `D:\Data\email-processing\models\multilingual-e5-small`.
+   và `onnx/model_quantized.onnx` (~120 MB) vào một thư mục, vd. `<workspace>\models\multilingual-e5-small`.
 2. Trang Tra cứu → *Chọn thư mục mô hình…* (hoặc setting `semantic.model_dir`).
-3. *Tạo vector còn thiếu* (hoặc `mailvault.exe embed`, tool `start_embed`): mỗi luồng một vector (tiêu đề, khách hàng/dự án,
+3. *Tạo vector còn thiếu* (hoặc `mailvault-mcp.exe embed`, tool `start_embed`): mỗi luồng một vector (tiêu đề, khách hàng/dự án,
    insight hoặc tóm tắt AI, nếu chưa có thì vài email đầu), lưu 8-bit trong DB; luồng đổi nội dung thì tính lại; luồng toàn
    email XÓA được bỏ qua. Kết quả chỉ khớp theo ý nghĩa có nhãn *≈ ý nghĩa*.
 
-Workspace tạo trước phiên bản này cần **Dựng chỉ mục** một lần (nút trên trang, `mailvault.exe reindex` hoặc tool
+Workspace tạo trước phiên bản này cần **Dựng chỉ mục** một lần (nút trên trang, `mailvault-mcp.exe reindex` hoặc tool
 `start_reindex`); email mới được đưa vào chỉ mục tự động.
 
 Trang **Hồ sơ** gom tri thức theo **khách hàng**, **dự án** và **mảng dịch vụ**:
@@ -84,8 +84,8 @@ Trang **Bằng chứng** phục vụ tranh chấp, khiếu nại, thanh tra:
 - **Gói bằng chứng:** thư mục `Output\Evidence\Evidence_<tên>_<thời gian>\` gồm `emails\*.eml` (bản sao nguyên byte),
   `manifest.json` + `manifest.csv` (SHA-256, Message-ID, ngày, người gửi/nhận, tiêu đề, tệp đính kèm, file `.pst`/thư mục/mã
   mục nguồn của từng email), `chain_of_custody.txt` (kèm bảng ghi giao nhận) và `manifest.json.sha256`.
-  Kiểm tra lại bất cứ lúc nào: nút *Kiểm tra gói…*, `mailvault.exe verify-evidence <thư mục>` hoặc tool `verify_evidence`.
-- **Dấu vân tay kho:** mỗi `.eml` được ghi SHA-256 ngay khi lưu; *Kiểm tra kho .eml* (hoặc `mailvault.exe fingerprint --verify`)
+  Kiểm tra lại bất cứ lúc nào: nút *Kiểm tra gói…*, `mailvault-mcp.exe verify-evidence <thư mục>` hoặc tool `verify_evidence`.
+- **Dấu vân tay kho:** mỗi `.eml` được ghi SHA-256 ngay khi lưu; *Kiểm tra kho .eml* (hoặc `mailvault-mcp.exe fingerprint --verify`)
   ghi dấu vân tay cho file cũ chưa có và phát hiện file đã bị thay đổi.
 - Lưu ý trung thực (cũng ghi trong manifest): `.eml` được dựng lại từ dữ liệu MAPI của mục trong file `.pst` (chỉ đọc), không
   phải bản MIME gốc trên máy chủ thư; header gốc được giữ nếu Outlook có lưu.
@@ -97,16 +97,16 @@ trả về hàng chờ sau 30 phút (hoặc ngay khi gọi `release_threads`) �
 
 ## Phân tích AI bằng Claude qua MCP (không cần API key)
 Ứng dụng **không tự gọi dịch vụ AI** nào. Việc tóm tắt, chấm điểm, phân nhóm và gắn nhãn đều do Claude thực hiện qua
-máy chủ MCP cục bộ `mailvault` (`mailvault.exe mcp`, chạy qua stdio), bằng tài khoản hoặc seat của bạn. Đây không phải
+máy chủ MCP cục bộ `mailvault-mcp` (`mailvault-mcp.exe mcp`, chạy qua stdio), bằng tài khoản hoặc seat của bạn. Đây không phải
 "custom connector", nên vẫn dùng được khi admin chặn thêm connector trên claude.ai (trừ khi tổ chức chặn cả MCP cục bộ).
 
 **Cài một chạm:** ở trang *Trợ lý AI*, có thể bấm **Cài đặt** cho từng công cụ hoặc
 **Cài cho tất cả công cụ**. Cách tương đương trên dòng lệnh:
 ```bash
-mailvault.exe mcp-install --check
+mailvault-mcp.exe mcp-install --check
 ```
 ```bash
-mailvault.exe mcp-install
+mailvault-mcp.exe mcp-install
 ```
 
 | Công cụ | File cấu hình được cập nhật |
@@ -131,9 +131,9 @@ chọn nhóm tool cần dùng (mặc định: tất cả).
 ```json
 {
   "mcpServers": {
-    "mailvault": {
-      "command": "C:\\Tools\\Mail Vault CLI\\mailvault.exe",
-      "args": ["mcp", "--workspace", "D:\\Data\\email-processing"]
+    "mailvault-mcp": {
+      "command": "C:\\Tools\\Mail Vault MCP\\mailvault-mcp.exe",
+      "args": ["mcp", "--workspace", "D:\\MailVault"]
     }
   }
 }
@@ -168,8 +168,8 @@ chỉ khi gọi lại đúng các thay đổi đó kèm token (sau khi bạn đ�
 
 | Công cụ | Cách nhận skill |
 |---|---|
-| Claude Code | Trang Trợ lý AI → **Cài cho Claude Code** (hoặc `mailvault.exe skills-install`): ghi vào `~/.claude/skills/mailvault-*`; bản khác được sao lưu vào `~/.claude/skills/.mailvault-backups/` trước |
-| Claude Desktop | **Xuất gói cho Claude Desktop** (hoặc `mailvault.exe skills-install --zip <thư mục>`) rồi tải từng `.zip` lên *Settings → Capabilities → Skills*; hoặc chọn prompt cùng tên |
+| Claude Code | Trang Trợ lý AI → **Cài cho Claude Code** (hoặc `mailvault-mcp.exe skills-install`): ghi vào `~/.claude/skills/mailvault-*`; bản khác được sao lưu vào `~/.claude/skills/.mailvault-backups/` trước |
+| Claude Desktop | **Xuất gói cho Claude Desktop** (hoặc `mailvault-mcp.exe skills-install --zip <thư mục>`) rồi tải từng `.zip` lên *Settings → Capabilities → Skills*; hoặc chọn prompt cùng tên |
 | Antigravity / công cụ khác | Prompt MCP cùng tên, tool `get_guide`, resource `mailvault://guide/<tên>` |
 
 Prompt khác: `analyze_batch` (phân tích một lô luồng). Resource: `mailvault://setup` (trạng thái thiết lập),
@@ -198,28 +198,28 @@ Có thể gán nhóm thủ công cho từng luồng. Nhãn thủ công luôn đ�
 
 **Không dùng được MCP?** Dùng CLI trong terminal của Claude Code — cùng dữ liệu, cùng schema:
 ```bash
-mailvault.exe claim --count 3 --group CLIENT
-mailvault.exe submit --thread 123 --file analysis.json
-mailvault.exe progress
+mailvault-mcp.exe claim --count 3 --group CLIENT
+mailvault-mcp.exe submit --thread 123 --file analysis.json
+mailvault-mcp.exe progress
 ```
 Lưu ý: tốc độ bị giới hạn bởi hạn mức sử dụng của seat Teams — phù hợp cho tập ưu tiên (ví dụ nhóm CLIENT).
 
 ## CLI không giao diện
 ```bash
-mailvault.exe ingest --source "D:\Data\Email Archive by Year" --exclude "Calendar"
-mailvault.exe classify
-mailvault.exe export --out "D:\Data\email-processing\Output"
-mailvault.exe export-pst --out "D:\Data\email-processing\Output\Keep.pst"
-mailvault.exe domains --min 2
-mailvault.exe verify                     # kiểm tra toàn vẹn, xuất Output\Reconciliation_Report_*.xlsx
-mailvault.exe setup-status               # các bước thiết lập và bước tiếp theo (JSON)
-mailvault.exe reindex                    # dựng lại chỉ mục tìm kiếm toàn văn
-mailvault.exe extract-attachments        # đọc nội dung tệp đính kèm chưa đọc (--max N: theo lô)
-mailvault.exe embed                      # vector ý nghĩa cho các luồng (cần semantic.model_dir; --max N)
-mailvault.exe fingerprint --verify       # ghi/đối chiếu SHA-256 các file .eml trong kho (exit 4 nếu có file đã đổi)
-mailvault.exe verify-evidence "D:\Data\email-processing\Output\Evidence\Evidence_..."   # kiểm tra gói bằng chứng
-mailvault.exe skills-install             # cài bộ skill vào Claude Code (--check: chỉ xem; --zip <thư mục>: gói cho Claude Desktop)
-mailvault.exe mcp-install --read-only    # đăng ký máy chủ MCP chỉ đọc cho các công cụ AI
+mailvault-mcp.exe ingest --source "E:\Outlook\Archive" --exclude "Calendar"
+mailvault-mcp.exe classify
+mailvault-mcp.exe export --out "D:\MailVault\Output"
+mailvault-mcp.exe export-pst --out "D:\MailVault\Output\Keep.pst"
+mailvault-mcp.exe domains --min 2
+mailvault-mcp.exe verify                     # kiểm tra toàn vẹn, xuất Output\Reconciliation_Report_*.xlsx
+mailvault-mcp.exe setup-status               # các bước thiết lập và bước tiếp theo (JSON)
+mailvault-mcp.exe reindex                    # dựng lại chỉ mục tìm kiếm toàn văn
+mailvault-mcp.exe extract-attachments        # đọc nội dung tệp đính kèm chưa đọc (--max N: theo lô)
+mailvault-mcp.exe embed                      # vector ý nghĩa cho các luồng (cần semantic.model_dir; --max N)
+mailvault-mcp.exe fingerprint --verify       # ghi/đối chiếu SHA-256 các file .eml trong kho (exit 4 nếu có file đã đổi)
+mailvault-mcp.exe verify-evidence "D:\MailVault\Output\Evidence\Evidence_..."   # kiểm tra gói bằng chứng
+mailvault-mcp.exe skills-install             # cài bộ skill vào Claude Code (--check: chỉ xem; --zip <thư mục>: gói cho Claude Desktop)
+mailvault-mcp.exe mcp-install --read-only    # đăng ký máy chủ MCP chỉ đọc cho các công cụ AI
 ```
 
 ## Toàn vẹn dữ liệu
@@ -250,7 +250,7 @@ build.bat                    # build → test → publish 2 file exe → tạo b
 build.bat --skip-tests       # bỏ qua test
 build.bat --no-installer     # chỉ publish
 ```
-- Kết quả: `artifacts\publish\desktop\MailVaultApp.exe`, `artifacts\publish\cli\mailvault.exe` (framework-dependent, single file — không đóng kèm runtime)
+- Kết quả: `artifacts\publish\desktop\mailvault.exe`, `artifacts\publish\cli\mailvault-mcp.exe` (framework-dependent, single file — không đóng kèm runtime)
   và `artifacts\installer\MailVault-CLI-Setup-<phiên bản>-x64.exe`.
 - Bộ cài cần **Inno Setup 6 hoặc 7** (https://jrsoftware.org/isdl.php). `build.bat` tìm `ISCC.exe` theo biến `ISCC`, PATH,
   thư mục cài mặc định rồi registry; nếu không có, vẫn publish xong và in hướng dẫn.
@@ -264,7 +264,7 @@ build.bat --no-installer     # chỉ publish
 - **Nguồn duy nhất:** file `VERSION` (hiện tại `0.1.0`).
 - **Tự đánh số theo tiến trình dev:** mỗi lần build tự thêm số commit kể từ tag `vX.Y.Z` gần nhất và mã commit
   (`Directory.Build.targets`): bản đúng tag → `0.1.0`; các commit sau → `0.1.0-dev.3+a1b2c3d`, FileVersion `0.1.0.3`.
-  Phiên bản hiện trên thanh tiêu đề app, `mailvault --version`, thuộc tính file exe và tên bộ cài.
+  Phiên bản hiện trên thanh tiêu đề app, `mailvault-mcp --version`, thuộc tính file exe và tên bộ cài.
 - **Phát hành:** viết commit theo Conventional Commits (`feat: …`, `fix: …`, `feat!: …`), rồi chạy
   ```bash
   release.bat              # tự tính: BREAKING → major (minor khi còn 0.x), feat → minor, còn lại → patch

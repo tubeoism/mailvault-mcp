@@ -2,7 +2,7 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <RootNamespace>MailVault.Cli</RootNamespace>
-    <AssemblyName>mailvault</AssemblyName>
+    <AssemblyName>mailvault-mcp</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\MailVault.Core\MailVault.Core.csproj" />

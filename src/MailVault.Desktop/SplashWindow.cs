@@ -10,7 +10,7 @@ public sealed class SplashWindow : Window
 {
     public SplashWindow(string message)
     {
-        Title = "Mail Vault CLI";
+        Title = "Mail Vault MCP";
         Width = 420;
         SizeToContent = SizeToContent.Height;
         WindowStyle = WindowStyle.None;
@@ -22,7 +22,7 @@ public sealed class SplashWindow : Window
         FontFamily = new FontFamily("Segoe UI");
 
         var progress = new ProgressBar { IsIndeterminate = true, Height = 4, Margin = new Thickness(0, 16, 0, 0) };
-        var title = new TextBlock { Text = "Mail Vault CLI", FontSize = 20, Margin = new Thickness(0, 0, 0, 6) };
+        var title = new TextBlock { Text = "Mail Vault MCP", FontSize = 20, Margin = new Thickness(0, 0, 0, 6) };
         var text = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, Opacity = 0.75 };
         var icon = new PackIcon { Kind = PackIconKind.ArchiveLockOutline, Width = 36, Height = 36, Margin = new Thickness(0, 0, 16, 0) };
         icon.SetResourceReference(ForegroundProperty, "MaterialDesign.Brush.Primary");

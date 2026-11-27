@@ -51,7 +51,7 @@
                         </Border>
                         <StackPanel VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="Mail Vault CLI" FontSize="22" FontWeight="Normal" VerticalAlignment="Center" />
+                                <TextBlock Text="Mail Vault MCP" FontSize="22" FontWeight="Normal" VerticalAlignment="Center" />
                                 <Border Margin="10,2,0,0" Padding="8,1" CornerRadius="8" VerticalAlignment="Center"
                                         Background="{DynamicResource MaterialDesign.Brush.Primary.Light}" ToolTip="{Binding AppVersion}">
                                     <TextBlock Text="{Binding AppVersion}" FontSize="11" FontWeight="Medium"

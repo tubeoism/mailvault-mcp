@@ -17,15 +17,18 @@ public sealed class AppState
         Open(settings.WorkspaceFolder);
     }
 
+    /// <summary>Folders that hold the read-only .pst sources: the workspace and every export must stay outside them.</summary>
+    public IReadOnlyList<string> ProtectedSourceFolders =>
+        new[] { Settings.SourceFolder, Workspace.DefaultSourceFolder }.Where(f => !string.IsNullOrWhiteSpace(f)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
     public void Open(string folder)
     {
-        var ws = new Workspace(folder, [Settings.SourceFolder]);   // throws if inside the read-only source folder
+        var ws = new Workspace(folder, ProtectedSourceFolders);   // throws if inside the read-only source folder
         ws.EnsureCreated();
         var db = new StateDatabase(ws.DatabasePath);
         db.Migrate();
         Workspace = ws;
         Repo = new Repository(db);
-        Repo.SetSetting("ai.threshold", Settings.Threshold.ToString(System.Globalization.CultureInfo.InvariantCulture));
         Settings.WorkspaceFolder = ws.Root;
         WorkspaceChanged?.Invoke();
     }

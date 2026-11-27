@@ -50,7 +50,7 @@ trên máy. Cần một mô hình nhúng cục bộ (~120 MB) — **ứng dụng
 1. Giải thích lợi ích và dung lượng; hỏi người dùng có muốn dùng không (mặc định: để sau, tìm theo từ khoá vẫn đủ dùng).
 2. Người dùng đồng ý: hướng dẫn tải mô hình `multilingual-e5-small` bản ONNX (giấy phép MIT) gồm `tokenizer.json` và
    `onnx/model_quantized.onnx` từ Hugging Face (kho Xenova/multilingual-e5-small) vào một thư mục, vd.
-   `D:\Data\email-processing\models\multilingual-e5-small` (không đặt trong thư mục chứa file .pst).
+   `<workspace>\models\multilingual-e5-small` (không đặt trong thư mục chứa file .pst).
 3. `update_settings` (`semantic.model_dir`) hai pha → `semantic_status` phải báo `ModelReady` → `start_embed` (job nền).
 
 ### 4. `tag_domains` — Khách hàng và bên trung lập
