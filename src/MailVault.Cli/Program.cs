@@ -36,6 +36,7 @@ using MailVault.Ingestion;
 //                                             → guided skills into Claude Code (~/.claude/skills); --zip writes one .zip per
 //                                               skill for upload in Claude Desktop (Settings → Capabilities → Skills)
 //   mailvault setup-status                    → setup checklist and the next step (JSON)
+//   mailvault reindex                         → (re)build the full-text search index (once after upgrading)
 //   mailvault verify [--live false] [--files false] [--out report.xlsx]
 //                                             → integrity check: PST ↔ DB reconciliation, .eml store, threads, AI coverage
 //                                               (exit code 0 = clean, 4 = problems found)
@@ -61,7 +62,7 @@ var repo = new Repository(db);
 var bridge = new AgentBridge(repo);
 
 WorkspaceLock? jobLock = null;
-if (command is "ingest" or "classify" or "export" or "export-pst")
+if (command is "ingest" or "classify" or "export" or "export-pst" or "reindex")
 {
     try { jobLock = WorkspaceLock.Acquire(workspace, "cli: " + command); }
     catch (WorkspaceBusyException ex)
@@ -243,6 +244,14 @@ switch (command)
         if (!r.Changed) Console.WriteLine("Claude Code skills already up to date.");
         return 0;
     }
+    case "reindex":
+    {
+        Console.WriteLine("Building the search index…");
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        new MailVault.Core.Search.SearchService(repo).Rebuild();
+        Console.WriteLine($"Done in {sw.Elapsed.TotalSeconds:N0} s.");
+        return 0;
+    }
     case "setup-status":
         Console.WriteLine(JsonSerializer.Serialize(new MailVault.Core.Agent.WorkspaceOperations(repo, workspace).SetupStatus(), McpContext.Json));
         return 0;
@@ -260,7 +269,7 @@ switch (command)
         return report.IsClean ? 0 : 4;
     }
     default:
-        Console.Error.WriteLine($"Unknown command '{command}'. Commands: mcp, mcp-install, skills-install, setup-status, progress, claim, submit, release, ingest, classify, domains, tag, set-group, export, export-pst, verify");
+        Console.Error.WriteLine($"Unknown command '{command}'. Commands: mcp, mcp-install, skills-install, setup-status, reindex, progress, claim, submit, release, ingest, classify, domains, tag, set-group, export, export-pst, verify");
         return 2;
 }
 

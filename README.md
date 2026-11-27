@@ -12,7 +12,7 @@ File `.pst` gốc chỉ được đọc, không bao giờ bị sửa.
 
 ## Giao diện
 Material Design 3 (MaterialDesignInXamlToolkit 5.4 — MaterialDesign3.Defaults, bảng màu M3 seed #6750A4): navigation rail M3
-bên trái (Ctrl+1…6), top app bar, thẻ outlined/elevated, thông báo
+bên trái (Ctrl+1…7), top app bar, thẻ outlined/elevated, thông báo
 snackbar, trạng thái rỗng có hướng dẫn. Nút ☀/🌙 trên thanh tiêu đề đổi giao diện Theo Windows → Sáng → Tối (áp dụng ngay);
 nút VI/EN đổi ngôn ngữ Tiếng Việt / English (ứng dụng tự khởi động lại). Chuỗi giao diện nằm trong
 `src/MailVault.Desktop/Resources/Strings.vi.xaml` và `Strings.en.xaml`.
@@ -38,6 +38,14 @@ chứng — chức năng dọn bị tắt) hoặc cho phép dọn sau khi xác n
    `…_NoiBo.pst`; mỗi khách hàng/dự án/chủ đề một thư mục con; file > ~3,4 GB tự tách phần), hoặc
    `Output/<NHÓM>/<Tên>/<YYYY-MM-DD>_<Tiêu đề>/` (Thread_Digest.md + .eml + đính kèm), `Email_Catalog.xlsx`,
    `Disposition_Audit_Log.xlsx`; tùy chọn dọn email XÓA khỏi workspace (khi chính sách lưu trữ cho phép).
+
+Trang **Tra cứu** tìm toàn văn (SQLite FTS5, xếp hạng BM25) trong tiêu đề, nội dung (bỏ phần trích dẫn thư cũ), người
+gửi/nhận, tên tệp đính kèm và tóm tắt AI; gõ không dấu vẫn ra kết quả có dấu (kể cả "d" ↔ "đ"). Cú pháp: các từ đều phải
+có, `"cụm từ chính xác"`, `a OR b`, `-loại_trừ`, `tiền_tố*`. Lọc theo nhóm, khách hàng/dự án, thời gian; mặc định ẩn email
+XÓA (tầng lạnh). Kết quả là email hoặc luồng (luồng khớp qua tóm tắt AI hay qua bất kỳ email nào của nó); khung đọc hiện
+email đầy đủ kèm nguồn `.pst`/thư mục, hoặc cả luồng. Nút *Sao chép trích dẫn* cho mã `E<id>/T<id>` để hỏi tiếp trợ lý AI.
+Workspace tạo trước phiên bản này cần **Dựng chỉ mục** một lần (nút trên trang, `mailvault.exe reindex` hoặc tool
+`start_reindex`); email mới được đưa vào chỉ mục tự động.
 
 Trang **Trợ lý AI** kết nối Claude Desktop / Claude Code / Antigravity IDE (xem bên dưới) và cài bộ skill dẫn hướng.
 
@@ -93,7 +101,8 @@ Qua MCP, Claude thao tác được gần như toàn bộ quy trình. Các thao t
 | Nhóm | Tools |
 |---|---|
 | Thiết lập | `get_setup_status` (gọi đầu tiên: các bước, bước tiếp theo, skill gợi ý), `get_settings`, `update_settings` (hai pha), `mark_setup_step`, `get_guide` |
-| Tra cứu | `get_progress`, `list_sources`, `search_threads`, `get_thread`, `search_emails`, `get_audit_log` |
+| Tri thức | `search` (toàn văn, xếp hạng, trích dẫn `E<id>/T<id>`), `get_email` (đầy đủ + nguồn .pst), `start_reindex` |
+| Tra cứu | `get_progress`, `list_sources`, `search_threads`, `get_thread`, `search_emails` (lọc theo thuộc tính), `get_audit_log` |
 | Quy tắc & gắn nhãn | `get_rules`, `list_domains`, `tag_participants`, `list_projects`, `upsert_project`, `remove_project`, `set_project_parties`, `suggest_projects`, `set_internal_topic`, `remove_internal_topic` |
 | Phân nhóm | `preview_classification`, `set_thread_classification`, `clear_thread_classification`, `start_reclassify` (có `dry_run`) |
 | AI | `claim_threads`, `submit_analysis`, `release_threads`, `retry_failed`, `reanalyze_threads`, `set_threshold` |
@@ -107,6 +116,7 @@ chỉ khi gọi lại đúng các thay đổi đó kèm token (sau khi bạn đ�
 **Bộ skill dẫn hướng** (nguồn duy nhất trong thư mục `skills/`, được nhúng vào app):
 - `mailvault-onboarding`: hỏi đáp từng bước để thiết lập workspace (hoặc làm tiếp phần còn thiếu).
 - `mailvault-curate`: chấm điểm theo lô, rà soát KEEP/DELETE, sửa luồng xếp sai nhóm.
+- `mailvault-research`: trả lời câu hỏi chuyên môn từ các vụ việc cũ — tìm, đọc kỹ và trả lời có trích dẫn từng email.
 
 | Công cụ | Cách nhận skill |
 |---|---|
@@ -115,9 +125,10 @@ chỉ khi gọi lại đúng các thay đổi đó kèm token (sau khi bạn đ�
 | Antigravity / công cụ khác | Prompt MCP cùng tên, tool `get_guide`, resource `mailvault://guide/<tên>` |
 
 Prompt khác: `analyze_batch` (phân tích một lô luồng). Resource: `mailvault://setup` (trạng thái thiết lập),
-`mailvault://thread/{id}` (một luồng).
+`mailvault://thread/{id}` (một luồng), `mailvault://email/{id}` (một email). Toolset: `setup`, `knowledge`, `curate`.
 
 Ví dụ yêu cầu:
+- *"Trước đây mình đã tư vấn khách hàng Delta về chuyển giá thế nào? Trích dẫn email."*
 - *"Liệt kê các domain chưa gắn nhãn có trên 20 email và đề xuất nhãn."*
 - *"Tìm các thương vụ M&A/DD trong kho và đề xuất dự án."*
 - *"Gán luồng 1234 vào dự án DD - Project Phoenix."*
@@ -152,6 +163,7 @@ mailvault.exe export-pst --out "D:\Data\email-processing\Output\Keep.pst"
 mailvault.exe domains --min 2
 mailvault.exe verify                     # kiểm tra toàn vẹn, xuất Output\Reconciliation_Report_*.xlsx
 mailvault.exe setup-status               # các bước thiết lập và bước tiếp theo (JSON)
+mailvault.exe reindex                    # dựng lại chỉ mục tìm kiếm toàn văn
 mailvault.exe skills-install             # cài bộ skill vào Claude Code (--check: chỉ xem; --zip <thư mục>: gói cho Claude Desktop)
 mailvault.exe mcp-install --read-only    # đăng ký máy chủ MCP chỉ đọc cho các công cụ AI
 ```

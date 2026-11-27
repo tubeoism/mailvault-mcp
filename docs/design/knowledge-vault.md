@@ -1,6 +1,6 @@
 # Mail Vault → "Email Knowledge Vault": thiết kế tổng thể & lộ trình
 
-> Trạng thái: **GĐ0 đã triển khai**, GĐ1–5 đề xuất · Ngày: 2026-11-27 · Áp dụng từ v0.3.x. Tài liệu sống — cập nhật khi từng giai đoạn được triển khai.
+> Trạng thái: **GĐ0–GĐ1 đã triển khai**, GĐ2–5 đề xuất · Ngày: 2026-11-27 · Áp dụng từ v0.3.x. Tài liệu sống — cập nhật khi từng giai đoạn được triển khai.
 >
 > Ghi chú triển khai GĐ0 (khác bản đề xuất):
 > - Không thêm migration M8: trạng thái thiết lập được **suy ra từ dữ liệu** (nguồn đã quét, quy tắc, tiến độ phân tích) để
@@ -10,6 +10,15 @@
 > - Mặc định `retention.purge_enabled=true` để không đổi hành vi cũ; onboarding khuyến nghị chuyển sang tầng lạnh.
 > - Ba prompt cũ (`tag_domains`, `review_unclassified`, `setup_engagement`) được gộp vào skill `mailvault-onboarding` /
 >   `mailvault-curate`; `analyze_batch` giữ lại.
+>
+> Ghi chú triển khai GĐ1:
+> - Migration v8: `email_fts`, `thread_fts` (FTS5 external content, `unicode61 remove_diacritics 2`) + trigger đồng bộ.
+>   Workspace có sẵn dữ liệu cần dựng chỉ mục một lần (`start_reindex` / `reindex` / nút trên trang Tra cứu); trạng thái ở
+>   setting `search.index` và bước `search_index` trong `get_setup_status`.
+> - "đ" không phải d + dấu nên không được gấp; truy vấn tự thêm biến thể "đ" cho mỗi "d" (tối đa 8 biến thể).
+> - Tìm theo luồng xếp hạng mỗi luồng theo kết quả tốt nhất giữa tóm tắt AI và các email của nó.
+> - Chưa làm: hiển thị HTML bằng WebView2 và `ThreadReader` dùng chung với màn Kiểm duyệt — trang Tra cứu hiện văn bản thuần;
+>   để sang giai đoạn sau cùng với xem trước tệp đính kèm (GĐ4).
 
 ## Bối cảnh
 Mail Vault hiện là công cụ **dọn dẹp**: PST → kho `.eml` khử trùng lặp → luồng → phân nhóm (CLIENT/PROJECT/INTERNAL) → AI chấm điểm 1–5 qua MCP → KEEP/DELETE → export/purge. Khi triển khai MCP, người dùng thấy giá trị lớn hơn: biến kho email thành **nguồn tri thức chuyên môn** truy vấn được (tra cứu vụ việc cũ, lập hồ sơ khách hàng/dự án/mảng dịch vụ, nhận diện "cách xử lý" phù hợp) và **kho bằng chứng** (trích xuất email gốc khi tranh chấp).

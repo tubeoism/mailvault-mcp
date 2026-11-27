@@ -20,7 +20,7 @@ public class SetupTests
         var report = SetupStatus.Compute(ws.Repo);
         Assert.False(report.Complete);
         Assert.Equal(SetupStatus.Firm, report.Next?.Id);
-        Assert.Equal(0, report.Done);
+        Assert.Equal([SetupStatus.SearchIndex], report.Steps.Where(s => s.State == SetupStepState.Done).Select(s => s.Id));   // empty: indexed from the start
         Assert.Contains(report.Steps, s => s.Id == SetupStatus.Projects && !s.Required);
         Assert.All(report.Steps, s => Assert.False(string.IsNullOrWhiteSpace(s.Skill)));
     }

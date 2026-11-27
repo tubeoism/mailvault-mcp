@@ -56,6 +56,9 @@ docs/design/              Thiết kế "Email Knowledge Vault" (lộ trình GĐ0
     (`ConfirmTokens`), mọi thay đổi đều audit. `retention.purge_enabled=false` chặn purge ở `ExportService.PurgeDeleted`.
   - Tool MCP được gom theo toolset (`McpCatalog`); chế độ `--read-only` chỉ giữ tool có `ReadOnly = true` — tool ghi dữ liệu
     không bao giờ được đánh dấu ReadOnly. Sửa skill trong `skills/` (không sửa bản đã cài).
+  - Tìm kiếm toàn văn: FTS5 external content (`email_fts`, `thread_fts`) đồng bộ bằng trigger trên `emails`/`threads`
+    (chỉ khi cột được đánh chỉ mục thực sự đổi). Không ghi `emails`/`threads` bằng cách bỏ qua trigger (vd. `INSERT OR REPLACE`
+    không bật recursive_triggers) — sẽ làm lệch chỉ mục. Đổi cột/tokenizer thì nâng `SearchService.IndexVersion` để buộc dựng lại.
   - Thay đổi schema phải là một migration mới thêm vào cuối `StateDatabase.Migrations`; không sửa migration cũ. DB được tự sao lưu trước khi nâng cấp.
 - Code vendored trong `src/MailVault.Ingestion/Vendor/XstReader` giữ header bản quyền Ms-PL; ghi chú thay đổi trong `THIRD-PARTY-NOTICES.md`.
 

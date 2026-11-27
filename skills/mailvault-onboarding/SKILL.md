@@ -35,6 +35,10 @@ Nếu kho đã quét, gợi ý từ `list_domains` (domain có nhiều email nh�
 - `start_scan` → trả về job id. Theo dõi bằng `get_job` (mỗi lần gọi cách nhau hợp lý, báo tiến độ ngắn gọn: giai đoạn, x/y).
 - Khi xong: báo số email, số luồng, trùng lặp, lỗi (`list_sources`). Nếu có file lỗi/partial, giải thích và đề nghị quét lại.
 
+### 3b. `search_index` — Chỉ mục tìm kiếm
+Workspace tạo trước khi có tính năng tìm kiếm cần dựng chỉ mục một lần: `start_reindex` (job nền, có thể mất vài phút với
+kho lớn) → `get_job`. Email mới được đưa vào chỉ mục tự động khi quét.
+
 ### 4. `tag_domains` — Khách hàng và bên trung lập
 1. `list_domains` với `tag: NONE` (mặc định `minEmails: 2`, tăng lên nếu danh sách quá dài).
 2. Nhóm domain và đề xuất nhãn thành **bảng** (domain · số email · đề xuất · tên khách hàng):

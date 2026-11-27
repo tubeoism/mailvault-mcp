@@ -25,7 +25,7 @@ public sealed record SetupStatusReport(int Done, int Total, bool Complete, Setup
 public static class SetupStatus
 {
     public const string Firm = "firm", InternalDomains = "internal_domains", Scan = "scan", TagDomains = "tag_domains",
-        Projects = "projects", Threshold = "threshold", Retention = "retention", Analysis = "analysis";
+        Projects = "projects", Threshold = "threshold", Retention = "retention", Analysis = "analysis", SearchIndex = "search_index";
 
     public const string OnboardingSkill = "mailvault-onboarding", CurateSkill = "mailvault-curate";
 
@@ -67,6 +67,13 @@ public static class SetupStatus
               (failed > 0 ? $"; {failed} file(s) failed/partial" : "") + (openIssues > 0 ? $"; {openIssues} open ingest issue(s)" : "") +
               (running > 0 ? $"; {running} not finished" : ""),
             true, false, OnboardingSkill, ["start_scan", "list_sources", "get_job"]));
+
+        var indexed = repo.GetSetting(Search.SearchService.IndexSetting) == Search.SearchService.IndexVersion;
+        steps.Add(new(SearchIndex, "Full-text search index",
+            indexed ? SetupStepState.Done : SetupStepState.Pending,
+            indexed ? "Every stored email and thread is searchable; new mail is indexed as it is stored."
+                    : "Emails stored before the index existed are not searchable yet: run start_reindex once (background job).",
+            true, false, OnboardingSkill, ["start_reindex", "get_job"]));
 
         steps.Add(new(TagDomains, "Tag client and neutral domains",
             rules.ClientDomains.Count > 0 ? SetupStepState.Done : SetupStepState.Pending,
