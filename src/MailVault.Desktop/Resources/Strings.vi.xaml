@@ -511,4 +511,18 @@
     <sys:String x:Key="Search.AttachmentHeader">📎 {0} — nội dung trích từ tệp (trạng thái: {1})</sys:String>
     <sys:String x:Key="Setup.Step.attachments">Nội dung tệp đính kèm</sys:String>
     <sys:String x:Key="Setup.Desc.attachments">Đọc chữ trong PDF, Word, Excel, PowerPoint và email đính kèm để tìm kiếm và để AI dùng (không OCR). Chạy ở trang Tra cứu.</sys:String>
+
+    <!-- Semantic search -->
+    <sys:String x:Key="Search.UseMeaning">Theo ý nghĩa</sys:String>
+    <sys:String x:Key="Search.UseMeaningTip">Phạm vi Luồng: xếp hạng theo cả từ khoá và ý nghĩa (tìm được cách diễn đạt khác, tiếng Anh ↔ tiếng Việt). Chạy hoàn toàn trên máy.</sys:String>
+    <sys:String x:Key="Search.SemanticOff">Tìm theo ý nghĩa đang tắt — cần một mô hình nhúng cục bộ (vd. multilingual-e5-small bản ONNX, ~120 MB, tự tải về rồi chọn thư mục).</sys:String>
+    <sys:String x:Key="Search.SemanticOn">Tìm theo ý nghĩa: {0:N0}/{1:N0} luồng đã có vector ({2}).</sys:String>
+    <sys:String x:Key="Search.PickModel">Chọn thư mục mô hình…</sys:String>
+    <sys:String x:Key="Search.PickModelTip">Thư mục chứa tokenizer.json và file .onnx của mô hình (vd. onnx/model_quantized.onnx)</sys:String>
+    <sys:String x:Key="Search.Embed">Tạo vector còn thiếu</sys:String>
+    <sys:String x:Key="Search.Embedding">Đang tạo vector ý nghĩa cho các luồng…</sys:String>
+    <sys:String x:Key="Search.Embedded">Đã tạo {0:N0} vector ({1:N0} giây).</sys:String>
+    <sys:String x:Key="Search.ByMeaning">≈ ý nghĩa</sys:String>
+    <sys:String x:Key="Setup.Step.semantic">Tìm theo ý nghĩa</sys:String>
+    <sys:String x:Key="Setup.Desc.semantic">Tuỳ chọn: dùng một mô hình nhúng cục bộ để tìm được cả cách diễn đạt khác. Cấu hình ở trang Tra cứu.</sys:String>
 </ResourceDictionary>

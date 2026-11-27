@@ -293,10 +293,15 @@ public sealed record TimelineEntry(string? Date, string Kind, string Text, strin
 /// <summary>Precedents (how similar matters were handled), timelines of facts and topic counts.</summary>
 public sealed class KnowledgeQueries(Repository repo)
 {
-    public IReadOnlyList<Precedent> FindPrecedents(string question, string? client = null, string? serviceLine = null, int limit = 10)
+    /// <param name="byMeaning">Threads closest in meaning to the question (best first), fused with the keyword ranking when given.</param>
+    public IReadOnlyList<Precedent> FindPrecedents(string question, string? client = null, string? serviceLine = null, int limit = 10,
+        IReadOnlyList<long>? byMeaning = null)
     {
-        var q = SearchQuery.BuildAny(question);
-        var p = new DynamicParameters(new { q, limit = Math.Clamp(limit, 1, 30) });
+        limit = Math.Clamp(limit, 1, 30);
+        string? q = null;
+        try { q = SearchQuery.BuildAny(question); }
+        catch (ArgumentException) when (byMeaning is { Count: > 0 }) { }
+        var p = new DynamicParameters(new { q, limit = byMeaning is null ? limit : 100 });
         var where = "";
         if (!string.IsNullOrWhiteSpace(client)) { where += " AND t.client_name LIKE @client"; p.Add("client", "%" + client.Trim() + "%"); }
         if (!string.IsNullOrWhiteSpace(serviceLine))
@@ -305,13 +310,28 @@ public sealed class KnowledgeQueries(Repository repo)
             p.Add("line", "%" + serviceLine.Trim() + "%");
         }
         using var c = repo.Db.Open();
-        var rows = c.Query<(long Id, string Subject, string? Client, string? Project, DateTime? First, DateTime? Last, string Issue, string? Approach, string? Outcome)>($"""
-            SELECT t.id, t.subject, t.client_name, t.project_name, t.first_sent_utc, t.last_sent_utc, i.issue, i.approach, i.outcome
-            FROM insight_fts JOIN thread_insights i ON i.thread_id = insight_fts.rowid JOIN threads t ON t.id = i.thread_id
+        var keyword = q is null ? [] : c.Query<long>($"""
+            SELECT t.id FROM insight_fts JOIN thread_insights i ON i.thread_id = insight_fts.rowid JOIN threads t ON t.id = i.thread_id
             WHERE insight_fts MATCH @q {where}
             ORDER BY bm25(insight_fts, 4.0, 3.0, 1.0, 3.0, 1.0) LIMIT @limit
             """, p).ToList();
-        return rows.Select(r => new Precedent($"T{r.Id}", r.Id, r.Subject, r.Client, r.Project, r.First, r.Last, r.Issue, r.Approach, r.Outcome,
+        var ids = keyword;
+        if (byMeaning is { Count: > 0 })
+        {
+            p.Add("ids", byMeaning);
+            var allowed = c.Query<long>($"SELECT t.id FROM threads t JOIN thread_insights i ON i.thread_id = t.id WHERE t.id IN @ids {where}", p).ToHashSet();
+            var meaning = byMeaning.Where(allowed.Contains).ToList();
+            var score = new Dictionary<long, double>();
+            for (int i = 0; i < keyword.Count; i++) score[keyword[i]] = 1.0 / (60 + i + 1);
+            for (int i = 0; i < meaning.Count; i++) score[meaning[i]] = score.GetValueOrDefault(meaning[i]) + 1.0 / (60 + i + 1);
+            ids = score.OrderByDescending(x => x.Value).Select(x => x.Key).ToList();
+        }
+        ids = ids.Take(limit).ToList();
+        var rows = c.Query<(long Id, string Subject, string? Client, string? Project, DateTime? First, DateTime? Last, string Issue, string? Approach, string? Outcome)>("""
+            SELECT t.id, t.subject, t.client_name, t.project_name, t.first_sent_utc, t.last_sent_utc, i.issue, i.approach, i.outcome
+            FROM threads t JOIN thread_insights i ON i.thread_id = t.id WHERE t.id IN @ids
+            """, new { ids }).ToDictionary(r => r.Id);
+        return ids.Where(rows.ContainsKey).Select(id => rows[id]).Select(r => new Precedent($"T{r.Id}", r.Id, r.Subject, r.Client, r.Project, r.First, r.Last, r.Issue, r.Approach, r.Outcome,
             c.Query<string>("SELECT topic FROM thread_topics WHERE thread_id=@Id", new { r.Id }).ToList(),
             c.Query<Rows.FactRow>($"""
                 SELECT {Rows.FactRow.Columns} FROM thread_facts f

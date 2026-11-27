@@ -44,6 +44,15 @@ kho lớn) → `get_job`. Email mới được đưa vào chỉ mục tự độ
 văn bản và email đính kèm để tìm kiếm và để AI dùng khi phân tích. Không có OCR: PDF scan/ảnh chụp sẽ ở trạng thái `empty`.
 Kho lớn có thể chạy theo lô (`max_emails`). File lớn hơn `attachments.max_mb` (mặc định 25 MB) được ghi nhận nhưng không đọc.
 
+### 3d. `semantic` — Tìm theo ý nghĩa (tuỳ chọn)
+Cho phép tìm được cả cách diễn đạt khác và tiếng Anh/Việt lẫn nhau ("transfer pricing" ↔ "giao dịch liên kết"), chạy hoàn toàn
+trên máy. Cần một mô hình nhúng cục bộ (~120 MB) — **ứng dụng không tự tải; chỉ tải khi người dùng đồng ý**:
+1. Giải thích lợi ích và dung lượng; hỏi người dùng có muốn dùng không (mặc định: để sau, tìm theo từ khoá vẫn đủ dùng).
+2. Người dùng đồng ý: hướng dẫn tải mô hình `multilingual-e5-small` bản ONNX (giấy phép MIT) gồm `tokenizer.json` và
+   `onnx/model_quantized.onnx` từ Hugging Face (kho Xenova/multilingual-e5-small) vào một thư mục, vd.
+   `D:\Data\email-processing\models\multilingual-e5-small` (không đặt trong thư mục chứa file .pst).
+3. `update_settings` (`semantic.model_dir`) hai pha → `semantic_status` phải báo `ModelReady` → `start_embed` (job nền).
+
 ### 4. `tag_domains` — Khách hàng và bên trung lập
 1. `list_domains` với `tag: NONE` (mặc định `minEmails: 2`, tăng lên nếu danh sách quá dài).
 2. Nhóm domain và đề xuất nhãn thành **bảng** (domain · số email · đề xuất · tên khách hàng):

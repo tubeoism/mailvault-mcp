@@ -257,7 +257,7 @@ internal sealed class SetupTools(McpContext ctx)
     public string GetSettings() => McpContext.Run(() => Ops.Settings());
 
     [McpServerTool(Name = "update_settings", Idempotent = true),
-     Description("Change workspace settings in two phases. First call WITHOUT confirm_token: validates and returns a preview (from → to) plus a confirm_token; nothing changes. Show the preview to the user; only after explicit approval call again with the SAME changes and the confirm_token. Keys: firm.name (text), firm.language (vi|en), ai.threshold (1-5, recomputes AI dispositions), retention.purge_enabled (true|false), attachments.max_mb (1-500).")]
+     Description("Change workspace settings in two phases. First call WITHOUT confirm_token: validates and returns a preview (from → to) plus a confirm_token; nothing changes. Show the preview to the user; only after explicit approval call again with the SAME changes and the confirm_token. Keys: firm.name (text), firm.language (vi|en), ai.threshold (1-5, recomputes AI dispositions), retention.purge_enabled (true|false), attachments.max_mb (1-500), semantic.model_dir (folder with model .onnx + tokenizer.json; empty = keyword search only).")]
     public string UpdateSettings(
         [Description("Settings to change: key → new value, e.g. {\"ai.threshold\": \"3\"}.")] Dictionary<string, string?> changes,
         [Description("Token from the preview call; omit to preview.")] string? confirmToken = null)
@@ -285,7 +285,7 @@ internal sealed class KnowledgeTools(McpContext ctx)
     private WorkspaceOperations Ops => ctx.Ops;
 
     [McpServerTool(Name = "search", ReadOnly = true),
-     Description("Ranked full-text search (BM25) of the archive. scope=emails (default): subject, body without quoted replies, sender/recipients and attachment names. scope=attachments: the text inside attachments (PDF, Word, Excel, PowerPoint, text, attached emails; citation E<id>/T<id>#A<ordinal>, read with get_attachment_text). scope=threads: thread subject and AI summary plus all its emails and their attachments, one row per thread. Accents are optional (hop dong = hợp đồng). Syntax: words must all match; \"exact phrase\"; a OR b; -word excludes; word* prefix. Snippets mark matches with [ ]. Emails marked DELETE (cold tier) are hidden unless include_cold=true. Each item has a Citation (E<id>/T<id>) to quote in answers.")]
+     Description("Ranked full-text search (BM25) of the archive. scope=emails (default): subject, body without quoted replies, sender/recipients and attachment names. scope=attachments: the text inside attachments (PDF, Word, Excel, PowerPoint, text, attached emails; citation E<id>/T<id>#A<ordinal>, read with get_attachment_text). scope=threads: thread subject and AI summary plus all its emails and their attachments, one row per thread; when a local embedding model is set up, threads are ranked by keywords AND meaning (mode=auto/hybrid; mode=semantic = meaning only, finds paraphrases and other languages; each hit then shows KeywordRank, SemanticRank, Similarity). Accents are optional (hop dong = hợp đồng). Syntax: words must all match; \"exact phrase\"; a OR b; -word excludes; word* prefix. Snippets mark matches with [ ]. Emails marked DELETE (cold tier) are hidden unless include_cold=true. Each item has a Citation (E<id>/T<id>) to quote in answers.")]
     public string Search(
         [Description("What to look for, e.g. \"chuyển giá\" 2023 or hop dong -mau.")] string query,
         [Description("emails (default), attachments or threads.")] string? scope = null,
@@ -300,8 +300,18 @@ internal sealed class KnowledgeTools(McpContext ctx)
         [Description("Also search emails marked DELETE (cold tier).")] bool includeCold = false,
         [Description("relevance (default), newest or oldest.")] string? sort = null,
         [Description("Page size (1-200).")] int limit = 20,
-        [Description("Rows to skip.")] int offset = 0)
-        => McpContext.Run(() => Ops.Search(query, scope, group, client, project, from, to, sender, domain, hasAttachments, includeCold, sort, limit, offset));
+        [Description("Rows to skip.")] int offset = 0,
+        [Description("threads only: auto (default: keywords + meaning when available), keyword, semantic or hybrid.")] string? mode = null)
+        => McpContext.Run(() => Ops.Search(query, scope, group, client, project, from, to, sender, domain, hasAttachments, includeCold, sort, limit, offset, mode));
+
+    [McpServerTool(Name = "semantic_status", ReadOnly = true),
+     Description("Search by meaning: whether a local embedding model is configured and loads (setting semantic.model_dir), which model, and how many threads have a meaning vector.")]
+    public string SemanticStatus() => McpContext.Run(() => Ops.SemanticStatus());
+
+    [McpServerTool(Name = "start_embed"),
+     Description("Background job: compute meaning vectors (local model, nothing leaves the computer) for threads without one or whose summary changed; threads fully in the cold tier are skipped. max limits one run. Returns a job id for get_job.")]
+    public string StartEmbed([Description("Stop after this many threads (default: all).")] int? max = null)
+        => McpContext.Run(() => Ops.StartEmbed(ctx.Jobs, max));
 
     [McpServerTool(Name = "get_email", ReadOnly = true),
      Description("One email in full: Message-ID, date, from/to/cc, subject, Outlook folder, attachment names, body (with the quoted earlier messages unless include_quoted=false), its thread and classification, AI score/decision, and the source .pst file(s), folder and item key it was read from.")]
@@ -356,7 +366,7 @@ internal sealed class KnowledgeTools(McpContext ctx)
 
     // ------------------------------------------------------------------ precedents, timelines, profiles
     [McpServerTool(Name = "find_precedents", ReadOnly = true),
-     Description("How similar matters were handled before: ranks thread insights against a question in plain words (any word may match, accents optional) and returns, per thread, the issue, approach, outcome, topics and key cited facts (positions, decisions, legal references, fees). Optional client / service line filters.")]
+     Description("How similar matters were handled before: ranks thread insights against a question in plain words (any word may match, accents optional; also by meaning when a local embedding model is set up) and returns, per thread, the issue, approach, outcome, topics and key cited facts (positions, decisions, legal references, fees). Optional client / service line filters.")]
     public string FindPrecedents([Description("The question, e.g. 'hoàn thuế GTGT cho dự án đầu tư'.")] string question,
         string? client = null, [Description("Service line name contains.")] string? serviceLine = null,
         [Description("Max results (1-30).")] int limit = 10)

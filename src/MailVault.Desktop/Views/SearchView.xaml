@@ -82,6 +82,16 @@
                               Width="140" Margin="0,0,12,0" materialDesign:HintAssist.Hint="{DynamicResource Search.Sort}" />
                     <CheckBox IsChecked="{Binding IncludeCold}" Content="{DynamicResource Search.IncludeCold}" VerticalAlignment="Center"
                               ToolTip="{DynamicResource Search.IncludeColdTip}" />
+                    <CheckBox IsChecked="{Binding UseMeaning}" Content="{DynamicResource Search.UseMeaning}" VerticalAlignment="Center" Margin="16,0,0,0"
+                              ToolTip="{DynamicResource Search.UseMeaningTip}" IsEnabled="{Binding SemanticReady}" />
+                </WrapPanel>
+                <WrapPanel Margin="0,6,0,0">
+                    <materialDesign:PackIcon Kind="Brain" VerticalAlignment="Center" Margin="0,0,6,0" Opacity="0.7" />
+                    <TextBlock Text="{Binding SemanticText}" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="0" TextWrapping="Wrap" MaxWidth="760" />
+                    <Button Style="{StaticResource TextButton}" Command="{Binding PickModelCommand}" Content="{DynamicResource Search.PickModel}"
+                            Visibility="{Binding NeedsModel, Converter={StaticResource BoolToVis}}" ToolTip="{DynamicResource Search.PickModelTip}" />
+                    <Button Style="{StaticResource TextButton}" Command="{Binding EmbedCommand}" Content="{DynamicResource Search.Embed}"
+                            Visibility="{Binding CanEmbed, Converter={StaticResource BoolToVis}}" IsEnabled="{Binding IsBusy, Converter={StaticResource InvBool}}" />
                 </WrapPanel>
             </StackPanel>
         </Border>

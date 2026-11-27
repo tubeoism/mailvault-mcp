@@ -537,5 +537,21 @@ public sealed class StateDatabase
             INSERT INTO attachment_fts(rowid, text) VALUES (new.id, new.text);
         END;
         """,
+        // v12: semantic search. One vector per thread (subject + AI summary/insight, or its first emails) from a local
+        // embedding model, 8-bit quantised; content_hash tells when the thread text changed and needs a new vector.
+        """
+        CREATE TABLE embeddings (
+            id INTEGER PRIMARY KEY,
+            kind TEXT NOT NULL,
+            ref_id INTEGER NOT NULL,
+            model TEXT NOT NULL,
+            content_hash TEXT NOT NULL,
+            dim INTEGER NOT NULL,
+            scale REAL NOT NULL,
+            vector BLOB NOT NULL,
+            created_utc TEXT NOT NULL,
+            UNIQUE (kind, ref_id, model)
+        );
+        """,
     ];
 }

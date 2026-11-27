@@ -18,6 +18,9 @@ người dùng, nằm trên máy họ; chỉ đọc những gì cần cho câu h
 - Câu hỏi kiểu "trước đây mình đã xử lý ... thế nào", "có tiền lệ nào": bắt đầu bằng `find_precedents` (diễn đạt bằng lời
   thường, lọc `client` / `service_line` nếu có) — trả về vấn đề → cách xử lý → kết quả và các sự kiện có trích dẫn.
 - Câu hỏi về một khách hàng/dự án/mảng: xem `get_profile` (nếu có, chú ý trạng thái `Stale`) và `get_timeline`.
+- Nếu `semantic_status` báo sẵn sàng, `search` (`scope: threads`) tự xếp hạng theo cả từ khoá lẫn ý nghĩa — hỏi bằng câu tự
+  nhiên, tiếng Việt hay tiếng Anh đều được; `mode: semantic` khi muốn tìm cách diễn đạt khác hẳn. Kết quả chỉ khớp theo ý nghĩa
+  (`KeywordRank` rỗng) cần đọc kỹ hơn trước khi dùng.
 - Hợp đồng, báo giá, biên bản, báo cáo thường nằm **trong tệp đính kèm**: dùng `search` với `scope: attachments`
   (trích dẫn dạng `E<id>/T<id>#A<n>`) rồi đọc bằng `get_attachment_text`. Nếu `Warnings` báo còn email chưa đọc đính kèm,
   nói rõ phạm vi còn thiếu.

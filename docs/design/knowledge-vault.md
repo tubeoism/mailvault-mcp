@@ -1,6 +1,6 @@
 # Mail Vault → "Email Knowledge Vault": thiết kế tổng thể & lộ trình
 
-> Trạng thái: **GĐ0–GĐ4 đã triển khai**, GĐ5 đề xuất · Ngày: 2026-11-27 · Áp dụng từ v0.3.x. Tài liệu sống — cập nhật khi từng giai đoạn được triển khai.
+> Trạng thái: **GĐ0–GĐ5 đã triển khai** · Ngày: 2026-11-27 · Áp dụng từ v0.3.x. Tài liệu sống — cập nhật khi từng giai đoạn được triển khai.
 >
 > Ghi chú triển khai GĐ0 (khác bản đề xuất):
 > - Không thêm migration M8: trạng thái thiết lập được **suy ra từ dữ liệu** (nguồn đã quét, quy tắc, tiến độ phân tích) để
@@ -45,6 +45,15 @@
 > - Tìm theo luồng gộp cả kết quả trong tệp đính kèm; prompt insight có thêm đoạn đầu nội dung tệp của email GIỮ, nên
 >   `InsightService.Version` được nâng lên `2026.11-k2`.
 > - Chưa làm: xem tệp gốc ngay trong app (vẫn mở qua `.eml`), hiển thị HTML bằng WebView2.
+>
+> Ghi chú triển khai GĐ5:
+> - Migration v12: `embeddings` (kind, ref_id, model, content_hash, vector 8-bit + scale). Hiện chỉ nhúng **luồng** (không
+>   nhúng từng email/tệp đính kèm) để giới hạn chi phí; văn bản đại diện ưu tiên insight → tóm tắt AI → vài email đầu.
+> - Mô hình: ONNX Runtime (MIT) + tokenizer Unigram tự viết đọc `tokenizer.json` (không thêm thư viện tokenizer); tiền tố
+>   `query:`/`passage:` cho mô hình họ e5; mean pooling + chuẩn hoá L2.
+> - Tìm vector bằng duyệt toàn bộ trong bộ nhớ (≈400 byte/luồng), nạp lại khi bảng `embeddings` đổi.
+> - Gộp từ khoá + ý nghĩa bằng RRF (k=60) cho `search` scope threads (`mode` auto/keyword/semantic/hybrid) và `find_precedents`.
+> - Người dùng tự tải mô hình (app không tải file từ internet).
 
 ## Bối cảnh
 Mail Vault hiện là công cụ **dọn dẹp**: PST → kho `.eml` khử trùng lặp → luồng → phân nhóm (CLIENT/PROJECT/INTERNAL) → AI chấm điểm 1–5 qua MCP → KEEP/DELETE → export/purge. Khi triển khai MCP, người dùng thấy giá trị lớn hơn: biến kho email thành **nguồn tri thức chuyên môn** truy vấn được (tra cứu vụ việc cũ, lập hồ sơ khách hàng/dự án/mảng dịch vụ, nhận diện "cách xử lý" phù hợp) và **kho bằng chứng** (trích xuất email gốc khi tranh chấp).

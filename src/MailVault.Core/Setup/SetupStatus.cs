@@ -26,7 +26,7 @@ public static class SetupStatus
 {
     public const string Firm = "firm", InternalDomains = "internal_domains", Scan = "scan", TagDomains = "tag_domains",
         Projects = "projects", Threshold = "threshold", Retention = "retention", Analysis = "analysis", SearchIndex = "search_index",
-        ServiceLines = "service_lines", Insights = "insights", AttachmentText = "attachments";
+        ServiceLines = "service_lines", Insights = "insights", AttachmentText = "attachments", Semantic = "semantic";
 
     public const string OnboardingSkill = "mailvault-onboarding", CurateSkill = "mailvault-curate";
 
@@ -131,6 +131,14 @@ public static class SetupStatus
             ip.Eligible == 0 ? "Runs on analysed threads that keep at least one email."
             : $"{ip.Done:N0}/{ip.Eligible:N0} threads have an insight" + (ip.Failed > 0 ? $", {ip.Failed:N0} failed" : ""),
             false, false, CurateSkill, ["claim_insights", "submit_insights"]));
+
+        var sp = MailVault.Core.Semantic.SemanticService.ForWorkspace(repo).Progress();
+        steps.Add(new(Semantic, "Search by meaning (local model)",
+            !sp.ModelReady ? SetupStepState.Pending : sp.Pending == 0 ? SetupStepState.Done : SetupStepState.Pending,
+            !sp.ModelReady ? (string.IsNullOrEmpty(WorkspaceSettings.Get(repo, WorkspaceSettings.SemanticModelDir))
+                    ? "Optional: set semantic.model_dir to a local embedding model folder (keyword search works without it)." : sp.Problem ?? "Model not ready.")
+                : $"{sp.Embedded:N0}/{sp.Eligible:N0} threads have a meaning vector ({sp.Model}).",
+            false, false, ResearchSkill, ["update_settings", "start_embed", "get_job"]));
 
         static bool Finished(SetupStep s) => s.State is SetupStepState.Done or SetupStepState.Skipped;
         var required = steps.Where(s => s.Required).ToList();

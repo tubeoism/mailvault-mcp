@@ -39,9 +39,14 @@ public sealed partial class WorkspaceOperations
 
     public ToolResult FindPrecedents(string question, string? client, string? serviceLine, int limit)
     {
-        var list = Knowledge.FindPrecedents(question, client, serviceLine, limit);
+        var sem = Semantic.SemanticService.ForWorkspace(repo);
+        IReadOnlyList<long>? byMeaning = null;
+        if (sem.Ready && sem.Progress().Embedded > 0)
+            byMeaning = sem.Nearest(question).Select(n => n.ThreadId).ToList();
+        var list = Knowledge.FindPrecedents(question, client, serviceLine, limit, byMeaning);
         var p = Insights.Progress();
         var warnings = new List<string>();
+        if (byMeaning is null) warnings.Add("Matched by words only (no embedding model or no vectors yet): rephrasings may be missed.");
         if (p.Done == 0) warnings.Add("No thread has an insight yet: precedents come from the insight pass (claim_insights). Use `search` meanwhile.");
         else if (p.Pending > 0) warnings.Add($"{p.Pending} analysed thread(s) have no insight yet and are not covered.");
         return new ToolResult(list, warnings,

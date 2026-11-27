@@ -18,6 +18,6 @@ Modifications made for Mail Vault CLI (each marked with a `(Mail Vault CLI)` com
 ## NuGet packages
 
 PstBuilder (MIT, PST writer — https://github.com/ml-ls/PST-Builder), MaterialDesignThemes / MaterialDesignInXamlToolkit (MIT),
-MimeKit (MIT), AngleSharp (MIT), ClosedXML (MIT), DocumentFormat.OpenXml (MIT), PdfPig (Apache-2.0), Dapper (Apache-2.0), Microsoft.Data.Sqlite (MIT),
+MimeKit (MIT), AngleSharp (MIT), ClosedXML (MIT), DocumentFormat.OpenXml (MIT), PdfPig (Apache-2.0), Microsoft.ML.OnnxRuntime (MIT), Dapper (Apache-2.0), Microsoft.Data.Sqlite (MIT),
 Microsoft.Extensions.* (MIT), ModelContextProtocol (MIT),
 CommunityToolkit.Mvvm (MIT), xUnit (Apache-2.0).
