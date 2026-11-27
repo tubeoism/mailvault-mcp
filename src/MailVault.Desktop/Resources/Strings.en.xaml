@@ -501,4 +501,14 @@
     <sys:String x:Key="Setup.Desc.service_lines">Practice areas such as tax, audit, M&amp;A, to filter research and build profiles by area. Set them up on the Profiles page.</sys:String>
     <sys:String x:Key="Setup.Step.insights">Knowledge pass (insights)</sys:String>
     <sys:String x:Key="Setup.Desc.insights">The AI assistant extracts the issue, approach, outcome and cited facts of each thread — the basis of profiles and precedents.</sys:String>
+
+    <!-- Attachments -->
+    <sys:String x:Key="Search.ScopeAttachments">Attachments</sys:String>
+    <sys:String x:Key="Search.AttachmentsPending">{0:N0} emails have attachments whose text has not been read (PDF, Word, Excel, PowerPoint, text — no OCR). Read them once to search inside files; this can take a while on a large archive and resumes where it stopped.</sys:String>
+    <sys:String x:Key="Search.ReadAttachments">Read attachments</sys:String>
+    <sys:String x:Key="Search.ReadingAttachments">Reading attachment text…</sys:String>
+    <sys:String x:Key="Search.AttachmentsRead">Read {0:N0} emails, {1:N0} files ({2:N0} new texts).</sys:String>
+    <sys:String x:Key="Search.AttachmentHeader">📎 {0} — text extracted from the file (status: {1})</sys:String>
+    <sys:String x:Key="Setup.Step.attachments">Attachment text</sys:String>
+    <sys:String x:Key="Setup.Desc.attachments">Reads the text of PDF, Word, Excel, PowerPoint files and attached emails for search and the AI (no OCR). Run it from the Search page.</sys:String>
 </ResourceDictionary>

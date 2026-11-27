@@ -26,7 +26,7 @@ public static class SetupStatus
 {
     public const string Firm = "firm", InternalDomains = "internal_domains", Scan = "scan", TagDomains = "tag_domains",
         Projects = "projects", Threshold = "threshold", Retention = "retention", Analysis = "analysis", SearchIndex = "search_index",
-        ServiceLines = "service_lines", Insights = "insights";
+        ServiceLines = "service_lines", Insights = "insights", AttachmentText = "attachments";
 
     public const string OnboardingSkill = "mailvault-onboarding", CurateSkill = "mailvault-curate";
 
@@ -77,6 +77,13 @@ public static class SetupStatus
             indexed ? "Every stored email and thread is searchable; new mail is indexed as it is stored."
                     : "Emails stored before the index existed are not searchable yet: run start_reindex once (background job).",
             true, false, OnboardingSkill, ["start_reindex", "get_job"]));
+
+        var ap = new Attachments.AttachmentService(repo, new Workspace(Path.GetDirectoryName(repo.Db.Path) ?? ".")).Progress();
+        steps.Add(new(AttachmentText, "Attachment text (PDF, Word, Excel…)",
+            ap.EmailsWithAttachments == 0 || ap.Pending == 0 ? SetupStepState.Done : SetupStepState.Pending,
+            ap.EmailsWithAttachments == 0 ? "No stored email has attachments yet."
+            : $"{ap.Scanned:N0}/{ap.EmailsWithAttachments:N0} emails with attachments read; {ap.Ok:N0} files with text, {ap.Empty:N0} without text (no OCR), {ap.Unsupported:N0} unsupported.",
+            false, false, OnboardingSkill, ["start_extract_attachments", "get_job"]));
 
         steps.Add(new(TagDomains, "Tag client and neutral domains",
             rules.ClientDomains.Count > 0 ? SetupStepState.Done : SetupStepState.Pending,

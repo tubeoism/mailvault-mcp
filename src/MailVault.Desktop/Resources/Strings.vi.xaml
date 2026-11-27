@@ -501,4 +501,14 @@
     <sys:String x:Key="Setup.Desc.service_lines">Các mảng như thuế, kiểm toán, M&amp;A để lọc tra cứu và lập hồ sơ theo mảng. Thiết lập ở trang Hồ sơ.</sys:String>
     <sys:String x:Key="Setup.Step.insights">Lượt tri thức (insight)</sys:String>
     <sys:String x:Key="Setup.Desc.insights">Trợ lý AI rút ra vấn đề, cách xử lý, kết quả và sự kiện có trích dẫn cho từng luồng — nền cho hồ sơ và tìm tiền lệ.</sys:String>
+
+    <!-- Attachments -->
+    <sys:String x:Key="Search.ScopeAttachments">Tệp đính kèm</sys:String>
+    <sys:String x:Key="Search.AttachmentsPending">{0:N0} email có tệp đính kèm chưa được đọc nội dung (PDF, Word, Excel, PowerPoint, văn bản — không OCR). Đọc một lần để tìm được bên trong tệp; có thể mất thời gian với kho lớn, dừng và chạy tiếp được.</sys:String>
+    <sys:String x:Key="Search.ReadAttachments">Đọc tệp đính kèm</sys:String>
+    <sys:String x:Key="Search.ReadingAttachments">Đang đọc nội dung tệp đính kèm…</sys:String>
+    <sys:String x:Key="Search.AttachmentsRead">Đã đọc {0:N0} email, {1:N0} tệp ({2:N0} nội dung mới).</sys:String>
+    <sys:String x:Key="Search.AttachmentHeader">📎 {0} — nội dung trích từ tệp (trạng thái: {1})</sys:String>
+    <sys:String x:Key="Setup.Step.attachments">Nội dung tệp đính kèm</sys:String>
+    <sys:String x:Key="Setup.Desc.attachments">Đọc chữ trong PDF, Word, Excel, PowerPoint và email đính kèm để tìm kiếm và để AI dùng (không OCR). Chạy ở trang Tra cứu.</sys:String>
 </ResourceDictionary>

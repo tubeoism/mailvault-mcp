@@ -37,6 +37,7 @@ using MailVault.Ingestion;
 //                                               skill for upload in Claude Desktop (Settings → Capabilities → Skills)
 //   mailvault setup-status                    → setup checklist and the next step (JSON)
 //   mailvault reindex                         → (re)build the full-text search index (once after upgrading)
+//   mailvault extract-attachments [--max N]   → read the text of attachments not read yet (PDF, Office, text; no OCR)
 //   mailvault fingerprint [--verify]          → record missing .eml SHA-256 fingerprints (--verify: re-check all)
 //   mailvault verify-evidence <folder>        → re-check an evidence pack (exit code 0 = intact, 4 = problems)
 //   mailvault verify [--live false] [--files false] [--out report.xlsx]
@@ -64,7 +65,7 @@ var repo = new Repository(db);
 var bridge = new AgentBridge(repo);
 
 WorkspaceLock? jobLock = null;
-if (command is "ingest" or "classify" or "export" or "export-pst" or "reindex" or "fingerprint")
+if (command is "ingest" or "classify" or "export" or "export-pst" or "reindex" or "fingerprint" or "extract-attachments")
 {
     try { jobLock = WorkspaceLock.Acquire(workspace, "cli: " + command); }
     catch (WorkspaceBusyException ex)
@@ -254,6 +255,15 @@ switch (command)
         Console.WriteLine($"Done in {sw.Elapsed.TotalSeconds:N0} s.");
         return 0;
     }
+    case "extract-attachments":
+    {
+        int? max = int.TryParse(opts.Get("max"), out var m) && m > 0 ? m : null;
+        var progress = new Progress<PipelineProgress>(p => Console.Error.Write($"\r{p.Stage}: {p.Done:N0}/{p.Total:N0}   "));
+        var r = new MailVault.Core.Attachments.AttachmentService(repo, workspace).Run(max, progress);
+        Console.Error.WriteLine();
+        Console.WriteLine($"Emails {r.Emails:N0}, attachments {r.Attachments:N0} ({r.NewTexts:N0} read, {r.ReusedTexts:N0} already known), errors {r.Errors:N0}, remaining {r.Remaining:N0}.");
+        return 0;
+    }
     case "fingerprint":
     {
         var r = new MailVault.Core.Evidence.FingerprintService(repo, workspace).Run(opts.Get("verify") == "true");
@@ -292,7 +302,7 @@ switch (command)
         return report.IsClean ? 0 : 4;
     }
     default:
-        Console.Error.WriteLine($"Unknown command '{command}'. Commands: mcp, mcp-install, skills-install, setup-status, reindex, fingerprint, verify-evidence, progress, claim, submit, release, ingest, classify, domains, tag, set-group, export, export-pst, verify");
+        Console.Error.WriteLine($"Unknown command '{command}'. Commands: mcp, mcp-install, skills-install, setup-status, reindex, extract-attachments, fingerprint, verify-evidence, progress, claim, submit, release, ingest, classify, domains, tag, set-group, export, export-pst, verify");
         return 2;
 }
 

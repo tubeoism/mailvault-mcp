@@ -28,6 +28,23 @@
             </DockPanel>
         </materialDesign:Card>
 
+        <!-- Attachments not read yet -->
+        <materialDesign:Card DockPanel.Dock="Top" Style="{StaticResource Card}" Margin="16,0,16,8"
+                             Visibility="{Binding AttachmentsMissing, Converter={StaticResource BoolToVis}}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Command="{Binding ReadAttachmentsCommand}"
+                        IsEnabled="{Binding IsBusy, Converter={StaticResource InvBool}}" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <materialDesign:PackIcon Kind="FileSearchOutline" Margin="0,0,8,0" />
+                        <TextBlock Text="{DynamicResource Search.ReadAttachments}" />
+                    </StackPanel>
+                </Button>
+                <materialDesign:PackIcon Kind="PaperclipCheck" Width="22" Height="22" VerticalAlignment="Center" Margin="0,0,12,0"
+                                         Foreground="{DynamicResource MaterialDesign.Brush.Primary}" />
+                <TextBlock Text="{Binding AttachmentsPendingText}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0" />
+            </DockPanel>
+        </materialDesign:Card>
+
         <!-- Query and filters -->
         <Border DockPanel.Dock="Top" Padding="24,0,24,8">
             <StackPanel>
@@ -53,6 +70,7 @@
                              x:Name="ScopeChips" SelectionChanged="ScopeChips_SelectionChanged">
                         <ListBoxItem Content="{DynamicResource Search.ScopeEmails}" />
                         <ListBoxItem Content="{DynamicResource Search.ScopeThreads}" />
+                        <ListBoxItem Content="{DynamicResource Search.ScopeAttachments}" />
                     </ListBox>
                     <ComboBox ItemsSource="{Binding Groups}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding GroupFilter}"
                               Width="150" Margin="0,0,12,0" materialDesign:HintAssist.Hint="{DynamicResource Search.Group}" />
@@ -171,7 +189,12 @@
                             <TextBlock Text="{Binding EmailSources}" Style="{StaticResource Hint}" FontSize="11" TextWrapping="Wrap"
                                        ToolTip="{DynamicResource Search.SourceTip}" Margin="0,0,0,8" />
                         </StackPanel>
-                        <TextBox Text="{Binding Email.Body, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True"
+                        <Border DockPanel.Dock="Top" Margin="0,0,0,6" Padding="8,4" CornerRadius="6"
+                                Background="{DynamicResource MaterialDesign.Brush.Primary.Light}"
+                                Visibility="{Binding HasAttachmentHeader, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="{Binding AttachmentHeader}" TextWrapping="Wrap" Foreground="{DynamicResource MaterialDesign.Brush.Primary.Light.Foreground}" />
+                        </Border>
+                        <TextBox Text="{Binding ReaderBody, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True"
                                  VerticalScrollBarVisibility="Auto" BorderThickness="0" Style="{x:Null}" FontSize="13"
                                  Background="Transparent" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" />
                     </DockPanel>

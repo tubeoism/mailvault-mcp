@@ -19,6 +19,8 @@ public sealed class SearchResultItem
     public required string Snippet { get; init; }
     public required string Citation { get; init; }
     public long? EmailId { get; init; }
+    /// <summary>Set for an attachment hit: the attachment of <see cref="EmailId"/> whose text matched.</summary>
+    public int? AttachmentOrdinal { get; init; }
     public long? ThreadId { get; init; }
     public string? Badge { get; init; }
 }
@@ -54,7 +56,15 @@ public sealed partial class SearchViewModel : ObservableObject
     [ObservableProperty] public partial Core.Evidence.HoldInfo? HoldForAdd { get; set; }
 
     [ObservableProperty] public partial string Query { get; set; } = "";
-    [ObservableProperty] public partial bool ThreadScope { get; set; }
+    /// <summary>0 = emails, 1 = threads, 2 = attachments.</summary>
+    [ObservableProperty] public partial int Scope { get; set; }
+    [ObservableProperty] public partial string AttachmentHeader { get; set; } = "";
+    [ObservableProperty] public partial string? AttachmentBody { get; set; }
+    [ObservableProperty] public partial int AttachmentsPending { get; set; }
+    public bool AttachmentsMissing => AttachmentsPending > 0;
+    public string AttachmentsPendingText => Loc.F("Search.AttachmentsPending", AttachmentsPending);
+    public string ReaderBody => AttachmentBody ?? Email?.Body ?? "";
+    public bool HasAttachmentHeader => AttachmentHeader.Length > 0;
     [ObservableProperty] public partial string GroupFilter { get; set; } = "";
     [ObservableProperty] public partial string Client { get; set; } = "";
     [ObservableProperty] public partial DateTime? From { get; set; }
@@ -91,6 +101,9 @@ public sealed partial class SearchViewModel : ObservableObject
     public void Refresh()
     {
         IndexComplete = new SearchService(_state.Repo).IndexComplete;
+        AttachmentsPending = new Core.Attachments.AttachmentService(_state.Repo, _state.Workspace).Progress().Pending;
+        OnPropertyChanged(nameof(AttachmentsMissing));
+        OnPropertyChanged(nameof(AttachmentsPendingText));
         var keep = HoldForAdd?.Id;
         OpenHolds.Clear();
         foreach (var h in new Core.Evidence.HoldService(_state.Repo).List(includeReleased: false)) OpenHolds.Add(h);
@@ -138,7 +151,19 @@ public sealed partial class SearchViewModel : ObservableObject
                 To?.Date is { } t ? DateTime.SpecifyKind(t, DateTimeKind.Utc) : null, IncludeCold: IncludeCold);
             var sort = Sort switch { "newest" => SearchSort.Newest, "oldest" => SearchSort.Oldest, _ => SearchSort.Relevance };
             int total;
-            if (ThreadScope)
+            if (Scope == 2)
+            {
+                var page = svc.SearchAttachments(Query, filters, sort, PageSize, _offset);
+                total = page.Total;
+                IndexComplete = page.IndexComplete;
+                foreach (var h in page.Items)
+                    Results.Add(new SearchResultItem
+                    {
+                        Title = "📎 " + h.FileName, Citation = h.Citation, EmailId = h.EmailId, ThreadId = h.ThreadId, AttachmentOrdinal = h.Ordinal,
+                        Snippet = h.Snippet, Meta = $"{h.Subject} · {h.From} · {h.Sent:dd/MM/yyyy}",
+                    });
+            }
+            else if (Scope == 1)
             {
                 var page = svc.SearchThreads(Query, filters, sort, PageSize, _offset);
                 total = page.Total;
@@ -181,7 +206,16 @@ public sealed partial class SearchViewModel : ObservableObject
         if (value is null) return;
         try
         {
-            if (value.EmailId is { } id) Email = Ops.GetEmail(id, 100_000);
+            if (value.EmailId is { } id)
+            {
+                Email = Ops.GetEmail(id, 100_000);
+                if (value.AttachmentOrdinal is { } ord)
+                {
+                    var a = Ops.Attachments.GetText(id, ord, 200_000);
+                    AttachmentHeader = Loc.F("Search.AttachmentHeader", a.FileName, a.Status);
+                    AttachmentBody = a.Text;
+                }
+            }
             else if (value.ThreadId is { } tid)
             {
                 Thread = Ops.GetThread(tid, 0, 100, 20_000);
@@ -201,6 +235,8 @@ public sealed partial class SearchViewModel : ObservableObject
     {
         Email = null;
         Thread = null;
+        AttachmentHeader = "";
+        AttachmentBody = null;
         ThreadEmails.Clear();
         NotifyDetail();
     }
@@ -208,6 +244,8 @@ public sealed partial class SearchViewModel : ObservableObject
     private void NotifyDetail()
     {
         OnPropertyChanged(nameof(ShowEmail));
+        OnPropertyChanged(nameof(ReaderBody));
+        OnPropertyChanged(nameof(HasAttachmentHeader));
         OnPropertyChanged(nameof(ShowThread));
         OnPropertyChanged(nameof(ThreadSummary));
         OnPropertyChanged(nameof(EmailSources));
@@ -234,6 +272,30 @@ public sealed partial class SearchViewModel : ObservableObject
         if (Selected is null) return;
         System.Windows.Clipboard.SetText(Selected.Citation);
         _ui.Info("", Loc.F("Search.CitationCopied", Selected.Citation));
+    }
+
+    /// <summary>Reads the text of the attachments not read yet, in the background.</summary>
+    [RelayCommand]
+    private async Task ReadAttachments()
+    {
+        if (IsBusy) return;
+        IsBusy = true;
+        Summary = Loc.T("Search.ReadingAttachments");
+        try
+        {
+            var r = await Task.Run(() =>
+            {
+                using var lck = WorkspaceLock.Acquire(_state.Workspace, "desktop: attachment text");
+                return new Core.Attachments.AttachmentService(_state.Repo, _state.Workspace).Run();
+            });
+            Summary = Loc.F("Search.AttachmentsRead", r.Emails, r.Attachments, r.NewTexts);
+        }
+        catch (WorkspaceBusyException ex) { _ui.Error(Loc.T("Search.Title"), Loc.F("Common.WorkspaceBusy", ex.Holder)); Summary = ""; }
+        finally
+        {
+            IsBusy = false;
+            Refresh();
+        }
     }
 
     /// <summary>Indexes the emails stored before search existed (once per workspace), in the background.</summary>

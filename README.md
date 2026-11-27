@@ -44,6 +44,13 @@ gửi/nhận, tên tệp đính kèm và tóm tắt AI; gõ không dấu vẫn r
 có, `"cụm từ chính xác"`, `a OR b`, `-loại_trừ`, `tiền_tố*`. Lọc theo nhóm, khách hàng/dự án, thời gian; mặc định ẩn email
 XÓA (tầng lạnh). Kết quả là email hoặc luồng (luồng khớp qua tóm tắt AI hay qua bất kỳ email nào của nó); khung đọc hiện
 email đầy đủ kèm nguồn `.pst`/thư mục, hoặc cả luồng. Nút *Sao chép trích dẫn* cho mã `E<id>/T<id>` để hỏi tiếp trợ lý AI.
+**Tệp đính kèm:** nút *Đọc tệp đính kèm* (hoặc `mailvault.exe extract-attachments`, tool `start_extract_attachments`)
+đọc chữ trong PDF (lớp chữ, **không OCR**), Word, Excel, PowerPoint (định dạng Office mới), file văn bản/CSV/HTML và email
+đính kèm — ngay trong file `.eml` của kho, không ghi file nào ra ngoài. Mỗi tệp khác nhau (theo SHA-256 nội dung) chỉ đọc một
+lần dù được gửi nhiều lần; tệp quá `attachments.max_mb` (mặc định 25 MB), ảnh, `.doc/.xls` cũ được ghi nhận trạng thái chứ
+không bỏ qua im lặng. Chạy tiếp được nếu dừng giữa chừng; email mới được đọc ở lần chạy sau. Phạm vi *Tệp đính kèm* trên
+trang Tra cứu tìm bên trong tệp (trích dẫn `E<id>/T<id>#A<n>`); tìm theo luồng cũng tính cả tệp đính kèm, và lượt tri thức
+đưa đoạn đầu nội dung tệp của email GIỮ cho AI. Dọn email sẽ xoá luôn nội dung tệp đã trích (trừ khi email khác còn dùng).
 Workspace tạo trước phiên bản này cần **Dựng chỉ mục** một lần (nút trên trang, `mailvault.exe reindex` hoặc tool
 `start_reindex`); email mới được đưa vào chỉ mục tự động.
 
@@ -127,7 +134,7 @@ Qua MCP, Claude thao tác được gần như toàn bộ quy trình. Các thao t
 | Nhóm | Tools |
 |---|---|
 | Thiết lập | `get_setup_status` (gọi đầu tiên: các bước, bước tiếp theo, skill gợi ý), `get_settings`, `update_settings` (hai pha), `mark_setup_step`, `get_guide` |
-| Tri thức | `search` (toàn văn, xếp hạng, trích dẫn `E<id>/T<id>`), `get_email` (đầy đủ + nguồn .pst), `start_reindex` |
+| Tri thức | `search` (toàn văn email/luồng/tệp đính kèm, xếp hạng, trích dẫn `E<id>/T<id>`), `get_email` (đầy đủ + nguồn .pst), `get_attachment_text`, `start_extract_attachments`, `start_reindex` |
 | Hồ sơ & tiền lệ | `list_service_lines`, `upsert_service_line`, `remove_service_line`, `set_thread_service_lines`, `claim_insights`, `submit_insights`, `release_insights`, `get_insight`, `find_precedents`, `get_timeline`, `list_topics`, `list_profiles`, `claim_profile`, `submit_profile`, `get_profile`, `export_profile` |
 | Bằng chứng | `list_holds`, `get_hold`, `create_hold`, `add_to_hold`, `remove_from_hold` (hai pha), `release_hold` (hai pha), `start_evidence_export`, `verify_evidence`, `start_fingerprint` |
 | Tra cứu | `get_progress`, `list_sources`, `search_threads`, `get_thread`, `search_emails` (lọc theo thuộc tính), `get_audit_log` |
@@ -197,6 +204,7 @@ mailvault.exe domains --min 2
 mailvault.exe verify                     # kiểm tra toàn vẹn, xuất Output\Reconciliation_Report_*.xlsx
 mailvault.exe setup-status               # các bước thiết lập và bước tiếp theo (JSON)
 mailvault.exe reindex                    # dựng lại chỉ mục tìm kiếm toàn văn
+mailvault.exe extract-attachments        # đọc nội dung tệp đính kèm chưa đọc (--max N: theo lô)
 mailvault.exe fingerprint --verify       # ghi/đối chiếu SHA-256 các file .eml trong kho (exit 4 nếu có file đã đổi)
 mailvault.exe verify-evidence "D:\Data\email-processing\Output\Evidence\Evidence_..."   # kiểm tra gói bằng chứng
 mailvault.exe skills-install             # cài bộ skill vào Claude Code (--check: chỉ xem; --zip <thư mục>: gói cho Claude Desktop)

@@ -492,5 +492,50 @@ public sealed class StateDatabase
             content_json TEXT NOT NULL
         );
         """,
+        // v11: attachment text. The text of each distinct attachment (by SHA-256 of its bytes, so a file sent many times is
+        // read and indexed once) for full-text search (attachment_fts) and the AI; which attachments each email holds; and
+        // which emails were scanned with which extractor version.
+        """
+        CREATE TABLE attachment_texts (
+            id INTEGER PRIMARY KEY,
+            sha256 TEXT NOT NULL UNIQUE,
+            status TEXT NOT NULL,
+            error TEXT,
+            text TEXT NOT NULL DEFAULT '',
+            chars INTEGER NOT NULL DEFAULT 0,
+            extractor TEXT NOT NULL,
+            extracted_utc TEXT NOT NULL
+        );
+        CREATE TABLE attachments (
+            id INTEGER PRIMARY KEY,
+            email_id INTEGER NOT NULL,
+            ordinal INTEGER NOT NULL,
+            file_name TEXT NOT NULL,
+            content_type TEXT,
+            size INTEGER NOT NULL,
+            text_id INTEGER REFERENCES attachment_texts(id),
+            UNIQUE (email_id, ordinal)
+        );
+        CREATE INDEX ix_attachments_text ON attachments(text_id);
+        CREATE TABLE attachment_scans (
+            email_id INTEGER PRIMARY KEY,
+            version TEXT NOT NULL,
+            scanned_utc TEXT NOT NULL,
+            attachments INTEGER NOT NULL,
+            error TEXT
+        );
+        CREATE VIRTUAL TABLE attachment_fts USING fts5(
+            text, content='attachment_texts', content_rowid='id', tokenize='unicode61 remove_diacritics 2');
+        CREATE TRIGGER attachment_fts_ai AFTER INSERT ON attachment_texts BEGIN
+            INSERT INTO attachment_fts(rowid, text) VALUES (new.id, new.text);
+        END;
+        CREATE TRIGGER attachment_fts_ad AFTER DELETE ON attachment_texts BEGIN
+            INSERT INTO attachment_fts(attachment_fts, rowid, text) VALUES ('delete', old.id, old.text);
+        END;
+        CREATE TRIGGER attachment_fts_au AFTER UPDATE OF text ON attachment_texts BEGIN
+            INSERT INTO attachment_fts(attachment_fts, rowid, text) VALUES ('delete', old.id, old.text);
+            INSERT INTO attachment_fts(rowid, text) VALUES (new.id, new.text);
+        END;
+        """,
     ];
 }

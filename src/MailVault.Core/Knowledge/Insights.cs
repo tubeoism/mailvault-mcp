@@ -45,7 +45,8 @@ public sealed class InsightValidationException(string message) : Exception(messa
 /// </summary>
 public sealed class InsightService(Repository repo)
 {
-    public const string Version = "2026.11-k1";
+    public const string Version = "2026.11-k2";   // k2: attachment text excerpts in the prompt
+    public const int AttachmentExcerptChars = 2_500, MaxAttachmentsPerEmail = 4;
     public const string ModelLabel = "claude-for-teams";
     public static readonly TimeSpan Lease = TimeSpan.FromMinutes(30);
     public const int MaxPromptChars = 150_000;
@@ -135,6 +136,12 @@ public sealed class InsightService(Repository repo)
             scores = c.Query<(long Id, int? Score, int? Disp)>(
                 "SELECT email_id, retention_score, COALESCE(override_disposition, ai_disposition) FROM assessments WHERE thread_id=@threadId", new { threadId })
                 .ToDictionary(x => x.Id, x => (x.Score, x.Disp));
+        List<(long EmailId, string FileName, string Text)> excerpts;
+        using (var c = repo.Db.Open())
+            excerpts = c.Query<(long, string, string)>("""
+                SELECT a.email_id, a.file_name, substr(x.text, 1, @chars) FROM attachments a JOIN attachment_texts x ON x.id = a.text_id
+                JOIN emails e ON e.id = a.email_id WHERE e.thread_id = @threadId AND x.status = 'ok' ORDER BY a.email_id, a.ordinal
+                """, new { threadId, chars = AttachmentExcerptChars + 1 }).ToList();
         var sb = new StringBuilder();
         sb.Append("Thread subject: ").AppendLine(t.Subject);
         sb.Append("Classification: ").Append(t.Group.ToString().ToUpperInvariant()).Append(" / ").AppendLine(t.EntityName);
@@ -153,6 +160,9 @@ public sealed class InsightService(Repository repo)
               .Append(s.Score is { } sc ? $" · score {sc}" : "").AppendLine(" ===");
             if (e.AttachmentNames.Length > 0) sb.Append("Attachments: ").AppendLine(e.AttachmentNames);
             sb.AppendLine(TextNormalizer.Truncate(body, cap));
+            if (s.Disp != 1)
+                foreach (var a in excerpts.Where(x => x.EmailId == e.Id).Take(MaxAttachmentsPerEmail))
+                    sb.Append("[Attachment: ").Append(a.FileName).AppendLine("]").AppendLine(TextNormalizer.Truncate(a.Text, AttachmentExcerptChars));
             sb.AppendLine();
         }
         return new InsightClaimedThread(threadId, t.Group.ToString().ToUpperInvariant(), t.EntityName, emails.Count,

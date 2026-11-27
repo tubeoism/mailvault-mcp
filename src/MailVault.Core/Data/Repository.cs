@@ -1123,6 +1123,8 @@ public sealed class Repository
         using var tx = c.BeginTransaction();
         var ids = emailIds.ToList();
         c.Execute("UPDATE emails SET purged=1, body_text='', eml_path=NULL WHERE id=@id", ids.Select(id => new { id }), tx);
+        c.Execute("DELETE FROM attachments WHERE email_id=@id; DELETE FROM attachment_scans WHERE email_id=@id;", ids.Select(id => new { id }), tx);
+        c.Execute("DELETE FROM attachment_texts WHERE id NOT IN (SELECT text_id FROM attachments WHERE text_id IS NOT NULL)", transaction: tx);
         if (ids.Count > 0)
             Audit(c, tx, "purge", "emails", $"{ids.Min()}..{ids.Max()}", $"{ids.Count} email(s): .eml removed from the workspace store");
         tx.Commit();
