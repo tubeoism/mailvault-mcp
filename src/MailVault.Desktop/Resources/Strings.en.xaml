@@ -462,4 +462,43 @@
     <sys:String x:Key="Search.Held">{0} is now held in "{1}".</sys:String>
     <sys:String x:Key="Search.AlreadyHeld">Already held in "{0}".</sys:String>
     <sys:String x:Key="Export.HeldNote">Emails under a legal hold are never purged.</sys:String>
+
+    <!-- Profiles -->
+    <sys:String x:Key="Nav.Profiles">Profiles</sys:String>
+    <sys:String x:Key="Profiles.Title">Profiles</sys:String>
+    <sys:String x:Key="Profiles.Subtitle">Profiles of clients, projects and service lines written by the AI assistant from the archive — overview, timeline, contacts, recurring issues, approaches used, risks, open items — citing every email.</sys:String>
+    <sys:String x:Key="Profiles.InsightProgress">Knowledge pass: {0:N0}/{1:N0} threads (scored, with KEEP emails) have an insight.</sys:String>
+    <sys:String x:Key="Profiles.Kind">Profile type</sys:String>
+    <sys:String x:Key="Profiles.Kind.client">Client</sys:String>
+    <sys:String x:Key="Profiles.Kind.project">Project</sys:String>
+    <sys:String x:Key="Profiles.Kind.service_line">Service line</sys:String>
+    <sys:String x:Key="Profiles.Filter">Filter by name</sys:String>
+    <sys:String x:Key="Profiles.Meta">{0:N0} threads · {1:N0} with insight · last {2:dd/MM/yyyy}</sys:String>
+    <sys:String x:Key="Profiles.Status.Missing">None</sys:String>
+    <sys:String x:Key="Profiles.Status.Current">Current</sys:String>
+    <sys:String x:Key="Profiles.Status.Stale">Needs update</sys:String>
+    <sys:String x:Key="Profiles.SelectHint">Select a client, project or service line. Profiles are written by the AI assistant with the mailvault-profile skill; the app keeps their versions and exports Markdown.</sys:String>
+    <sys:String x:Key="Profiles.CopyRequest">Copy request for the AI</sys:String>
+    <sys:String x:Key="Profiles.CopyRequestTip">Copy a request to create/update this profile, to paste into Claude or Antigravity</sys:String>
+    <sys:String x:Key="Profiles.RequestNew">Please write the profile of {0} "{1}" with the Mail Vault mailvault-profile skill, citing the emails.</sys:String>
+    <sys:String x:Key="Profiles.RequestUpdate">Please update the profile of {0} "{1}" with the Mail Vault mailvault-profile skill using the latest data.</sys:String>
+    <sys:String x:Key="Profiles.RequestCopied">Request copied — paste it into the AI assistant.</sys:String>
+    <sys:String x:Key="Profiles.Export">Export Markdown</sys:String>
+    <sys:String x:Key="Profiles.NoProfile">No profile yet. Click "Copy request for the AI" and paste it into the AI assistant.</sys:String>
+    <sys:String x:Key="Profiles.LinesTitle">Service lines</sys:String>
+    <sys:String x:Key="Profiles.LineName">Name</sys:String>
+    <sys:String x:Key="Profiles.LineKeywords">Keywords, comma-separated (accents optional)</sys:String>
+    <sys:String x:Key="Profiles.SaveLine">Save</sys:String>
+    <sys:String x:Key="Profiles.RemoveLine">Delete</sys:String>
+    <sys:String x:Key="Profiles.RemoveLineConfirm">Delete service line "{0}" ({1:N0} threads belong to it)?</sys:String>
+    <sys:String x:Key="Profiles.Suggested">Use suggestions</sys:String>
+    <sys:String x:Key="Profiles.SuggestedTip">Add common service lines (tax, audit, M&amp;A…) to edit further</sys:String>
+    <sys:String x:Key="Profiles.SuggestedConfirm">Add these service lines (you can edit or delete them later)?
+
+{0}</sys:String>
+    <sys:String x:Key="Profiles.SuggestedNone">All suggested service lines already exist.</sys:String>
+    <sys:String x:Key="Setup.Step.service_lines">Service lines</sys:String>
+    <sys:String x:Key="Setup.Desc.service_lines">Practice areas such as tax, audit, M&amp;A, to filter research and build profiles by area. Set them up on the Profiles page.</sys:String>
+    <sys:String x:Key="Setup.Step.insights">Knowledge pass (insights)</sys:String>
+    <sys:String x:Key="Setup.Desc.insights">The AI assistant extracts the issue, approach, outcome and cited facts of each thread — the basis of profiles and precedents.</sys:String>
 </ResourceDictionary>

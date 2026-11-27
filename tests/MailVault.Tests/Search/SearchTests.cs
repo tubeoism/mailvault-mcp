@@ -130,23 +130,32 @@ public class SearchTests
     }
 
     [Fact]
-    public async Task Upgrading_a_workspace_with_mail_adds_the_index_and_asks_for_one_rebuild()
+    public void Upgrading_a_workspace_with_mail_adds_the_index_and_asks_for_one_rebuild()
     {
-        using var env = await SeedAsync();
-        env.Sql("""
-            DROP TRIGGER email_fts_ai; DROP TRIGGER email_fts_ad; DROP TRIGGER email_fts_au; DROP TABLE email_fts;
-            DROP TRIGGER thread_fts_ai; DROP TRIGGER thread_fts_ad; DROP TRIGGER thread_fts_au; DROP TABLE thread_fts;
-            DELETE FROM settings WHERE key='search.index';
-            DROP TABLE hold_items; DROP TABLE holds;
-            ALTER TABLE emails DROP COLUMN eml_sha256; ALTER TABLE emails DROP COLUMN eml_size; ALTER TABLE emails DROP COLUMN eml_hashed_utc;
-            DELETE FROM schema_version WHERE version>=8;
-            """);
-        env.Ws.Repo.Db.Migrate();                                             // v7 → current on a database that already holds mail
-        Assert.False(env.Svc.IndexComplete);
-        Assert.Empty(env.Svc.SearchEmails("chuyen gia").Items);
-        env.Svc.Rebuild();
-        Assert.Single(env.Svc.SearchEmails("chuyen gia").Items);
-        Assert.Contains(Directory.GetFiles(Path.Combine(env.Ws.Root, "backups")), f => f.Contains("before-v"));
+        var root = Path.Combine(Path.GetTempPath(), "mailvault-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var db = new MailVault.Core.Data.StateDatabase(Path.Combine(root, "mailvault_state.db"));
+            db.Migrate(7);                                                    // a workspace from before search existed
+            using (var c = db.Open())
+                c.Execute("""
+                    INSERT INTO emails(content_hash, subject, normalized_subject, body_text, body_delta, sent_utc)
+                    VALUES ('h1', 'Hồ sơ chuyển giá 2023', 'ho so chuyen gia 2023', 'Rà soát hồ sơ chuyển giá.', 'Rà soát hồ sơ chuyển giá.', '2024-01-02 03:00:00')
+                    """);
+            db.Migrate();                                                     // v7 → current on a database that already holds mail
+            var svc = new SearchService(new MailVault.Core.Data.Repository(db));
+            Assert.False(svc.IndexComplete);
+            Assert.Empty(svc.SearchEmails("chuyen gia").Items);
+            svc.Rebuild();
+            Assert.Single(svc.SearchEmails("chuyen gia").Items);
+            Assert.Contains(Directory.GetFiles(Path.Combine(root, "backups")), f => f.Contains("before-v"));
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            try { Directory.Delete(root, true); } catch (IOException) { }
+        }
     }
 
     [Fact]

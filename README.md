@@ -12,7 +12,7 @@ File `.pst` gốc chỉ được đọc, không bao giờ bị sửa.
 
 ## Giao diện
 Material Design 3 (MaterialDesignInXamlToolkit 5.4 — MaterialDesign3.Defaults, bảng màu M3 seed #6750A4): navigation rail M3
-bên trái (Ctrl+1…8), top app bar, thẻ outlined/elevated, thông báo
+bên trái (Ctrl+1…9), top app bar, thẻ outlined/elevated, thông báo
 snackbar, trạng thái rỗng có hướng dẫn. Nút ☀/🌙 trên thanh tiêu đề đổi giao diện Theo Windows → Sáng → Tối (áp dụng ngay);
 nút VI/EN đổi ngôn ngữ Tiếng Việt / English (ứng dụng tự khởi động lại). Chuỗi giao diện nằm trong
 `src/MailVault.Desktop/Resources/Strings.vi.xaml` và `Strings.en.xaml`.
@@ -46,6 +46,19 @@ XÓA (tầng lạnh). Kết quả là email hoặc luồng (luồng khớp qua t
 email đầy đủ kèm nguồn `.pst`/thư mục, hoặc cả luồng. Nút *Sao chép trích dẫn* cho mã `E<id>/T<id>` để hỏi tiếp trợ lý AI.
 Workspace tạo trước phiên bản này cần **Dựng chỉ mục** một lần (nút trên trang, `mailvault.exe reindex` hoặc tool
 `start_reindex`); email mới được đưa vào chỉ mục tự động.
+
+Trang **Hồ sơ** gom tri thức theo **khách hàng**, **dự án** và **mảng dịch vụ**:
+- **Mảng dịch vụ** (thuế TNDN, GTGT, chuyển giá, kiểm toán, M&A…): khai báo tên + từ khoá (có danh sách gợi ý); luồng thuộc
+  mảng theo từ khoá (dùng chỉ mục toàn văn, gõ không dấu được), theo AI hoặc gán tay — một luồng có thể thuộc nhiều mảng.
+- **Lượt tri thức (insight):** sau khi chấm điểm, trợ lý AI rút ra từ mỗi luồng còn email GIỮ: vấn đề, cách xử lý, kết quả,
+  chủ đề, mảng dịch vụ và các **sự kiện có trích dẫn** (quyết định, cam kết, thời hạn, phí, lập trường, căn cứ pháp lý, sản
+  phẩm bàn giao, dấu hiệu tranh chấp). Đây là lượt riêng, có phiên bản prompt riêng — không làm chấm điểm lại cả kho.
+- **Hồ sơ:** trợ lý AI viết các mục tổng quan, dòng thời gian, đầu mối, vấn đề thường gặp, cách xử lý/lập trường đã dùng,
+  rủi ro, việc còn mở — từ dữ liệu ứng dụng tổng hợp sẵn; mọi trích dẫn `[E…/T…]` được kiểm tra phải thuộc đúng đối tượng.
+  Mỗi lần lưu là một phiên bản (giữ bản cũ); hồ sơ chuyển *Cần cập nhật* khi có insight mới. Nút *Sao chép yêu cầu cho AI*
+  và *Xuất Markdown* (`Output\Profiles`).
+- **Tiền lệ:** hỏi bằng lời thường "trước đây đã xử lý ... thế nào" → tool `find_precedents` trả về các vụ tương tự kèm cách
+  xử lý, kết quả và sự kiện có trích dẫn; `get_timeline` cho dòng sự kiện của một khách hàng/dự án/mảng.
 
 Trang **Bằng chứng** phục vụ tranh chấp, khiếu nại, thanh tra:
 - **Giữ pháp lý (legal hold):** tạo hồ sơ cho một vụ việc rồi thêm email hoặc cả luồng (từ khung đọc trang Tra cứu, hoặc
@@ -115,6 +128,7 @@ Qua MCP, Claude thao tác được gần như toàn bộ quy trình. Các thao t
 |---|---|
 | Thiết lập | `get_setup_status` (gọi đầu tiên: các bước, bước tiếp theo, skill gợi ý), `get_settings`, `update_settings` (hai pha), `mark_setup_step`, `get_guide` |
 | Tri thức | `search` (toàn văn, xếp hạng, trích dẫn `E<id>/T<id>`), `get_email` (đầy đủ + nguồn .pst), `start_reindex` |
+| Hồ sơ & tiền lệ | `list_service_lines`, `upsert_service_line`, `remove_service_line`, `set_thread_service_lines`, `claim_insights`, `submit_insights`, `release_insights`, `get_insight`, `find_precedents`, `get_timeline`, `list_topics`, `list_profiles`, `claim_profile`, `submit_profile`, `get_profile`, `export_profile` |
 | Bằng chứng | `list_holds`, `get_hold`, `create_hold`, `add_to_hold`, `remove_from_hold` (hai pha), `release_hold` (hai pha), `start_evidence_export`, `verify_evidence`, `start_fingerprint` |
 | Tra cứu | `get_progress`, `list_sources`, `search_threads`, `get_thread`, `search_emails` (lọc theo thuộc tính), `get_audit_log` |
 | Quy tắc & gắn nhãn | `get_rules`, `list_domains`, `tag_participants`, `list_projects`, `upsert_project`, `remove_project`, `set_project_parties`, `suggest_projects`, `set_internal_topic`, `remove_internal_topic` |
@@ -131,6 +145,7 @@ chỉ khi gọi lại đúng các thay đổi đó kèm token (sau khi bạn đ�
 - `mailvault-onboarding`: hỏi đáp từng bước để thiết lập workspace (hoặc làm tiếp phần còn thiếu).
 - `mailvault-curate`: chấm điểm theo lô, rà soát KEEP/DELETE, sửa luồng xếp sai nhóm.
 - `mailvault-research`: trả lời câu hỏi chuyên môn từ các vụ việc cũ — tìm, đọc kỹ và trả lời có trích dẫn từng email.
+- `mailvault-profile`: lập/cập nhật hồ sơ khách hàng, dự án hoặc mảng dịch vụ (bổ sung insight còn thiếu, viết từng mục có trích dẫn).
 - `mailvault-evidence`: tiếp nhận vụ việc tranh chấp, tìm email liên quan, giữ pháp lý, xuất và kiểm tra gói bằng chứng.
 - `mailvault-cleanup`: dọn email XÓA có kiểm soát (chính sách lưu trữ, legal hold, lấy mẫu, hai lần xác nhận).
 
@@ -145,6 +160,7 @@ Prompt khác: `analyze_batch` (phân tích một lô luồng). Resource: `mailva
 
 Ví dụ yêu cầu:
 - *"Trước đây mình đã tư vấn khách hàng Delta về chuyển giá thế nào? Trích dẫn email."*
+- *"Lập hồ sơ khách hàng Delta: các vấn đề thuế đã tư vấn, cách xử lý và việc còn mở."*
 - *"Khách hàng Delta khiếu nại phí quý 1/2024 — tìm và giữ các email liên quan, rồi xuất gói bằng chứng."*
 - *"Liệt kê các domain chưa gắn nhãn có trên 20 email và đề xuất nhãn."*
 - *"Tìm các thương vụ M&A/DD trong kho và đề xuất dự án."*

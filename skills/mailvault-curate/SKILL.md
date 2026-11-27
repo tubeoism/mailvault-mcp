@@ -28,6 +28,15 @@ Lặp cho đến khi hết luồng hoặc người dùng dừng:
 
 Lỗi trước đó: `retry_failed` đưa các luồng lỗi về hàng đợi.
 
+## Lượt tri thức (insight) — sau khi đã chấm điểm
+Lượt này rút ra từ mỗi luồng còn email GIỮ: vấn đề, cách xử lý, kết quả, chủ đề, mảng dịch vụ và các sự kiện có trích dẫn
+(quyết định, cam kết, thời hạn, phí, lập trường, căn cứ pháp lý, sản phẩm bàn giao, dấu hiệu tranh chấp). Đây là nền cho
+`find_precedents`, `get_timeline` và hồ sơ (**mailvault-profile**).
+- Nên có danh sách mảng dịch vụ trước (`list_service_lines`; nếu trống, đề nghị thiết lập — skill onboarding bước service_lines).
+- `claim_insights` (`count` 3–5; lọc `client` hoặc `group` để ưu tiên) → đọc `Instructions` → với mỗi luồng gọi `submit_insights`.
+  Mọi sự kiện phải dẫn đúng `EmailId` của luồng; chỉ ghi điều email nói rõ.
+- Không làm được luồng nào → `release_insights`. Tiến độ: bước `insights` trong `get_setup_status`.
+
 ## Rà soát
 - **Luồng xếp sai nhóm**: `search_threads` với `group: INTERNAL` và `group: UNCLASSIFIED`, tìm luồng có người ngoài hoặc từ
   ngữ khách hàng/dự án. Mẫu lặp lại → đề xuất sửa quy tắc (xem skill onboarding, bước 4–5); cá biệt →

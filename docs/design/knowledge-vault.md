@@ -1,6 +1,6 @@
 # Mail Vault → "Email Knowledge Vault": thiết kế tổng thể & lộ trình
 
-> Trạng thái: **GĐ0–GĐ2 đã triển khai**, GĐ3–5 đề xuất · Ngày: 2026-11-27 · Áp dụng từ v0.3.x. Tài liệu sống — cập nhật khi từng giai đoạn được triển khai.
+> Trạng thái: **GĐ0–GĐ3 đã triển khai**, GĐ4–5 đề xuất · Ngày: 2026-11-27 · Áp dụng từ v0.3.x. Tài liệu sống — cập nhật khi từng giai đoạn được triển khai.
 >
 > Ghi chú triển khai GĐ0 (khác bản đề xuất):
 > - Không thêm migration M8: trạng thái thiết lập được **suy ra từ dữ liệu** (nguồn đã quét, quy tắc, tiến độ phân tích) để
@@ -26,6 +26,16 @@
 > - Chưa băm cả file `.pst` (74 GB): provenance dựa vào đường dẫn, kích thước, thời điểm sửa lúc quét và mã mục (`email_occurrences`).
 > - Thêm/gỡ/ngừng giữ ở Desktop là thao tác trực tiếp của người dùng (có hộp xác nhận); qua MCP, gỡ và ngừng giữ là hai pha.
 > - Mặc định `retention.purge_enabled` vẫn `true`; legal hold bảo vệ email của vụ việc bất kể chính sách.
+>
+> Ghi chú triển khai GĐ3:
+> - Migration v10: `service_lines`, `thread_service_lines` (source rule|ai|manual), `thread_insights` + `insight_fts`,
+>   `thread_topics`, `thread_facts`, `profiles`, `profile_sections`, `profile_versions`; cột lease `insight_*` trên `threads`.
+> - Luồng cần insight khi: chưa có, khác `InsightService.Version`, hoặc được phân tích lại sau insight (`analyzed_utc`) — không
+>   cần trạng thái NeedsUpdate riêng. Chỉ luồng đã chấm điểm và còn ít nhất một email GIỮ.
+> - Quy tắc mảng dịch vụ dùng chỉ mục FTS (email + tóm tắt) và thư mục Outlook; chạy lại sau mỗi lần phân nhóm.
+> - Hồ sơ "Stale" tính động: có insight trong phạm vi mới hơn thời điểm lưu hồ sơ.
+> - `find_precedents` dùng truy vấn OR trên `insight_fts` (bỏ từ phổ biến) — chưa phải tìm theo ngữ nghĩa (GĐ5).
+> - Desktop hiển thị hồ sơ dạng Markdown thô; xuất Word để trợ lý AI làm khi cần.
 
 ## Bối cảnh
 Mail Vault hiện là công cụ **dọn dẹp**: PST → kho `.eml` khử trùng lặp → luồng → phân nhóm (CLIENT/PROJECT/INTERNAL) → AI chấm điểm 1–5 qua MCP → KEEP/DELETE → export/purge. Khi triển khai MCP, người dùng thấy giá trị lớn hơn: biến kho email thành **nguồn tri thức chuyên môn** truy vấn được (tra cứu vụ việc cũ, lập hồ sơ khách hàng/dự án/mảng dịch vụ, nhận diện "cách xử lý" phù hợp) và **kho bằng chứng** (trích xuất email gốc khi tranh chấp).

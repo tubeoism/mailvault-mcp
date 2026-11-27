@@ -23,6 +23,7 @@
         <KeyBinding Key="D6" Modifiers="Ctrl" Command="{Binding SelectTabCommand}" CommandParameter="5" />
         <KeyBinding Key="D7" Modifiers="Ctrl" Command="{Binding SelectTabCommand}" CommandParameter="6" />
         <KeyBinding Key="D8" Modifiers="Ctrl" Command="{Binding SelectTabCommand}" CommandParameter="7" />
+        <KeyBinding Key="D9" Modifiers="Ctrl" Command="{Binding SelectTabCommand}" CommandParameter="8" />
     </Window.InputBindings>
     <Grid>
         <DockPanel>
@@ -119,9 +120,10 @@
                 <views:IngestView DataContext="{Binding Ingest}" Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource IndexToVis}, ConverterParameter=2}" />
                 <views:ReviewView DataContext="{Binding Review}" Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource IndexToVis}, ConverterParameter=3}" />
                 <views:SearchView DataContext="{Binding Search}" Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource IndexToVis}, ConverterParameter=4}" />
-                <views:EvidenceView DataContext="{Binding Evidence}" Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource IndexToVis}, ConverterParameter=5}" />
-                <views:ExportView DataContext="{Binding Export}" Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource IndexToVis}, ConverterParameter=6}" />
-                <views:AssistantView DataContext="{Binding Assistant}" Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource IndexToVis}, ConverterParameter=7}" />
+                <views:ProfilesView DataContext="{Binding Profiles}" Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource IndexToVis}, ConverterParameter=5}" />
+                <views:EvidenceView DataContext="{Binding Evidence}" Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource IndexToVis}, ConverterParameter=6}" />
+                <views:ExportView DataContext="{Binding Export}" Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource IndexToVis}, ConverterParameter=7}" />
+                <views:AssistantView DataContext="{Binding Assistant}" Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource IndexToVis}, ConverterParameter=8}" />
             </Grid>
         </DockPanel>
 

@@ -7,6 +7,7 @@ using MailVault.Core;
 using MailVault.Core.Agent;
 using MailVault.Core.Analysis;
 using MailVault.Core.Ingestion;
+using MailVault.Core.Knowledge;
 
 /// <summary>Services shared by the MCP tools of one server process.</summary>
 internal sealed record McpContext(AgentBridge Bridge, WorkspaceOperations Ops, JobManager Jobs, IMailSourceFactory Sources, string SourceFolder)
@@ -37,7 +38,9 @@ internal sealed record McpContext(AgentBridge Bridge, WorkspaceOperations Ops, J
         "mailvault-onboarding (first-time setup: firm, internal domains, scan, tagging, projects, threshold, retention) and " +
         "mailvault-curate (AI scoring with claim_threads/submit_analysis, review, fixing misclassified threads) and mailvault-research " +
         "(answer professional questions from past correspondence with search/get_thread/get_email, citing E<id>/T<id>), mailvault-evidence " +
-        "(legal hold and verifiable evidence packs for a dispute) and mailvault-cleanup (controlled purge of DELETE emails). Ask the user at most " +
+        "(legal hold and verifiable evidence packs for a dispute), mailvault-profile (profile of a client, project or service line from " +
+        "the insight pass: claim_insights/submit_insights, claim_profile/submit_profile) and mailvault-cleanup (controlled purge of DELETE " +
+        "emails). For 'how did we handle X before' questions use find_precedents, then read the threads. Ask the user at most " +
         "1-3 questions per turn and offer a recommended default. Group model: CLIENT/<client>/<recurring project | Chung>, " +
         "PROJECT/<one-off engagement (KH: client)> or internal project, INTERNAL/<topic>. Long operations return a job id: poll get_job. " +
         "Safety: update_settings is two-phase (first call previews and returns confirm_token; apply only after the user approves). " +
@@ -306,6 +309,91 @@ internal sealed class KnowledgeTools(McpContext ctx)
         [Description("Max characters of body (200-200000).")] int maxChars = 20000,
         [Description("Include the quoted earlier messages in the body.")] bool includeQuoted = true)
         => McpContext.Run(() => Ops.GetEmail(emailId, maxChars, includeQuoted));
+
+    // ------------------------------------------------------------------ service lines
+    [McpServerTool(Name = "list_service_lines", ReadOnly = true),
+     Description("The firm's service lines (practice areas) with keywords and thread counts. When none exist, also returns a Suggested starting list to propose to the user.")]
+    public string ListServiceLines() => McpContext.Run(() => Ops.ListServiceLines());
+
+    [McpServerTool(Name = "upsert_service_line", Idempotent = true),
+     Description("Create or update a service line. keywords: comma-separated words/phrases matched (accents optional) in subjects, bodies and AI summaries; folder_keywords: matched in Outlook folder paths. Threads are re-assigned at once. Confirm names and keywords with the user first.")]
+    public string UpsertServiceLine(string name, string? keywords = null, string? folderKeywords = null, string? note = null)
+        => McpContext.Run(() => Ops.UpsertServiceLine(name, keywords, folderKeywords, note));
+
+    [McpServerTool(Name = "remove_service_line", Destructive = true), Description("Delete a service line and every thread's membership of it.")]
+    public string RemoveServiceLine(string name) => McpContext.Run(() => new { Removed = Ops.ServiceLines.Remove(name) });
+
+    [McpServerTool(Name = "set_thread_service_lines", Idempotent = true),
+     Description("Assign threads to service lines by hand. mode: add (default), remove, or replace (only these lines).")]
+    public string SetThreadServiceLines(long[] threadIds, string[] serviceLines, string? mode = null)
+        => McpContext.Run(() => Ops.SetThreadServiceLines(threadIds, serviceLines, mode));
+
+    // ------------------------------------------------------------------ insight pass
+    [McpServerTool(Name = "claim_insights"),
+     Description("Lease up to `count` (1-10) analysed threads that keep at least one email and need a knowledge insight (none yet, older prompt, or re-analysed). Returns the Instructions (JSON shape and rules) and each thread's Prompt with its EmailIds. Optional filters: group, client.")]
+    public string ClaimInsights([Description("Threads to claim (1-10).")] int count = 3,
+        [Description("CLIENT, PROJECT or INTERNAL.")] string? group = null, [Description("Client name contains.")] string? client = null)
+        => McpContext.Run(() => Ops.ClaimInsights(count, group, client, "mcp"));
+
+    [McpServerTool(Name = "submit_insights"),
+     Description("Save the insight of one claimed thread: Issue, Approach, Outcome, ServiceLines (defined names only), Topics (3-8), Facts [{Kind, Text, Date yyyy-MM-dd|null, Actor, EmailId}] — every fact must cite an EmailId of that thread.")]
+    public string SubmitInsights([Description("ThreadId from claim_insights.")] long threadId, ThreadInsight insight)
+    {
+        try
+        {
+            var w = Ops.Insights.Submit(threadId, insight);
+            return w.Count == 0 ? $"OK: insight of thread {threadId} saved." : $"OK with warnings: {string.Join(" ", w)}";
+        }
+        catch (InsightValidationException ex) { throw new McpException(ex.Message); }
+    }
+
+    [McpServerTool(Name = "release_insights"), Description("Return claimed insight threads you could not finish to the queue.")]
+    public string ReleaseInsights(long[] threadIds) => McpContext.Run(() => { Ops.Insights.Release(threadIds); return new { Released = threadIds.Length }; });
+
+    [McpServerTool(Name = "get_insight", ReadOnly = true),
+     Description("The knowledge insight of a thread: issue, approach, outcome, topics, service lines and its cited facts.")]
+    public string GetInsight(long threadId) => McpContext.Run(() => (object?)Ops.Insights.Get(threadId) ?? new { ThreadId = threadId, Insight = (object?)null, Note = "No insight yet." });
+
+    // ------------------------------------------------------------------ precedents, timelines, profiles
+    [McpServerTool(Name = "find_precedents", ReadOnly = true),
+     Description("How similar matters were handled before: ranks thread insights against a question in plain words (any word may match, accents optional) and returns, per thread, the issue, approach, outcome, topics and key cited facts (positions, decisions, legal references, fees). Optional client / service line filters.")]
+    public string FindPrecedents([Description("The question, e.g. 'hoàn thuế GTGT cho dự án đầu tư'.")] string question,
+        string? client = null, [Description("Service line name contains.")] string? serviceLine = null,
+        [Description("Max results (1-30).")] int limit = 10)
+        => McpContext.Run(() => Ops.FindPrecedents(question, client, serviceLine, limit));
+
+    [McpServerTool(Name = "get_timeline", ReadOnly = true),
+     Description("Dated, cited facts of a client / project / service line in date order (decisions, commitments, deadlines, fees, positions, dispute signals, legal references, deliverables).")]
+    public string GetTimeline([Description("client, project or service_line.")] string kind, string name,
+        [Description("yyyy-MM-dd")] string? from = null, [Description("yyyy-MM-dd")] string? to = null,
+        [Description("Only these fact kinds.")] string[]? kinds = null, int limit = 200)
+        => McpContext.Run(() => Ops.Knowledge.Timeline(kind, name, MailVault.Core.Search.SearchService.ParseDay(from), MailVault.Core.Search.SearchService.ParseDay(to), kinds, limit));
+
+    [McpServerTool(Name = "list_topics", ReadOnly = true), Description("Most frequent insight topics, for the whole archive or one client / project / service line.")]
+    public string ListTopics(string? kind = null, string? name = null, int limit = 50)
+        => McpContext.Run(() => Ops.Knowledge.Topics(kind, name, limit).Select(t => new { t.Topic, t.Threads }));
+
+    [McpServerTool(Name = "list_profiles", ReadOnly = true),
+     Description("Clients, projects and service lines that can have a profile: thread count, how many have insights, last activity and the profile status (Missing, Current, Stale = newer insights exist).")]
+    public string ListProfiles([Description("client, project or service_line (default all).")] string? kind = null)
+        => McpContext.Run(() => Ops.Profiles.Candidates(kind));
+
+    [McpServerTool(Name = "claim_profile", ReadOnly = true),
+     Description("Everything needed to write (or update) a profile: scope figures, contacts, service lines, topics, timeline of threads, cited facts, the previous version and the writing Instructions. Write the sections, then call submit_profile.")]
+    public string ClaimProfile([Description("client, project or service_line.")] string kind, string name)
+        => McpContext.Run(() => Ops.ProfileBrief(kind, name));
+
+    [McpServerTool(Name = "submit_profile"),
+     Description("Save a profile (a new version; the previous one is kept). sections: key → Markdown, keys among overview (required), timeline, contacts, recurring_issues, approaches, risks, open_items. Every citation [E<id>/T<id>] or [T<id>] must belong to this client/project/service line.")]
+    public string SubmitProfile(string kind, string name, Dictionary<string, string> sections)
+        => McpContext.Run(() => Ops.SubmitProfile(kind, name, sections));
+
+    [McpServerTool(Name = "get_profile", ReadOnly = true), Description("A saved profile: sections, version, date and status (Stale when newer insights exist in its scope).")]
+    public string GetProfile(string kind, string name) => McpContext.Run(() => Ops.GetProfile(kind, name));
+
+    [McpServerTool(Name = "export_profile"),
+     Description("Write a saved profile as a Markdown file (default folder: workspace Output\\Profiles). Returns the path.")]
+    public string ExportProfile(string kind, string name, string? folder = null) => McpContext.Run(() => new { Path = Ops.ExportProfile(kind, name, folder) });
 
     [McpServerTool(Name = "start_reindex"),
      Description("Background job: (re)build the full-text search index from every stored email and thread. Needed once on a workspace created before search existed (get_setup_status step search_index); new mail is indexed automatically. Returns a job id for get_job.")]
