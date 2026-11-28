@@ -2,6 +2,11 @@
 
 All notable changes to Mail Vault MCP. Versions follow SemVer; this file is updated by release.bat.
 
+## v0.7.1 — 2026-11-28
+
+### Fixes
+- answer MCP initialize at once and upgrade the database in the background (a069a86)
+
 ## v0.7.0 — 2026-11-28
 
 ### Features
