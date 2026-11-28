@@ -106,6 +106,10 @@ public sealed class AttachmentService(Repository repo, Workspace workspace)
             tx.Commit();
             emails++;
         }
+        // Each committed batch adds small FTS segments (29 on a real archive); merge them once at the end of a run.
+        if (fresh > 0 && !ct.IsCancellationRequested)
+            using (var c = repo.Db.Open())
+                c.Execute("INSERT INTO attachment_fts(attachment_fts) VALUES('optimize')", commandTimeout: 0);
         progress?.Report(new Ingestion.PipelineProgress("attachments", "Attachment text done", pending.Count, pending.Count));
         if (emails > 0)
             repo.RecordAudit("attachments.extract", "store", "", $"{emails} email(s), {attachments} attachment(s), {fresh} new text(s), {errors} error(s)");

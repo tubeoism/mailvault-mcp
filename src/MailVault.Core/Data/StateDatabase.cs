@@ -36,8 +36,21 @@ public sealed class StateDatabase
 
     public SqliteConnection Open()
     {
-        var c = new SqliteConnection(_connectionString);
-        c.Open();
+        var ct = SqliteCancel.CurrentToken;
+        ct.ThrowIfCancellationRequested();
+        SqliteConnection c;
+        if (ct.CanBeCanceled)
+        {
+            var cc = new CancellableSqliteConnection(_connectionString);
+            cc.Open();
+            cc.Watch(ct);
+            c = cc;
+        }
+        else
+        {
+            c = new SqliteConnection(_connectionString);
+            c.Open();
+        }
         // A caller may cap lock waits (SqliteBusy.Limit, used for writes the user clicks in the desktop app).
         var busy = _busyTimeoutMs;
         if (SqliteBusy.CurrentLimit is { } limit && limit.TotalMilliseconds < _busyTimeoutMs)
@@ -611,6 +624,21 @@ public sealed class StateDatabase
         CREATE INDEX ix_att_texts_status ON attachment_texts(status);
         CREATE INDEX ix_threads_client ON threads(client_name COLLATE NOCASE, last_sent_utc);
         CREATE INDEX ix_threads_project ON threads(project_name COLLATE NOCASE, last_sent_utc);
+        """,
+        // v15: covering indexes for full-text search. A search joins every match to emails (purged, thread_id sit after
+        // body_text, so each lookup walked the body's overflow pages: 33 s cold for a common word against 4 ms for the FTS
+        // match itself), to assessments (dispositions after rationale) and from attachment texts to attachments. Keyed by the
+        // row id so a join reads only the index. The disposition expression must match COALESCE(override, rule, ai) exactly.
+        """
+        CREATE INDEX ix_emails_search ON emails(id, purged, thread_id, sent_utc, attachment_count);
+        CREATE INDEX ix_assess_search ON assessments(email_id, COALESCE(override_disposition, rule_disposition, ai_disposition), retention_score);
+        CREATE INDEX ix_attachments_search ON attachments(text_id, email_id);
+        """,
+        // v16: the planner does not treat the disposition expression index as covering (it still read each assessments
+        // row); an index on the raw columns is covering for COALESCE(override, rule, ai) and the score.
+        """
+        DROP INDEX IF EXISTS ix_assess_search;
+        CREATE INDEX ix_assess_search_cols ON assessments(email_id, override_disposition, rule_disposition, ai_disposition, retention_score);
         """,
     ];
 }

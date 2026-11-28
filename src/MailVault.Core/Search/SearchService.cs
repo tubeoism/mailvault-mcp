@@ -48,6 +48,13 @@ public sealed class SearchService(Repository repo)
     // An attachment match counts a little less than one in the email itself (documents are long).
     private const string AttachmentRank = "(bm25(attachment_fts) * 0.8)";
 
+    // Joins used to count and rank matches read only covering indexes (migrations v15/v16): emails.purged and thread_id sit
+    // after body_text, so a plain row lookup walks the body's overflow pages — seconds per thousand matches on a cold cache.
+    // The planner prefers the rowid lookup, hence INDEXED BY. Snippets and result rows (one page) still read the tables.
+    private const string EmailsFast = "emails e INDEXED BY ix_emails_search";
+    private const string AssessFast = "assessments a INDEXED BY ix_assess_search_cols";
+    private const string AttachFast = "attachments x INDEXED BY ix_attachments_search";
+
     /// <summary>False while emails stored before the search index existed have not been indexed yet (run <see cref="Rebuild"/>).</summary>
     public bool IndexComplete => repo.GetSetting(IndexSetting) == IndexVersion;
 
@@ -58,6 +65,9 @@ public sealed class SearchService(Repository repo)
         c.Execute("INSERT INTO email_fts(email_fts) VALUES('rebuild')", commandTimeout: 0);
         c.Execute("INSERT INTO thread_fts(thread_fts) VALUES('rebuild')", commandTimeout: 0);
         c.Execute("INSERT INTO email_fts(email_fts) VALUES('optimize')", commandTimeout: 0);
+        c.Execute("INSERT INTO thread_fts(thread_fts) VALUES('optimize')", commandTimeout: 0);
+        // The attachment index grows by small segments as texts are extracted; merging them shortens every attachment search.
+        c.Execute("INSERT INTO attachment_fts(attachment_fts) VALUES('optimize')", commandTimeout: 0);
         repo.SetSetting(IndexSetting, IndexVersion);
         repo.RecordAudit("search.reindex", "search", "", "full rebuild");
     }
@@ -83,17 +93,22 @@ public sealed class SearchService(Repository repo)
             LEFT JOIN threads t ON t.id = e.thread_id
             LEFT JOIN assessments a ON a.email_id = e.id
             """;
+        var fast = $"FROM email_fts JOIN {EmailsFast} ON e.id = email_fts.rowid"
+                   + (UsesThread(f) ? " LEFT JOIN threads t ON t.id = e.thread_id" : "")
+                   + $" LEFT JOIN {AssessFast} ON a.email_id = e.id";
         using var c = repo.Db.Open();
-        var total = c.ExecuteScalar<int>($"SELECT COUNT(*) {from} WHERE email_fts MATCH @q AND {where}", p);
+        var total = c.ExecuteScalar<int>($"SELECT COUNT(*) {fast} WHERE email_fts MATCH @q AND {where}", p);
         // Page first (ids and rank only), snippets for that page only: snippets of every match would be slow on common words.
-        var page = c.Query<long>($"SELECT e.id, {EmailRank} AS rank {from} WHERE email_fts MATCH @q AND {where} ORDER BY {order} LIMIT @limit OFFSET @offset", p)
+        var page = c.Query<long>($"SELECT e.id, {EmailRank} AS rank {fast} WHERE email_fts MATCH @q AND {where} ORDER BY {order} LIMIT @limit OFFSET @offset", p)
             .ToList();
         if (page.Count == 0) return new SearchPage<EmailSearchHit>(fts, total, Math.Max(0, offset), [], IndexComplete);
+        // The page is selected on the FTS rowid (pushed into the MATCH), not e.id: otherwise every match is joined to its full
+        // email row before the IN filter applies.
         var rows = c.Query<EmailRow>($"""
             SELECT e.id, e.thread_id, e.sent_utc AS sent, e.sender_name, e.sender_address, e.subject, e.attachment_count,
                    snippet(email_fts, -1, {Hl}) AS snippet, t."group" AS grp, t.client_name AS client, t.project_name AS project,
                    t.internal_topic AS topic, a.retention_score AS score, COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition) AS disp
-            {from} WHERE email_fts MATCH @q AND e.id IN @ids
+            {from} WHERE email_fts MATCH @q AND email_fts.rowid IN @ids
             """, new { q = fts, ids = page }).ToDictionary(r => r.Id);
         var items = page.Where(rows.ContainsKey).Select(id => rows[id].ToHit()).ToList();
         return new SearchPage<EmailSearchHit>(fts, total, Math.Max(0, offset), items, IndexComplete);
@@ -121,12 +136,12 @@ public sealed class SearchService(Repository repo)
             WITH hits AS (
                 SELECT rowid AS tid, {ThreadRank} AS rank FROM thread_fts WHERE thread_fts MATCH @q
                 UNION ALL
-                SELECT e.thread_id, {EmailRank} FROM email_fts JOIN emails e ON e.id = email_fts.rowid
-                LEFT JOIN threads t ON t.id = e.thread_id LEFT JOIN assessments a ON a.email_id = e.id
+                SELECT e.thread_id, {EmailRank} FROM email_fts JOIN {EmailsFast} ON e.id = email_fts.rowid
+                LEFT JOIN {AssessFast} ON a.email_id = e.id
                 WHERE email_fts MATCH @q AND e.thread_id IS NOT NULL AND {emailWhere}
                 UNION ALL
-                SELECT e.thread_id, {AttachmentRank} FROM attachment_fts JOIN attachments x ON x.text_id = attachment_fts.rowid
-                JOIN emails e ON e.id = x.email_id LEFT JOIN threads t ON t.id = e.thread_id LEFT JOIN assessments a ON a.email_id = e.id
+                SELECT e.thread_id, {AttachmentRank} FROM attachment_fts JOIN {AttachFast} ON x.text_id = attachment_fts.rowid
+                JOIN {EmailsFast} ON e.id = x.email_id LEFT JOIN {AssessFast} ON a.email_id = e.id
                 WHERE attachment_fts MATCH @q AND e.thread_id IS NOT NULL AND {emailWhere}
             ), best AS (SELECT tid, MIN(rank) AS rank, COUNT(*) AS n FROM hits GROUP BY tid)
             """;
@@ -148,7 +163,7 @@ public sealed class SearchService(Repository repo)
         var missing = ids.Where(id => !snippets.ContainsKey(id)).ToList();
         if (missing.Count > 0)
             foreach (var (tid, snip) in c.Query<(long Tid, string Snippet)>($"""
-                         SELECT e.thread_id, snippet(email_fts, -1, {Hl}) FROM email_fts JOIN emails e ON e.id = email_fts.rowid
+                         SELECT e.thread_id, snippet(email_fts, -1, {Hl}) FROM email_fts JOIN {EmailsFast} ON e.id = email_fts.rowid
                          WHERE email_fts MATCH @q AND e.purged = 0 AND e.thread_id IN @missing ORDER BY {EmailRank}
                          """, new { q = fts, missing }))
                 snippets.TryAdd(tid, snip);
@@ -156,7 +171,7 @@ public sealed class SearchService(Repository repo)
         if (missing.Count > 0)
             foreach (var (tid, file, snip) in c.Query<(long Tid, string File, string Snippet)>($"""
                          SELECT e.thread_id, x.file_name, snippet(attachment_fts, 0, {Hl}) FROM attachment_fts
-                         JOIN attachments x ON x.text_id = attachment_fts.rowid JOIN emails e ON e.id = x.email_id
+                         JOIN attachments x ON x.text_id = attachment_fts.rowid JOIN {EmailsFast} ON e.id = x.email_id
                          WHERE attachment_fts MATCH @q AND e.purged = 0 AND e.thread_id IN @missing ORDER BY bm25(attachment_fts)
                          """, new { q = fts, missing }))
                 snippets.TryAdd(tid, $"📎 {file}: {snip}");
@@ -171,7 +186,8 @@ public sealed class SearchService(Repository repo)
     {
         using var perfScope = Diagnostics.Perf.Measure("SearchService.SearchAttachments");
         var fts = SearchQuery.Build(query);
-        var (where, p) = EmailFilters(filters ?? new SearchFilters());
+        var f = filters ?? new SearchFilters();
+        var (where, p) = EmailFilters(f);
         p.Add("q", fts);
         p.Add("limit", Math.Clamp(limit, 1, MaxPage));
         p.Add("offset", Math.Max(0, offset));
@@ -185,15 +201,18 @@ public sealed class SearchService(Repository repo)
             FROM attachment_fts JOIN attachments x ON x.text_id = attachment_fts.rowid JOIN emails e ON e.id = x.email_id
             LEFT JOIN threads t ON t.id = e.thread_id LEFT JOIN assessments a ON a.email_id = e.id
             """;
+        var fast = $"FROM attachment_fts JOIN {AttachFast} ON x.text_id = attachment_fts.rowid JOIN {EmailsFast} ON e.id = x.email_id"
+                   + (UsesThread(f) ? " LEFT JOIN threads t ON t.id = e.thread_id" : "")
+                   + $" LEFT JOIN {AssessFast} ON a.email_id = e.id";
         using var c = repo.Db.Open();
-        var total = c.ExecuteScalar<int>($"SELECT COUNT(*) {from} WHERE attachment_fts MATCH @q AND {where}", p);
-        var page = c.Query<(long Id, double Rank)>($"SELECT x.id, bm25(attachment_fts) AS rank {from} WHERE attachment_fts MATCH @q AND {where} ORDER BY {order} LIMIT @limit OFFSET @offset", p)
+        var total = c.ExecuteScalar<int>($"SELECT COUNT(*) {fast} WHERE attachment_fts MATCH @q AND {where}", p);
+        var page = c.Query<(long Id, double Rank)>($"SELECT x.id, bm25(attachment_fts) AS rank {fast} WHERE attachment_fts MATCH @q AND {where} ORDER BY {order} LIMIT @limit OFFSET @offset", p)
             .Select(r => r.Id).ToList();
         if (page.Count == 0) return new SearchPage<AttachmentSearchHit>(fts, total, Math.Max(0, offset), [], IndexComplete);
         var rows = c.Query<AttachmentRow>($"""
             SELECT x.id, x.email_id, x.ordinal, x.file_name, e.thread_id, e.sent_utc AS sent, e.sender_name, e.sender_address, e.subject,
                    snippet(attachment_fts, 0, {Hl}) AS snippet, t."group" AS grp, t.client_name AS client, t.project_name AS project
-            {from} WHERE attachment_fts MATCH @q AND x.id IN @ids
+            {from} WHERE attachment_fts MATCH @q AND attachment_fts.rowid IN (SELECT text_id FROM attachments WHERE id IN @ids) AND x.id IN @ids
             """, new { q = fts, ids = page }).ToDictionary(r => r.Id);
         var items = page.Where(rows.ContainsKey).Select(id => rows[id].ToHit()).ToList();
         return new SearchPage<AttachmentSearchHit>(fts, total, Math.Max(0, offset), items, IndexComplete);
@@ -220,6 +239,10 @@ public sealed class SearchService(Repository repo)
             string.IsNullOrWhiteSpace(SenderName) ? SenderAddress ?? "?" : $"{SenderName} <{SenderAddress}>", Subject, Clean(Snippet),
             Grp is { } g ? GroupText(g) : "UNCLASSIFIED", Client, Project);
     }
+
+    /// <summary>True when <see cref="EmailFilters"/> refers to the thread (t.*), so the query must join threads.</summary>
+    private static bool UsesThread(SearchFilters f) =>
+        f.Group is not null || !string.IsNullOrWhiteSpace(f.Client) || !string.IsNullOrWhiteSpace(f.Project);
 
     private static (string Where, DynamicParameters P) EmailFilters(SearchFilters f)
     {

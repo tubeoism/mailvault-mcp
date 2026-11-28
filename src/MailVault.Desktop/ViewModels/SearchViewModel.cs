@@ -39,7 +39,8 @@ public sealed partial class SearchViewModel : ObservableObject
     private int _offset;
     private const int PageSize = 50;
     private readonly BackgroundLoader _status = new();
-    private readonly BackgroundLoader _page = new();
+    // A new search interrupts the one it replaces (Enter pressed again while a slow search runs).
+    private readonly BackgroundLoader _page = new(cancelPrevious: true);
     private readonly BackgroundLoader _detail = new();
     private string _threadInsight = "";
 

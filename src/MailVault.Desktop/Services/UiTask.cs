@@ -73,11 +73,15 @@ public sealed partial class UiActivity : ObservableObject
 /// <summary>
 /// Loads page data in the background. Only the latest request applies its result (an older one finishing late is
 /// dropped), and <see cref="IsBusy"/> drives the page's progress bar. Errors surface on the UI thread as before.
+/// With <paramref name="cancelPrevious"/> a new request also interrupts the SQLite statements of the one it replaces
+/// (<see cref="SqliteCancel"/>), so a heavy query the user superseded (a search) stops using the disk at once.
+/// Only for read-only work.
 /// </summary>
-public sealed partial class BackgroundLoader : ObservableObject
+public sealed partial class BackgroundLoader(bool cancelPrevious = false) : ObservableObject
 {
     private int _version;
     private int _running;
+    private CancellationTokenSource? _cts;
 
     [ObservableProperty] public partial bool IsBusy { get; set; }
 
@@ -87,12 +91,27 @@ public sealed partial class BackgroundLoader : ObservableObject
     public async Task RunAsync<T>(string name, Func<T> work, Action<T> apply)
     {
         var version = Interlocked.Increment(ref _version);
+        var cts = cancelPrevious ? Replace(new CancellationTokenSource()) : null;
         _running++;
         IsBusy = true;
         UiActivity.Instance.Begin();
         try
         {
-            var result = await UiTask.ReadAsync(name, work);
+            T result;
+            try
+            {
+                result = cts is null
+                    ? await UiTask.ReadAsync(name, work)
+                    : await UiTask.ReadAsync(name, () =>
+                    {
+                        using var scope = SqliteCancel.Scope(cts.Token);
+                        return work();
+                    });
+            }
+            catch (Exception ex) when (cts is { IsCancellationRequested: true } && (ex is OperationCanceledException || SqliteCancel.IsInterrupted(ex)))
+            {
+                return; // replaced by a newer request
+            }
             if (version != Volatile.Read(ref _version)) return;
             using var perf = Perf.Measure(name + ".apply");
             apply(result);
@@ -101,9 +120,21 @@ public sealed partial class BackgroundLoader : ObservableObject
         {
             if (--_running == 0) IsBusy = false;
             UiActivity.Instance.End();
+            if (cts is not null && Interlocked.CompareExchange(ref _cts, null, cts) == cts) cts.Dispose();
         }
     }
 
-    /// <summary>Drops results of loads still running (e.g. the workspace changed).</summary>
-    public void Invalidate() => Interlocked.Increment(ref _version);
+    private CancellationTokenSource Replace(CancellationTokenSource next)
+    {
+        var previous = Interlocked.Exchange(ref _cts, next);
+        previous?.Cancel();
+        return next;
+    }
+
+    /// <summary>Drops results of loads still running (e.g. the workspace changed) and interrupts them when cancellable.</summary>
+    public void Invalidate()
+    {
+        Interlocked.Increment(ref _version);
+        if (cancelPrevious) Interlocked.Exchange(ref _cts, null)?.Cancel();
+    }
 }

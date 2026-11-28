@@ -206,7 +206,9 @@
                                 </StackPanel>
                                 <TextBlock Style="{StaticResource TitleMedium}" FontWeight="Medium" Text="{DynamicResource Review.Emails}" VerticalAlignment="Center" />
                             </DockPanel>
+                            <!-- MaxHeight: inside the page ScrollViewer an unbounded list realizes every email of a long thread at once. -->
                             <ListBox ItemsSource="{Binding Emails}" SelectedItem="{Binding SelectedEmail}" HorizontalContentAlignment="Stretch"
+                                     MaxHeight="440" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{DynamicResource Review.Emails}">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>

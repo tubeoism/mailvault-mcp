@@ -104,7 +104,7 @@
                                         <TextBlock Text="{Binding Status}" TextWrapping="Wrap" VerticalAlignment="Center" Style="{StaticResource MaterialDesignBodyMediumTextBlock}" Opacity="0.8" />
                                     </DockPanel>
                                     <Grid>
-                                        <DataGrid ItemsSource="{Binding ItemsView}" AutoGenerateColumns="False" CanUserAddRows="False" HeadersVisibility="Column"
+                                        <DataGrid ItemsSource="{Binding ItemsView}" MaxHeight="560" AutoGenerateColumns="False" CanUserAddRows="False" HeadersVisibility="Column"
                                                   EnableRowVirtualization="True" AutomationProperties.Name="{DynamicResource Disc.Tab}"
                                                   Visibility="{Binding HasItems, Converter={StaticResource BoolToVis}}">
                                             <DataGrid.Columns>
@@ -164,7 +164,7 @@
                             <TabItem Header="{DynamicResource Rules.Tab.Internal}">
                                 <DockPanel Margin="0,12,0,0">
                                     <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Text="{DynamicResource Rules.InternalHelp}" />
-                                    <DataGrid ItemsSource="{Binding InternalDomains}" AutoGenerateColumns="False" CanUserAddRows="True" CanUserDeleteRows="True">
+                                    <DataGrid ItemsSource="{Binding InternalDomains}" MaxHeight="360" AutoGenerateColumns="False" CanUserAddRows="True" CanUserDeleteRows="True">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="{DynamicResource Rules.DomainOrAddress}" Binding="{Binding Domain}" Width="*" />
                                         </DataGrid.Columns>
@@ -174,7 +174,7 @@
                             <TabItem Header="{DynamicResource Rules.Tab.Clients}">
                                 <DockPanel Margin="0,12,0,0">
                                     <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Text="{DynamicResource Rules.ClientHelp}" />
-                                    <DataGrid ItemsSource="{Binding ClientDomains}" AutoGenerateColumns="False" CanUserAddRows="True" CanUserDeleteRows="True">
+                                    <DataGrid ItemsSource="{Binding ClientDomains}" MaxHeight="360" AutoGenerateColumns="False" CanUserAddRows="True" CanUserDeleteRows="True">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="{DynamicResource Rules.DomainOrAddress}" Binding="{Binding Domain}" Width="*" />
                                             <DataGridTextColumn Header="{DynamicResource Rules.ClientName}" Binding="{Binding ClientName}" Width="*" />
@@ -191,7 +191,7 @@
                                         <RowDefinition Height="*" MinHeight="120" />
                                     </Grid.RowDefinitions>
                                     <TextBlock Style="{StaticResource Hint}" Text="{DynamicResource Rules.ProjectHelp}" TextWrapping="Wrap" />
-                                    <DataGrid Grid.Row="1" ItemsSource="{Binding ProjectRules}" SelectedItem="{Binding SelectedProject}"
+                                    <DataGrid Grid.Row="1" MaxHeight="420" ItemsSource="{Binding ProjectRules}" SelectedItem="{Binding SelectedProject}"
                                               AutoGenerateColumns="False" CanUserAddRows="True" CanUserDeleteRows="True">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="{DynamicResource Rules.ProjectName}" Binding="{Binding ProjectName}" Width="1.4*" />
@@ -221,7 +221,7 @@
                                         <Run Text="{DynamicResource Rules.Parties}" FontWeight="SemiBold" /><Run Text=" — " /><Run Text="{Binding SelectedProject.ProjectName, Mode=OneWay}" />
                                         <LineBreak /><Run Text="{DynamicResource Rules.PartiesHelp}" />
                                     </TextBlock>
-                                    <DataGrid Grid.Row="3" ItemsSource="{Binding SelectedProjectParties}" IsEnabled="{Binding HasSelectedProject}"
+                                    <DataGrid Grid.Row="3" MaxHeight="300" ItemsSource="{Binding SelectedProjectParties}" IsEnabled="{Binding HasSelectedProject}"
                                               AutoGenerateColumns="False" CanUserAddRows="True" CanUserDeleteRows="True">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="{DynamicResource Rules.DomainOrAddress}" Binding="{Binding Pattern}" Width="*" />
@@ -237,7 +237,7 @@
                             <TabItem Header="{DynamicResource Rules.Tab.Neutral}">
                                 <DockPanel Margin="0,12,0,0">
                                     <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Text="{DynamicResource Rules.NeutralHelp}" />
-                                    <DataGrid ItemsSource="{Binding Neutral}" AutoGenerateColumns="False" CanUserAddRows="True" CanUserDeleteRows="True">
+                                    <DataGrid ItemsSource="{Binding Neutral}" MaxHeight="360" AutoGenerateColumns="False" CanUserAddRows="True" CanUserDeleteRows="True">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="{DynamicResource Rules.DomainOrAddress}" Binding="{Binding Pattern}" Width="*" />
                                             <DataGridTextColumn Header="{DynamicResource Rules.Note}" Binding="{Binding Note}" Width="*" />
@@ -248,7 +248,7 @@
                             <TabItem Header="{DynamicResource Rules.Tab.Topics}">
                                 <DockPanel Margin="0,12,0,0">
                                     <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Text="{DynamicResource Rules.TopicHelp}" />
-                                    <DataGrid ItemsSource="{Binding InternalTopics}" AutoGenerateColumns="False" CanUserAddRows="True" CanUserDeleteRows="True">
+                                    <DataGrid ItemsSource="{Binding InternalTopics}" MaxHeight="360" AutoGenerateColumns="False" CanUserAddRows="True" CanUserDeleteRows="True">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="{DynamicResource Rules.Topic}" Binding="{Binding Topic}" Width="*" />
                                             <DataGridTextColumn Header="{DynamicResource Rules.Keywords}" Binding="{Binding Keywords}" Width="2*" />

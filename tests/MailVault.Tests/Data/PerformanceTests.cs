@@ -119,6 +119,20 @@ public class StatisticsIndexTests
         Assert.Contains(plan, p => p.Contains("COVERING INDEX " + index, StringComparison.Ordinal));
     }
 
+    // The joins SearchService uses to count and rank matches must read only covering indexes, never email/assessment rows
+    // (body_text and rationale come before the filtered columns).
+    [Theory]
+    [InlineData("SELECT COUNT(*) FROM email_fts JOIN emails e INDEXED BY ix_emails_search ON e.id = email_fts.rowid LEFT JOIN assessments a INDEXED BY ix_assess_search_cols ON a.email_id = e.id WHERE email_fts MATCH 'x' AND e.purged = 0 AND (a.email_id IS NULL OR COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition) <> 1)")]
+    [InlineData("SELECT x.id, e.thread_id, e.sent_utc FROM attachment_fts JOIN attachments x INDEXED BY ix_attachments_search ON x.text_id = attachment_fts.rowid JOIN emails e INDEXED BY ix_emails_search ON e.id = x.email_id LEFT JOIN assessments a INDEXED BY ix_assess_search_cols ON a.email_id = e.id WHERE attachment_fts MATCH 'x' AND e.purged = 0 AND (a.email_id IS NULL OR COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition) <> 1)")]
+    public void Search_joins_read_only_covering_indexes(string sql)
+    {
+        using var ws = new TempWorkspace();
+        var plan = Plan(ws, sql);
+        var lookups = plan.Where(p => p.StartsWith("SEARCH ", StringComparison.Ordinal)).ToList();
+        Assert.NotEmpty(lookups);
+        Assert.All(lookups, p => Assert.Contains("COVERING INDEX", p, StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Progress_queries_never_scan_whole_rows_of_large_tables()
     {

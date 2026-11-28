@@ -73,8 +73,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Name: "addtopath"; Description: "Add the 'mailvault-mcp' command-line tool to PATH"; GroupDescription: "Command line:"
 
 [Files]
-Source: "{#PublishDir}\desktop\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "{#PublishDir}\cli\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Desktop app and CLI share one folder of libraries (build.bat merges the two publish outputs).
+Source: "{#PublishDir}\app\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\THIRD-PARTY-NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\src\MailVault.Ingestion\Vendor\XstReader\LICENSE-MsPL.md"; DestDir: "{app}\licenses"; DestName: "XstReader-MsPL.md"; Flags: ignoreversion

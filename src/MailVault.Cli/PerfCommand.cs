@@ -28,6 +28,23 @@ internal static class PerfCommand
             return 0;
         }
 
+        if (opts.Get("sql") is { } sql)
+        {
+            // Developer aid: the query plan and timing of one statement, on the read-only connection (writes fail).
+            using var c = db.Open();
+            foreach (var row in c.Query<(long Id, long Parent, long NotUsed, string Detail)>("EXPLAIN QUERY PLAN " + sql))
+                Console.WriteLine($"  plan: {row.Detail}");
+            for (var i = 0; i < repeat; i++)
+            {
+                var sw = Stopwatch.StartNew();
+                var rows = c.Query(sql).Select(r => (IDictionary<string, object?>)r).ToList();
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  run {i + 1}: {rows.Count} rows in {sw.Elapsed.TotalMilliseconds:N0} ms"));
+                if (i == 0 && opts.Get("show") is not null)
+                    foreach (var row in rows.Take(20)) Console.WriteLine("    " + string.Join(" | ", row.Values));
+            }
+            return 0;
+        }
+
         var repo = new Repository(db);
         var ws = new Workspace(Path.GetDirectoryName(Path.GetFullPath(dbPath)) ?? ".");
         long version;
@@ -50,6 +67,22 @@ internal static class PerfCommand
             ("ProfileService.Candidates", () => new MailVault.Core.Knowledge.ProfileService(repo).Candidates()),
             ("HoldService.List", () => new MailVault.Core.Evidence.HoldService(repo).List()),
         };
+        // Search cases: --query "term1;term2" (default: one common and one rare generic word). Terms are not printed with results
+        // beyond what the user typed.
+        var search = new MailVault.Core.Search.SearchService(repo);
+        var terms = (opts.Get("query") ?? "the;hợp đồng")
+            .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        cases =
+        [
+            .. cases,
+            .. terms.SelectMany(t => new (string, Action)[]
+            {
+                ($"SearchEmails \"{t}\"", () => search.SearchEmails(t)),
+                ($"SearchThreads \"{t}\"", () => search.SearchThreads(t)),
+                ($"SearchAttachments \"{t}\"", () => search.SearchAttachments(t)),
+                ($"SearchEmails \"{t}\" page 3", () => search.SearchEmails(t, offset: 40)),
+            }),
+        ];
         var failed = 0;
         foreach (var (name, work) in cases)
         {
