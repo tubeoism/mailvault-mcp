@@ -65,6 +65,11 @@ docs/design/              Thiết kế "Email Knowledge Vault" (lộ trình GĐ0
     file trước khi xoá thư mục cũ; đích phải trống và nằm ngoài nguồn; không "di chuyển" khi có nguồn nằm trong workspace cũ hoặc DB đang bị chương trình khác mở.
   - Bộ cài (`installer/MailVault.iss`) gỡ sản phẩm cũ "Mail Vault CLI" (AppId `{7C4E2B8A-…}`) trước khi cài; không xoá dữ liệu người dùng.
   - Logic tool MCP nằm trong `Core/Agent` (có test trong `WorkspaceOperationsTests`). Thao tác chạy lâu đi qua `JobManager`, giữ `WorkspaceLock`. Thao tác ghi đều được audit.
+  - Mọi tool MCP đi qua `McpContext.Run`/`RunText` (đo `mcp.<tool>` vào perf log; tool tra cứu nhận `CancellationToken` →
+    `SqliteCancel.Scope`, client huỷ thì truy vấn dừng). Kết quả claim phải vừa giới hạn tool-result của agent:
+    `claim_threads`/`claim_insights` có ngân sách `maxChars` (mặc định 50 000; luồng đầu luôn trả, cắt đều mỗi email, ghi
+    `truncated`; luồng sau không vừa thì trả lại hàng đợi ngay). `claim_threads` trả văn bản nhiều dòng (`AgentBridge.FormatText`),
+    CLI `claim` vẫn JSON đủ luồng. `submit_analysis` không dựng lại prompt (`AnalysisService.Expected`).
   - Trạng thái thiết lập (`Core/Setup/SetupStatus`) suy ra từ dữ liệu; chỉ các quyết định (projects, threshold, retention)
     lưu dạng `setup.ack.<bước>`. Setting cho AI sửa phải khai báo trong `WorkspaceSettings`; `update_settings` ghi hai pha
     (`ConfirmTokens`), mọi thay đổi đều audit. `retention.purge_enabled=false` chặn purge ở `ExportService.PurgeDeleted`.
@@ -92,6 +97,8 @@ docs/design/              Thiết kế "Email Knowledge Vault" (lộ trình GĐ0
     trang tải khi được hiển thị. Thao tác chậm ghi vào `logs\perf_*.log` (`Perf.Measure`, ngưỡng `MAILVAULT_PERF_SLOW_MS`);
     `UiResponsivenessMonitor` ghi `ui_stall` kèm scope đang chạy. Truy vấn thống kê phải dùng chỉ mục bao phủ (v14,
     `StatisticsIndexTests`) — không đọc cả dòng của `emails`/`attachment_texts`/`assessments` (nội dung lớn).
+    Tra cứu theo người gửi/nhận (`list_domains`, lọc domain, `search_emails` không có từ khoá, id email của luồng) đọc
+    chỉ mục bao phủ `ix_emails_people` (v17) bằng `INDEXED BY`; `search_emails` có từ khoá dùng FTS.
     Tìm kiếm cũng vậy: đếm/xếp hạng JOIN qua chỉ mục bao phủ v15/v16 bằng `INDEXED BY` (`SearchService.EmailsFast`…),
     trang kết quả lọc theo `*_fts.rowid` (không theo `e.id`). Tìm kiếm trên Desktop huỷ lượt cũ qua `SqliteCancel`
     (`BackgroundLoader(cancelPrevious: true)`, chỉ cho việc đọc). `mailvault-mcp perf` đo các truy vấn này trên DB mở chỉ

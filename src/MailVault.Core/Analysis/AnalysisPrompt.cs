@@ -72,6 +72,12 @@ public static class AnalysisPrompt
     /// <summary>Max characters per thread prompt (~100k tokens). Longer threads are truncated per email, with a marker.</summary>
     public const int DefaultMaxChars = 400_000;
 
+    /// <summary>To/Cc shown per email. A prompt that must be cut switches to compact headers (see <see cref="Build"/>).</summary>
+    private const int ListChars = 600, CompactToChars = 80, CompactAttachmentChars = 120;
+
+    /// <summary>Smallest share of body text kept per email when a prompt is cut to fit.</summary>
+    public const int MinEmailChars = 200;
+
     /// <summary>Emails before the first new one shown (shortened) as context in an incremental update.</summary>
     public const int ContextEmails = 2;
     private const int ContextBodyChars = 1_500;
@@ -93,8 +99,19 @@ public static class AnalysisPrompt
 
         var bodies = toAssess.Select(e => BodyFor(e, e.Id == emails[0].Id)).ToList();
         int total = bodies.Sum(b => b.Length);
-        int perEmailCap = total > maxChars ? Math.Max(1_000, maxChars / Math.Max(1, toAssess.Count)) : int.MaxValue;
-        bool truncated = false;
+        // maxChars bounds the whole prompt: the headers of each email count too. When the bodies do not fit, the headers
+        // become compact (To shortened, Cc dropped, the subject only when it changes, attachment names shortened), then
+        // every body gets an equal share of what is left.
+        var showSubject = toAssess.Select((e, i) => i == 0 || !string.Equals(e.Subject, toAssess[i - 1].Subject, StringComparison.Ordinal)).ToList();
+        int Sender(EmailRecord e) => (e.SenderName?.Length ?? 0) + (e.SenderAddress?.Length ?? 0) + 3;
+        int fullOverhead = 600 + toAssess.Sum(e => 120 + Math.Min(e.ToList.Length, ListChars) + Math.Min(e.CcList.Length, ListChars)
+                                                   + e.Subject.Length + e.AttachmentNames.Length + Sender(e));
+        bool compact = total + fullOverhead > maxChars;
+        int overhead = !compact ? fullOverhead : 600 + toAssess.Select((e, i) => 95 + Math.Min(e.ToList.Length, CompactToChars) + Sender(e)
+                                                   + (showSubject[i] ? e.Subject.Length + 10 : 0) + Math.Min(e.AttachmentNames.Length, CompactAttachmentChars)).Sum();
+        int bodyBudget = maxChars - overhead;
+        int perEmailCap = total > bodyBudget ? Math.Max(MinEmailChars, bodyBudget / Math.Max(1, toAssess.Count)) : int.MaxValue;
+        bool truncated = compact;
 
         var sb = new StringBuilder();
         sb.Append("Thread subject: ").AppendLine(thread.Subject);
@@ -147,10 +164,11 @@ public static class AnalysisPrompt
             sb.Append("=== EmailId: ").Append(e.Id).AppendLine(" ===");
             sb.Append("Date (UTC): ").AppendLine(e.SentUtc?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "unknown");
             sb.Append("From: ").AppendLine(FormatSender(e));
-            if (e.ToList.Length > 0) sb.Append("To: ").AppendLine(TextNormalizer.Truncate(e.ToList, 600));
-            if (e.CcList.Length > 0) sb.Append("Cc: ").AppendLine(TextNormalizer.Truncate(e.CcList, 600));
-            sb.Append("Subject: ").AppendLine(e.Subject);
-            if (e.AttachmentNames.Length > 0) sb.Append("Attachments: ").AppendLine(e.AttachmentNames);
+            if (e.ToList.Length > 0) sb.Append("To: ").AppendLine(TextNormalizer.Truncate(e.ToList, compact ? CompactToChars : ListChars));
+            if (e.CcList.Length > 0 && !compact) sb.Append("Cc: ").AppendLine(TextNormalizer.Truncate(e.CcList, ListChars));
+            if (!compact || showSubject[i]) sb.Append("Subject: ").AppendLine(e.Subject);
+            if (e.AttachmentNames.Length > 0)
+                sb.Append("Attachments: ").AppendLine(compact ? TextNormalizer.Truncate(e.AttachmentNames, CompactAttachmentChars) : e.AttachmentNames);
             sb.AppendLine("Body:");
             sb.AppendLine(body.Length == 0 ? "(no new content)" : body);
             sb.AppendLine();

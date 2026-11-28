@@ -45,10 +45,12 @@ public sealed partial class WorkspaceOperations
         switch (scope?.Trim().ToLowerInvariant())
         {
             case "threads" or "thread":
-                var sem = Semantic.SemanticService.ForWorkspace(repo);
-                var useMeaning = m is "semantic" or "meaning" or "hybrid" || (m == "auto" && sem.Ready && s == SearchSort.Relevance && sem.Progress().Embedded > 0);
+                // auto: the model (seconds to load) is only loaded when vectors exist for it (checked without loading).
+                var useMeaning = m is "semantic" or "meaning" or "hybrid"
+                                 || (m == "auto" && s == SearchSort.Relevance && Semantic.SemanticService.Status(repo) is { ModelReady: true, Embedded: > 0 });
                 if (useMeaning)
                 {
+                    var sem = Semantic.SemanticService.ForWorkspace(repo);
                     if (!sem.Ready) throw new InvalidOperationException(Semantic.SemanticService.Configured(repo).Problem + " Use mode=keyword, or set semantic.model_dir.");
                     var hp = sem.SearchThreads(query, filters, keyword: m is not ("semantic" or "meaning"), semantic: true, limit, offset);
                     (page, total, shown, complete, citations) = (hp, hp.Total, hp.Items.Count, hp.IndexComplete, hp.Items.Select(i => i.Thread.Citation).ToList());

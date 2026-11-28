@@ -46,11 +46,27 @@ public sealed class SemanticService(Repository repo, IEmbeddingProvider? provide
 
     public static SemanticService ForWorkspace(Repository repo) => new(repo, Configured(repo).Provider);
 
+    /// <summary>
+    /// Progress without loading the model (loading takes seconds): ModelReady means the folder holds a model and a tokenizer.
+    /// Whether it actually loads shows in <see cref="Configured"/> / <see cref="Progress"/> (semantic_status, search, embed).
+    /// </summary>
+    public static SemanticProgress Status(Repository repo)
+    {
+        using var perfScope = Diagnostics.Perf.Measure("SemanticService.Status");
+        var dir = Setup.WorkspaceSettings.Get(repo, Setup.WorkspaceSettings.SemanticModelDir);
+        string? model = null, problem = null;
+        if (string.IsNullOrWhiteSpace(dir)) problem = "No embedding model configured (setting semantic.model_dir).";
+        else
+            try { model = OnnxEmbeddingProvider.IdFor(dir, OnnxEmbeddingProvider.Locate(dir).Model); }
+            catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException) { problem = "The embedding model cannot be loaded: " + ex.Message; }
+        return Count(repo, model, problem);
+    }
+
     public bool Ready => provider is not null;
 
     // Live threads that are not entirely in the cold tier (every assessed email DELETE).
     private const string Eligible = """
-        EXISTS (SELECT 1 FROM emails e WHERE e.thread_id = t.id AND e.purged = 0)
+        EXISTS (SELECT 1 FROM emails e INDEXED BY ix_emails_stats WHERE e.purged = 0 AND e.thread_id = t.id)
         AND NOT (EXISTS (SELECT 1 FROM assessments x WHERE x.thread_id = t.id)
                  AND NOT EXISTS (SELECT 1 FROM assessments x WHERE x.thread_id = t.id AND COALESCE(x.override_disposition, x.rule_disposition, x.ai_disposition) = 0))
         """;
@@ -58,13 +74,17 @@ public sealed class SemanticService(Repository repo, IEmbeddingProvider? provide
     public SemanticProgress Progress()
     {
         using var perfScope = Diagnostics.Perf.Measure("SemanticService.Progress");
-        var problem = provider is null ? Configured(repo).Problem : null;
+        return Count(repo, provider?.ModelId, provider is null ? Configured(repo).Problem : null);
+    }
+
+    private static SemanticProgress Count(Repository repo, string? model, string? problem)
+    {
         using var c = repo.Db.Open();
         var eligible = c.ExecuteScalar<int>($"SELECT COUNT(*) FROM threads t WHERE {Eligible}");
-        if (provider is null) return new SemanticProgress(false, null, problem, eligible, 0, eligible);
+        if (model is null) return new SemanticProgress(false, null, problem, eligible, 0, eligible);
         var embedded = c.ExecuteScalar<int>($"SELECT COUNT(*) FROM threads t JOIN embeddings m ON m.kind = @Kind AND m.ref_id = t.id AND m.model = @model WHERE {Eligible}",
-            new { Kind, model = provider.ModelId });
-        return new SemanticProgress(true, provider.ModelId, null, eligible, embedded, eligible - embedded);
+            new { Kind, model });
+        return new SemanticProgress(true, model, null, eligible, embedded, eligible - embedded);
     }
 
     /// <summary>Embeds the threads with no vector or whose text changed (all, or the first <paramref name="max"/>).</summary>

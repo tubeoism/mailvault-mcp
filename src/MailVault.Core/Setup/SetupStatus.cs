@@ -135,7 +135,7 @@ public static class SetupStatus
             : $"{ip.Done:N0}/{ip.Eligible:N0} threads have an insight" + (ip.Failed > 0 ? $", {ip.Failed:N0} failed" : ""),
             false, false, CurateSkill, ["claim_insights", "submit_insights"]));
 
-        var sp = MailVault.Core.Semantic.SemanticService.ForWorkspace(repo).Progress();
+        var sp = MailVault.Core.Semantic.SemanticService.Status(repo);
         steps.Add(new(Semantic, "Search by meaning (local model)",
             !sp.ModelReady ? SetupStepState.Pending : sp.Pending == 0 ? SetupStepState.Done : SetupStepState.Pending,
             !sp.ModelReady ? (string.IsNullOrEmpty(WorkspaceSettings.Get(repo, WorkspaceSettings.SemanticModelDir))

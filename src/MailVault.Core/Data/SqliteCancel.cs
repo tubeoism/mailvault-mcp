@@ -6,7 +6,8 @@ namespace MailVault.Core.Data;
 /// Lets a caller stop the SQLite work it started. Inside <see cref="Scope"/> every connection opened by
 /// <see cref="StateDatabase.Open"/> is interrupted (<c>sqlite3_interrupt</c>) when the token is cancelled: the running
 /// statement fails with SQLITE_INTERRUPT (9) and its transaction rolls back. The desktop uses it so a search the user
-/// replaced stops reading the disk instead of competing with the new one; MCP and jobs never open a scope.
+/// replaced stops reading the disk instead of competing with the new one, and MCP look-up tools stop when the client cancels
+/// or gives up. Jobs never open a scope.
 /// </summary>
 public static class SqliteCancel
 {

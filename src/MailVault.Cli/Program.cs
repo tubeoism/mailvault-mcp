@@ -131,7 +131,8 @@ switch (command)
         return 0;
     case "claim":
         Console.WriteLine(JsonSerializer.Serialize(
-            bridge.Claim(int.TryParse(opts.Get("count"), out var n) ? n : 3, opts.Get("group"), "cli-" + Environment.UserName),
+            bridge.Claim(int.TryParse(opts.Get("count"), out var n) ? n : 3, opts.Get("group"), "cli-" + Environment.UserName,
+                int.TryParse(opts.Get("max-chars"), out var mc) ? mc : AgentBridge.MaxClaimChars),
             AgentBridge.Json));
         return 0;
     case "submit":
