@@ -239,13 +239,6 @@ public sealed partial class SettingsViewModel : ObservableObject
     private void SaveKeep()
     {
         var repo = _state.Repo;
-        var value = Math.Clamp(Threshold, 1, 5);
-        var text = value.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        if (repo.GetSetting("ai.threshold") != text)
-        {
-            repo.SetSetting("ai.threshold", text);
-            repo.ApplyThreshold(value);
-        }
         var before = Core.Analysis.AnalysisPrompt.EffectiveVersion(Core.Analysis.AnalysisRubric.Load(repo));
         var values = new Dictionary<string, string?>
         {
@@ -253,7 +246,14 @@ public sealed partial class SettingsViewModel : ObservableObject
             [WorkspaceSettings.RubricExtra] = ExtraCriteria,
         };
         foreach (var l in Levels) values[WorkspaceSettings.RubricLevel(l.Score)] = l.Custom;
-        if (!SaveSettings(values)) return;
+        if (!SaveSettings(values)) return;   // validated first: nothing (not even the keep level) changes on an error
+        var value = Math.Clamp(Threshold, 1, 5);
+        var text = value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (repo.GetSetting("ai.threshold") != text)
+        {
+            repo.SetSetting("ai.threshold", text);
+            repo.ApplyThreshold(value);
+        }
         var criteriaChanged = before != Core.Analysis.AnalysisPrompt.EffectiveVersion(Core.Analysis.AnalysisRubric.Load(repo));
         SetupStatus.Acknowledge(repo, SetupStatus.Threshold, "done");
         SetupStatus.Acknowledge(repo, SetupStatus.Retention, "done");
@@ -293,7 +293,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private void ChangeWorkspace()
     {
         if (_ui.PickFolder(Loc.T("Src.PickWorkspace"), WorkspaceFolder) is not { } f) return;
-        var dialog = new Views.WorkspaceMoveWindow(_state.Workspace, f, _state.ProtectedSourceFolders)
+        var dialog = new Views.WorkspaceMoveWindow(_state.Workspace, f, _state.ProtectedSourceFolders, Core.Sources.SourceList.AllPaths(_state.Repo))
         {
             Owner = System.Windows.Application.Current?.MainWindow,
         };

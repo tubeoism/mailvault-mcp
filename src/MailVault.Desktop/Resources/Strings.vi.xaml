@@ -40,6 +40,8 @@
     <sys:String x:Key="Move.SameFolder">Đây đã là thư mục làm việc hiện tại.</sys:String>
     <sys:String x:Key="Move.Nested">Thư mục mới không được nằm trong (hoặc chứa) thư mục hiện tại.</sys:String>
     <sys:String x:Key="Move.NotEmpty">Thư mục mới phải trống để di chuyển hoặc sao chép. Hãy chọn thư mục trống, hoặc chọn "Chỉ mở thư mục mới".</sys:String>
+    <sys:String x:Key="Move.SourcesInside">Có file .pst nguồn nằm trong thư mục làm việc hiện tại, nên không thể di chuyển (sẽ xóa mất file đó). Hãy chọn "Sao chép", hoặc chuyển file nguồn ra chỗ khác trước.</sys:String>
+    <sys:String x:Key="Move.InUse">Một chương trình khác (có thể là công cụ AI đang chạy Mail Vault MCP) vẫn đang mở dữ liệu của thư mục này. Hãy đóng Claude / Antigravity rồi thử lại.</sys:String>
     <sys:String x:Key="Move.InSource">Thư mục làm việc không được nằm trong thư mục chứa file .pst gốc.</sys:String>
     <sys:String x:Key="Move.DoneMoved">Đã chuyển dữ liệu sang {0}.</sys:String>
     <sys:String x:Key="Move.DoneCopied">Đã sao chép dữ liệu sang {0}. Thư mục cũ vẫn còn.</sys:String>

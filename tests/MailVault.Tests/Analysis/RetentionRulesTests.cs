@@ -136,4 +136,39 @@ public class RetentionRulesTests
         Assert.Throws<ArgumentException>(() => ops.RemoveRetentionRule(id));
         Assert.Throws<ArgumentException>(() => ops.SetRetentionRule("maybe", "client", "ABC", null));
     }
+
+    [Fact]
+    public async Task Clearing_a_manual_group_re_applies_the_rules_at_once()
+    {
+        using var ws = await SeedAsync();
+        RetentionRules.Add(ws.Repo, Disposition.Keep, "group", "CLIENT", null);
+        var news = ws.Repo.QueryThreads().Single(t => t.Subject.Contains("Bản tin"));
+        ws.Repo.SetThreadClassification([news.Id], ThreadGroup.Client, "ABC", null, null, "test");
+        Assert.Equal(Disposition.Keep, Final(ws)["Bản tin thuế tháng 3|news@mail.delta.vn"]);
+
+        new WorkspaceOperations(ws.Repo, ws.Workspace).ClearThreadClassification([news.Id]);
+        Assert.Equal(Disposition.Delete, Final(ws)["Bản tin thuế tháng 3|news@mail.delta.vn"]);   // no longer CLIENT
+        Assert.Null(ws.Repo.GetThreadEmailsWithAssessments(news.Id).Single().Assessment!.RuleDisposition);
+    }
+
+    [Fact]
+    public async Task An_incremental_update_keeps_the_older_criteria_version_of_the_thread()
+    {
+        using var ws = await SeedAsync();
+        var id = ws.Repo.QueryThreads().First().Id;
+        string Version()
+        {
+            using var c = ws.Repo.Db.Open();
+            return Dapper.SqlMapper.ExecuteScalar<string>(c, "SELECT prompt_version FROM threads WHERE id=@id", new { id })!;
+        }
+        using (var c = ws.Repo.Db.Open())
+            Dapper.SqlMapper.Execute(c, "UPDATE threads SET prompt_version='old' WHERE id=@id", new { id });
+
+        ws.Repo.SaveAnalysis(id, "ctx", "[]", [], new MailVault.Core.Data.Repository.AnalysisMeta("claude-code", "new", false, Incremental: true));
+        Assert.Equal("old", Version());                                    // still found by "re-score under the new criteria"
+        Assert.True(new WorkspaceOperations(ws.Repo, ws.Workspace).RequeueOtherCriteria() > 0);
+
+        ws.Repo.SaveAnalysis(id, "ctx", "[]", [], new MailVault.Core.Data.Repository.AnalysisMeta("claude-code", "new", false, Incremental: false));
+        Assert.Equal("new", Version());                                    // a full analysis scores everything again
+    }
 }

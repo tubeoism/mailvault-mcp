@@ -65,10 +65,31 @@ public sealed class SourceListTests : IDisposable
     }
 
     [Fact]
-    public void A_source_kept_inside_the_workspace_does_not_lock_the_workspace()
+    public void A_source_kept_inside_the_workspace_does_not_lock_the_workspace_but_stays_read_only()
     {
-        SourceList.Save(_ws.Repo, [new(Path.Combine(_ws.Root, "import", "old.pst"))]);
+        SourceList.Save(_ws.Repo, [new(Path.Combine(_ws.Root, "import", "old.pst")), new(Path.Combine(_ws.Root, "test.pst"))]);
         var roots = SourceList.ProtectedRoots(_ws.Repo);
-        Assert.Empty(roots);
+        Assert.Equal([Path.Combine(_ws.Root, "import")], roots);           // the workspace folder itself is not listed
+        WorkspaceGuard.EnsureOutsideSources(_ws.Root, roots);
+        WorkspaceGuard.EnsureOutsideSources(Path.Combine(_ws.Root, "Output"), roots);
+        Assert.Throws<InvalidOperationException>(() => WorkspaceGuard.EnsureOutsideSources(Path.Combine(_ws.Root, "import", "out"), roots));
+    }
+
+    [Fact]
+    public void A_source_folder_below_a_broad_workspace_stays_read_only()
+    {
+        // Workspace D:\Data style, sources in D:\Data\Archive: exports must still never land in the archive.
+        var archive = Path.Combine(_ws.Root, "Archive");
+        Directory.CreateDirectory(archive);
+        SourceList.Save(_ws.Repo, [new(archive)]);
+        Assert.Throws<InvalidOperationException>(() =>
+            WorkspaceGuard.EnsureOutsideSources(Path.Combine(archive, "out"), SourceList.ProtectedRoots(_ws.Repo)));
+    }
+
+    [Fact]
+    public void An_unticked_folder_inside_a_ticked_folder_is_not_scanned()
+    {
+        var files = SourceList.FilesToScan([new(P("A")), new(P(@"A\2024"), Enabled: false)]);
+        Assert.Equal([P(@"A\2023.pst"), P(@"A\Mailbox.ost")], files);
     }
 }

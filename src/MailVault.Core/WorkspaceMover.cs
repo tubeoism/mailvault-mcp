@@ -14,7 +14,9 @@ public enum WorkspaceMoveMode
     OpenOnly,
 }
 
-public enum WorkspaceMoveError { SameFolder, Nested, NotEmpty }
+/// <summary>SourcesInside: a source .pst (or source folder) lies inside the workspace, so the old folder may not be deleted.
+/// InUse: another program (an AI tool running the MCP server, another app window) still has the database open.</summary>
+public enum WorkspaceMoveError { SameFolder, Nested, NotEmpty, SourcesInside, InUse }
 
 /// <summary>The chosen folder cannot receive the workspace (see <see cref="Reason"/>).</summary>
 public sealed class WorkspaceMoveException(WorkspaceMoveError reason, string message) : InvalidOperationException(message)
@@ -35,8 +37,14 @@ public sealed record WorkspaceMoveResult(long Files, long Bytes, bool OldFolderK
 /// </summary>
 public static class WorkspaceMover
 {
-    /// <summary>Throws <see cref="WorkspaceMoveException"/> (or <see cref="InvalidOperationException"/> for a source folder) when <paramref name="to"/> cannot receive the workspace.</summary>
-    public static void Validate(string from, string to, IEnumerable<string> protectedSourceFolders, WorkspaceMoveMode mode)
+    /// <summary>
+    /// Throws <see cref="WorkspaceMoveException"/> (or <see cref="InvalidOperationException"/> for a source folder) when
+    /// <paramref name="to"/> cannot receive the workspace. <paramref name="sourcePaths"/> are the listed and scanned source
+    /// files and folders: a Move is refused when one of them lies inside the current workspace (deleting the old folder
+    /// would delete it).
+    /// </summary>
+    public static void Validate(string from, string to, IEnumerable<string> protectedSourceFolders, WorkspaceMoveMode mode,
+        IEnumerable<string>? sourcePaths = null)
     {
         var src = Path.GetFullPath(from);
         var dst = Path.GetFullPath(to);
@@ -48,19 +56,25 @@ public static class WorkspaceMover
             throw new WorkspaceMoveException(WorkspaceMoveError.Nested, "The new folder must not be inside the current workspace (or contain it).");
         if (Directory.Exists(dst) && Directory.EnumerateFileSystemEntries(dst).Any())
             throw new WorkspaceMoveException(WorkspaceMoveError.NotEmpty, "The new folder must be empty.");
+        if (mode == WorkspaceMoveMode.Move && (sourcePaths ?? []).FirstOrDefault(p => !string.IsNullOrWhiteSpace(p) && WorkspaceGuard.IsInside(p, src)) is { } inside)
+            throw new WorkspaceMoveException(WorkspaceMoveError.SourcesInside,
+                $"The source '{inside}' is inside the current workspace; moving would delete it. Copy instead, or move the source out first.");
     }
 
     /// <summary>Copies (and for <see cref="WorkspaceMoveMode.Move"/> then deletes) the workspace. Validates first.</summary>
     public static WorkspaceMoveResult Transfer(string from, string to, WorkspaceMoveMode mode, IEnumerable<string> protectedSourceFolders,
-        IProgress<WorkspaceMoveProgress>? progress = null, CancellationToken ct = default)
+        IProgress<WorkspaceMoveProgress>? progress = null, CancellationToken ct = default, IEnumerable<string>? sourcePaths = null)
     {
-        Validate(from, to, protectedSourceFolders, mode);
+        Validate(from, to, protectedSourceFolders, mode, sourcePaths);
         if (mode == WorkspaceMoveMode.OpenOnly) return new WorkspaceMoveResult(0, 0, false);
         var src = Path.GetFullPath(from);
         var dst = Path.GetFullPath(to);
 
         // Fold the WAL into the main file and release pooled handles, so the database is one consistent file.
         var db = Path.Combine(src, Data.StateDatabase.FileName);
+        SqliteConnection.ClearAllPools();
+        if (InUse(src)) throw new WorkspaceMoveException(WorkspaceMoveError.InUse,
+            "Another program still has the workspace database open (an AI tool running mailvault-mcp?). Close it and try again.");
         if (File.Exists(db)) Checkpoint(db);
         SqliteConnection.ClearAllPools();
 
@@ -99,15 +113,52 @@ public static class WorkspaceMover
         }
 
         if (mode == WorkspaceMoveMode.Copy) return new WorkspaceMoveResult(files.Count, total, false);
+        // Something opened the database while copying: keep the old folder whole rather than delete half of it.
+        if (InUse(src)) return new WorkspaceMoveResult(files.Count, total, true, "The old database is in use by another program.");
         try
         {
-            Directory.Delete(src, recursive: true);
+            // The caller still holds the workspace lock: delete everything else; RemoveLeftover clears the lock file later.
+            foreach (var f in Directory.EnumerateFiles(src, "*", SearchOption.AllDirectories).ToList())
+                if (!IsLockFile(src, f)) File.Delete(f);
+            foreach (var d in Directory.EnumerateDirectories(src, "*", SearchOption.AllDirectories).OrderByDescending(d => d.Length).ToList())
+                Directory.Delete(d);
+            RemoveLeftover(src);
             return new WorkspaceMoveResult(files.Count, total, false);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return new WorkspaceMoveResult(files.Count, total, true, ex.Message);
         }
+    }
+
+    /// <summary>Deletes an emptied old workspace folder (only its lock file may be left). Call once the lock is released.</summary>
+    public static void RemoveLeftover(string folder)
+    {
+        try
+        {
+            if (!Directory.Exists(folder)) return;
+            var left = Directory.EnumerateFileSystemEntries(folder).ToList();
+            if (left.Count == 1 && IsLockFile(folder, left[0])) File.Delete(left[0]);
+            if (!Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    private static bool IsLockFile(string root, string path) =>
+        string.Equals(Path.GetRelativePath(root, path), WorkspaceLock.FileName, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>True when another handle (another process, typically an MCP server) holds the database or its WAL files.</summary>
+    internal static bool InUse(string workspaceRoot)
+    {
+        foreach (var name in new[] { Data.StateDatabase.FileName, Data.StateDatabase.FileName + "-wal", Data.StateDatabase.FileName + "-shm" })
+        {
+            var path = Path.Combine(workspaceRoot, name);
+            if (!File.Exists(path)) continue;
+            try { using var _ = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException) { return true; }
+            catch (UnauthorizedAccessException) { return true; }
+        }
+        return false;
     }
 
     private static void Checkpoint(string dbPath)

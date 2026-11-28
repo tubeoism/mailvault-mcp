@@ -13,18 +13,21 @@ public partial class WorkspaceMoveWindow : Window
     private readonly Workspace _from;
     private readonly string _to;
     private readonly IReadOnlyList<string> _protected;
+    private readonly IReadOnlyList<string> _sourcePaths;
     private CancellationTokenSource? _cts;
 
     public bool Completed { get; private set; }
     public WorkspaceMoveMode Mode { get; private set; }
     public WorkspaceMoveResult? Result { get; private set; }
 
-    public WorkspaceMoveWindow(Workspace from, string to, IReadOnlyList<string> protectedSources)
+    /// <param name="sourcePaths">Listed and scanned source files/folders: a Move is refused when one lies inside the workspace.</param>
+    public WorkspaceMoveWindow(Workspace from, string to, IReadOnlyList<string> protectedSources, IReadOnlyList<string> sourcePaths)
     {
         InitializeComponent();
         _from = from;
         _to = to;
         _protected = protectedSources;
+        _sourcePaths = sourcePaths;
         FromText.Text = from.Root;
         ToText.Text = to;
         CancelButton.Click += (_, _) =>
@@ -42,7 +45,7 @@ public partial class WorkspaceMoveWindow : Window
             : WorkspaceMoveMode.OpenOnly;
         try
         {
-            WorkspaceMover.Validate(_from.Root, _to, _protected, Mode);
+            WorkspaceMover.Validate(_from.Root, _to, _protected, Mode, _sourcePaths);
         }
         catch (InvalidOperationException ex)
         {
@@ -74,8 +77,10 @@ public partial class WorkspaceMoveWindow : Window
             {
                 var mode = Mode;
                 var token = _cts.Token;
-                Result = await Task.Run(() => WorkspaceMover.Transfer(_from.Root, _to, mode, _protected, progress, token));
+                var sources = _sourcePaths;
+                Result = await Task.Run(() => WorkspaceMover.Transfer(_from.Root, _to, mode, _protected, progress, token, sources));
             }
+            if (Mode == WorkspaceMoveMode.Move && Result?.OldFolderKept == false) WorkspaceMover.RemoveLeftover(_from.Root);
             Completed = true;
             _cts = null;
             Close();

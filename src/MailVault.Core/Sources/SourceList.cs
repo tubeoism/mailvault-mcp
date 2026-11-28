@@ -67,24 +67,41 @@ public static class SourceList
         return File.Exists(path) && IsMailFile(path) ? [System.IO.Path.GetFullPath(path)] : [];
     }
 
-    /// <summary>The files to scan: every enabled entry expanded, without duplicates, minus files listed as disabled entries.</summary>
-    public static IReadOnlyList<string> FilesToScan(IEnumerable<SourceEntry> entries)
+    /// <summary>
+    /// The files to scan: every enabled entry expanded, without duplicates, minus the files of disabled entries (a disabled
+    /// file, or every file of a disabled folder, even when an enabled folder above it holds it).
+    /// </summary>
+    public static IReadOnlyList<string> FilesToScan(IEnumerable<SourceEntry> entries) => Expand(entries).Files;
+
+    /// <summary><see cref="FilesToScan"/> plus the files found under each entry (each entry walked once).</summary>
+    public static (IReadOnlyList<string> Files, IReadOnlyDictionary<string, IReadOnlyList<string>> PerEntry) Expand(IEnumerable<SourceEntry> entries)
     {
         var list = entries.ToList();
-        var disabledFiles = list.Where(e => !e.Enabled && !e.IsFolder)
-            .Select(e => System.IO.Path.GetFullPath(e.Path))
+        var per = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var e in list) per.TryAdd(e.Path, FilesOf(e.Path));
+        var disabled = list.Where(e => !e.Enabled)
+            .SelectMany(e => per[e.Path])
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return list.Where(e => e.Enabled)
-            .SelectMany(e => FilesOf(e.Path))
-            .Where(f => !disabledFiles.Contains(f))
+        var files = list.Where(e => e.Enabled)
+            .SelectMany(e => per[e.Path])
+            .Where(f => !disabled.Contains(f))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
+        return (files, per);
     }
+
+    /// <summary>Every listed source path and every source file already scanned (table <c>sources</c>).</summary>
+    public static IReadOnlyList<string> AllPaths(Repository repo) =>
+        Load(repo).Select(e => e.Path).Concat(repo.GetSources().Select(s => s.Path))
+            .Where(p => !string.IsNullOrWhiteSpace(p))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
     /// <summary>
     /// Folders the app must never write into: each listed folder, the folder of each listed file, the folder of every
     /// source already scanned (table <c>sources</c>), plus any extra folders given (e.g. <c>MAILVAULT_SOURCE</c>).
-    /// Folders inside the workspace itself are left out.
+    /// Only the workspace folder itself is left out (a .pst kept directly in it must not lock the workspace); a source
+    /// folder below the workspace, or holding it, stays protected.
     /// </summary>
     public static IReadOnlyList<string> ProtectedRoots(Repository repo, IEnumerable<string>? extra = null)
     {
@@ -94,12 +111,15 @@ public static class SourceList
         foreach (var s in repo.GetSources())
             if (System.IO.Path.GetDirectoryName(s.Path) is { Length: > 0 } dir) roots.Add(dir);
         roots.AddRange(extra ?? []);
-        // The workspace is the app's own area: a source file kept inside it does not make the workspace read-only.
+        // The workspace is the app's own area: a source file kept directly in it does not make the workspace read-only.
         var workspace = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(repo.Db.Path)) ?? "";
         return roots.Where(r => !string.IsNullOrWhiteSpace(r))
             .Select(r => System.IO.Path.GetFullPath(r))
-            .Where(r => workspace.Length == 0 || !WorkspaceGuard.IsInside(r, workspace))
+            .Where(r => workspace.Length == 0 || !SameFolder(r, workspace))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
+
+    private static bool SameFolder(string a, string b) => string.Equals(
+        System.IO.Path.TrimEndingDirectorySeparator(a), System.IO.Path.TrimEndingDirectorySeparator(b), StringComparison.OrdinalIgnoreCase);
 }

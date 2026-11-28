@@ -40,6 +40,8 @@
     <sys:String x:Key="Move.SameFolder">This is already the current working folder.</sys:String>
     <sys:String x:Key="Move.Nested">The new folder must not be inside (or contain) the current folder.</sys:String>
     <sys:String x:Key="Move.NotEmpty">The new folder must be empty to move or copy. Choose an empty folder, or pick "Just open the new folder".</sys:String>
+    <sys:String x:Key="Move.SourcesInside">A source .pst file is inside the current working folder, so it cannot be moved (that file would be deleted). Choose "Copy", or move the source file somewhere else first.</sys:String>
+    <sys:String x:Key="Move.InUse">Another program (perhaps an AI tool running Mail Vault MCP) still has this folder's data open. Close Claude / Antigravity and try again.</sys:String>
     <sys:String x:Key="Move.InSource">The working folder must not be inside a folder that holds your original .pst files.</sys:String>
     <sys:String x:Key="Move.DoneMoved">Data moved to {0}.</sys:String>
     <sys:String x:Key="Move.DoneCopied">Data copied to {0}. The old folder is still there.</sys:String>

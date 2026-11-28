@@ -927,7 +927,10 @@ public sealed class Repository
             UPDATE threads SET analysis_status=@status, problem_context=@problemContext, professional_exchange_json=@professionalExchangeJson,
               analysis_model=@model, analysis_error=NULL, lease_until_utc=NULL, lease_owner=NULL,
               input_tokens=COALESCE(input_tokens,0)+COALESCE(@inputTokens,0), output_tokens=COALESCE(output_tokens,0)+COALESCE(@outputTokens,0),
-              analyzed_utc=@now, prompt_version=@promptVersion,
+              analyzed_utc=@now,
+              -- an incremental update scores only the new emails: a thread scored under other criteria keeps that
+              -- version, so it is still found for re-scoring
+              prompt_version=CASE WHEN @incremental AND prompt_version IS NOT NULL THEN prompt_version ELSE @promptVersion END,
               truncated=CASE WHEN @incremental THEN MAX(truncated,@truncated) ELSE @truncated END,
               analyzed_email_count=(SELECT COUNT(*) FROM emails e WHERE e.thread_id=@threadId AND e.purged=0)
             WHERE id=@threadId

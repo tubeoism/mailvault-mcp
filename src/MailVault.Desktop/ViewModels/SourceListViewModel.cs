@@ -50,27 +50,49 @@ public sealed partial class SourceListViewModel : ObservableObject
         Reload();
     }
 
-    public void Reload()
+    /// <summary>What the folders hold: the files of each entry and their sizes, found in one walk off the UI thread.</summary>
+    private sealed record Scan(IReadOnlyList<string> Files, IReadOnlyDictionary<string, IReadOnlyList<string>> PerEntry,
+        IReadOnlyDictionary<string, long> Sizes)
     {
-        _loading = true;
-        Rows.Clear();
-        foreach (var e in SourceList.Load(_state.Repo)) Rows.Add(Row(e));
-        _loading = false;
-        Update();
+        public long Bytes(IEnumerable<string> files) => files.Sum(f => Sizes.GetValueOrDefault(f));
+
+        public static Scan Of(IReadOnlyList<SourceEntry> entries)
+        {
+            var (files, per) = SourceList.Expand(entries);
+            var sizes = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+            foreach (var f in per.Values.SelectMany(x => x))
+            {
+                if (sizes.ContainsKey(f)) continue;
+                try { sizes[f] = new FileInfo(f).Length; } catch (IOException) { sizes[f] = 0; }
+            }
+            return new Scan(files, per, sizes);
+        }
     }
 
-    private SourceRow Row(SourceEntry e)
+    private int _generation;
+
+    public void Reload() => _ = ReloadAsync();
+
+    private async Task ReloadAsync()
+    {
+        var entries = SourceList.Load(_state.Repo);
+        var generation = ++_generation;
+        var scan = await Task.Run(() => Scan.Of(entries));
+        if (generation != _generation) return;   // a newer reload or change is on its way
+        _loading = true;
+        Rows.Clear();
+        foreach (var e in entries) Rows.Add(Row(e, scan));
+        _loading = false;
+        ShowSummary(scan);
+    }
+
+    private SourceRow Row(SourceEntry e, Scan scan)
     {
         var folder = Directory.Exists(e.Path);
-        var files = SourceList.FilesOf(e.Path);
-        long bytes = 0;
-        foreach (var f in files)
-        {
-            try { bytes += new FileInfo(f).Length; } catch (IOException) { }
-        }
+        var files = scan.PerEntry.GetValueOrDefault(e.Path) ?? [];
         var row = new SourceRow
         {
-            Path = e.Path, IsFolder = folder, FileCount = files.Count, Bytes = bytes,
+            Path = e.Path, IsFolder = folder, FileCount = files.Count, Bytes = scan.Bytes(files),
             Exists = folder || File.Exists(e.Path), Enabled = e.Enabled,
         };
         row.PropertyChanged += (_, a) =>
@@ -81,25 +103,20 @@ public sealed partial class SourceListViewModel : ObservableObject
     }
 
     /// <summary>Files the next scan reads (enabled rows, expanded; files of disabled rows left out).</summary>
-    public IReadOnlyList<string> FilesToScan() => SourceList.FilesToScan(Entries());
+    public IReadOnlyList<string> FilesToScan() => SourceList.FilesToScan(SourceList.Load(_state.Repo));   // every change is saved at once
 
     private IEnumerable<SourceEntry> Entries() => Rows.Select(r => new SourceEntry(r.Path, r.Enabled));
 
+    /// <summary>Stores the list, then re-reads it (rows, counts and summary are refreshed in the background).</summary>
     private void Save()
     {
         SourceList.Save(_state.Repo, Entries());
-        Update();
+        Reload();
     }
 
-    private void Update()
+    private void ShowSummary(Scan scan)
     {
-        var files = FilesToScan();
-        long bytes = 0;
-        foreach (var f in files)
-        {
-            try { bytes += new FileInfo(f).Length; } catch (IOException) { }
-        }
-        Summary = Rows.Count == 0 ? Loc.T("Sources.Empty") : Loc.F("Sources.Summary", files.Count, bytes / 1024d / 1024 / 1024);
+        Summary = Rows.Count == 0 ? Loc.T("Sources.Empty") : Loc.F("Sources.Summary", scan.Files.Count, scan.Bytes(scan.Files) / 1024d / 1024 / 1024);
         OnPropertyChanged(nameof(IsEmpty));
     }
 
@@ -129,15 +146,15 @@ public sealed partial class SourceListViewModel : ObservableObject
             }
         }
         var known = Rows.Select(r => r.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var added = 0;
-        foreach (var p in paths.Select(Path.GetFullPath).Where(p => !known.Contains(p)))
+        var added = new List<SourceEntry>();
+        foreach (var p in paths.Select(x => Path.TrimEndingDirectorySeparator(Path.GetFullPath(x))).Where(p => !known.Contains(p)))
         {
             if (!Directory.Exists(p) && !SourceList.IsMailFile(p)) continue;
-            Rows.Add(Row(new SourceEntry(p)));
-            added++;
+            if (known.Add(p)) added.Add(new SourceEntry(p));
         }
-        if (added == 0) { _ui.Info("", Loc.T("Sources.NothingAdded")); return; }
-        Save();
+        if (added.Count == 0) { _ui.Info("", Loc.T("Sources.NothingAdded")); return; }
+        SourceList.Save(_state.Repo, Entries().Concat(added));
+        Reload();
     }
 
     [RelayCommand]
@@ -154,17 +171,22 @@ public sealed partial class SourceListViewModel : ObservableObject
 
     /// <summary>
     /// Settings written by earlier versions held one source folder and a list of excluded file names: turn them into
-    /// list rows once (included files ticked, excluded files unticked), then forget them.
+    /// list rows once (the folder itself, so files added to it later are still scanned, plus the excluded files unticked),
+    /// then forget them. While the folder cannot be reached (drive not connected) the old settings are kept for next time.
     /// </summary>
     public static void MigrateLegacy(AppState state)
     {
         var s = state.Settings;
         if (string.IsNullOrWhiteSpace(s.SourceFolder)) return;
-        if (SourceList.Load(state.Repo).Count == 0 && Directory.Exists(s.SourceFolder))
+        if (SourceList.Load(state.Repo).Count == 0)
         {
-            var excluded = (s.ExcludedSources ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var entries = Directory.GetFiles(s.SourceFolder).Where(SourceList.IsMailFile).Order(StringComparer.OrdinalIgnoreCase)
-                .Select(f => new SourceEntry(f, !excluded.Contains(Path.GetFileName(f))));
+            if (!Directory.Exists(s.SourceFolder)) return;
+            List<SourceEntry> entries = [new(s.SourceFolder)];
+            entries.AddRange((s.ExcludedSources ?? [])
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .Select(n => Path.Combine(s.SourceFolder, n))
+                .Where(File.Exists)
+                .Select(f => new SourceEntry(f, Enabled: false)));
             SourceList.Save(state.Repo, entries);
         }
         s.SourceFolder = null;

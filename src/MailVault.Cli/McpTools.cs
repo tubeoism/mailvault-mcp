@@ -207,8 +207,8 @@ internal sealed class MailVaultTools(McpContext ctx)
 
     // ------------------------------------------------------------------ jobs
     [McpServerTool(Name = "start_scan"),
-     Description("Background job: read .pst files (read-only) into the workspace store, then rebuild threads and classify. Default: every .pst of the source folder. Only new mail is read on a rescan. Returns a job id for get_job.")]
-    public string StartScan([Description("Specific .pst files or folders (default: the source folder).")] string[]? paths = null,
+     Description("Background job: read .pst files (read-only) into the workspace store, then rebuild threads and classify. Default: the workspace source list (folders searched with sub-folders, single files; unticked entries skipped), set in the desktop app (Sources & scan). Only new mail is read on a rescan. Returns a job id for get_job.")]
+    public string StartScan([Description("Specific .pst/.ost files or folders, searched with sub-folders (default: the source list).")] string[]? paths = null,
         [Description("Skip files whose name contains this (e.g. Calendar).")] string? exclude = null)
         => McpContext.Run(() => Ops.StartScan(ctx.Jobs, ctx.Sources, ctx.SourceFolder, paths, exclude));
 
@@ -272,7 +272,7 @@ internal sealed class SetupTools(McpContext ctx)
     public string GetSettings() => McpContext.Run(() => Ops.Settings());
 
     [McpServerTool(Name = "update_settings", Idempotent = true),
-     Description("Change workspace settings in two phases. First call WITHOUT confirm_token: validates and returns a preview (from → to) plus a confirm_token; nothing changes. Show the preview to the user; only after explicit approval call again with the SAME changes and the confirm_token. Keys: firm.name (text), firm.language (vi|en), ai.threshold (1-5, recomputes AI dispositions), retention.purge_enabled (true|false), attachments.max_mb (1-500), semantic.model_dir (folder with model .onnx + tokenizer.json; empty = keyword search only).")]
+     Description("Change workspace settings in two phases. First call WITHOUT confirm_token: validates and returns a preview (from → to) plus a confirm_token; nothing changes. Show the preview to the user; only after explicit approval call again with the SAME changes and the confirm_token. Keys: firm.name (text), firm.language (vi|en), ai.threshold (1-5, recomputes AI dispositions), retention.purge_enabled (true|false), attachments.max_mb (1-500), semantic.model_dir (folder with model .onnx + tokenizer.json; empty = keyword search only), ai.rubric.level1 … ai.rubric.level5 (custom meaning of each score for the AI, max 400 chars; empty = built-in), ai.rubric.extra (extra scoring criteria, several lines, max 1500 chars). Changing the rubric changes the prompt version; offer reanalyze_threads afterwards.")]
     public string UpdateSettings(
         [Description("Settings to change: key → new value, e.g. {\"ai.threshold\": \"3\"}.")] Dictionary<string, string?> changes,
         [Description("Token from the preview call; omit to preview.")] string? confirmToken = null)
