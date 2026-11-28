@@ -52,8 +52,11 @@ public sealed class OnnxEmbeddingProvider : IEmbeddingProvider, IDisposable
     {
         var (model, tokenizer) = Locate(folder);
         return Cache.GetOrAdd(Path.GetFullPath(folder), _ => new Lazy<OnnxEmbeddingProvider>(() =>
-            new OnnxEmbeddingProvider(model, tokenizer, new DirectoryInfo(folder).Name + "/" + Path.GetFileNameWithoutExtension(model)))).Value;
+            new OnnxEmbeddingProvider(model, tokenizer, IdFor(folder, model)))).Value;
     }
+
+    /// <summary>The model label stored with each vector: model folder name / model file name.</summary>
+    public static string IdFor(string folder, string model) => new DirectoryInfo(folder).Name + "/" + Path.GetFileNameWithoutExtension(model);
 
     /// <summary>The .onnx file (quantized preferred) and tokenizer.json of a model folder.</summary>
     public static (string Model, string Tokenizer) Locate(string folder)

@@ -68,14 +68,63 @@ public static partial class DomainDiscovery
         public DateTime? SentUtc { get; set; }
     }
 
+    // Aggregates per participant without the tags (tags depend on the rules, which change more often than the emails).
+    private sealed record Aggregate(string Key, int Emails, int Threads, string DisplayNames, string SampleSubjects, string? SuggestedName,
+        DateTime? First, DateTime? Last);
+
+    // One snapshot per database, reused while the live emails are unchanged (same count, highest id and thread assignment).
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string Stamp, IReadOnlyList<Aggregate> Items)> Cache =
+        new(StringComparer.OrdinalIgnoreCase);
+
     public static IReadOnlyList<DiscoveredParticipant> Discover(Repository repo, RuleSet rules, int minEmails = 1)
+    {
+        using var perfScope = Diagnostics.Perf.Measure("DomainDiscovery.Discover");
+        return Aggregates(repo)
+            .Where(a => a.Emails >= minEmails)
+            .Select(a =>
+            {
+                var (tag, client) = CurrentTag(a.Key, rules);
+                return new DiscoveredParticipant
+                {
+                    Key = a.Key,
+                    IsAddress = a.Key.Contains('@'),
+                    Emails = a.Emails,
+                    Threads = a.Threads,
+                    DisplayNames = a.DisplayNames,
+                    SampleSubjects = a.SampleSubjects,
+                    SuggestedName = a.SuggestedName,
+                    CurrentTag = tag,
+                    CurrentClientName = client,
+                    FirstSeenUtc = a.First,
+                    LastSeenUtc = a.Last,
+                };
+            })
+            .OrderBy(d => d.CurrentTag == ParticipantTag.Internal)
+            .ThenByDescending(d => d.Emails)
+            .ToList();
+    }
+
+    private static IReadOnlyList<Aggregate> Aggregates(Repository repo)
+    {
+        string stamp;
+        using (var c = repo.Db.Open())
+            stamp = c.QuerySingle<(long N, long Max, long Threads)>(
+                "SELECT COUNT(*), COALESCE(MAX(id),0), COALESCE(SUM(thread_id),0) FROM emails INDEXED BY ix_emails_stats WHERE purged=0").ToString();
+        if (Cache.TryGetValue(repo.Db.Path, out var hit) && hit.Stamp == stamp) return hit.Items;
+        var items = Compute(repo);
+        Cache[repo.Db.Path] = (stamp, items);
+        return items;
+    }
+
+    private static IReadOnlyList<Aggregate> Compute(Repository repo)
     {
         var acc = new Dictionary<string, Acc>(StringComparer.OrdinalIgnoreCase);
         using (var c = repo.Db.Open())
         {
+            // ix_emails_people covers every column read here: the bodies are never touched (v17).
             foreach (var r in c.Query<Row>("""
                 SELECT thread_id, sender_name, sender_address, to_list, cc_list, bcc_list, subject, normalized_subject, sent_utc
-                FROM emails WHERE purged=0
+                FROM emails INDEXED BY ix_emails_people WHERE purged=0
                 """, buffered: false))
             {
                 var participants = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
@@ -111,28 +160,9 @@ public static partial class DomainDiscovery
             }
         }
 
-        return acc
-            .Where(kv => kv.Value.Emails >= minEmails)
-            .Select(kv =>
-            {
-                var (tag, client) = CurrentTag(kv.Key, rules);
-                return new DiscoveredParticipant
-                {
-                    Key = kv.Key,
-                    IsAddress = kv.Key.Contains('@'),
-                    Emails = kv.Value.Emails,
-                    Threads = kv.Value.Threads.Count,
-                    DisplayNames = string.Join("; ", Top(kv.Value.Names, 3)),
-                    SampleSubjects = string.Join(" | ", Top(kv.Value.Subjects, 3)),
-                    SuggestedName = Suggest(kv.Value),
-                    CurrentTag = tag,
-                    CurrentClientName = client,
-                    FirstSeenUtc = kv.Value.First,
-                    LastSeenUtc = kv.Value.Last,
-                };
-            })
-            .OrderBy(d => d.CurrentTag == ParticipantTag.Internal)
-            .ThenByDescending(d => d.Emails)
+        return acc.Select(kv => new Aggregate(kv.Key, kv.Value.Emails, kv.Value.Threads.Count,
+                string.Join("; ", Top(kv.Value.Names, 3)), string.Join(" | ", Top(kv.Value.Subjects, 3)), Suggest(kv.Value),
+                kv.Value.First, kv.Value.Last))
             .ToList();
     }
 

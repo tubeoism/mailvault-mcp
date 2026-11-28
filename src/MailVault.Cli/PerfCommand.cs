@@ -47,6 +47,7 @@ internal static class PerfCommand
 
         var repo = new Repository(db);
         var ws = new Workspace(Path.GetDirectoryName(Path.GetFullPath(dbPath)) ?? ".");
+        var ops = new MailVault.Core.Agent.WorkspaceOperations(repo, ws);
         long version;
         using (var c = db.Open()) version = c.ExecuteScalar<long?>("SELECT MAX(version) FROM schema_version") ?? 0;
         Console.WriteLine($"Database: {dbPath} ({new FileInfo(dbPath).Length / 1024.0 / 1024:N0} MB, schema v{version}), repeat {repeat}");
@@ -58,7 +59,10 @@ internal static class PerfCommand
         {
             ("SemanticService.Configured (model)", () => MailVault.Core.Semantic.SemanticService.Configured(repo)),
             ("Repository.GetStats", () => repo.GetStats()),
+            ("SemanticService.Status (no model)", () => MailVault.Core.Semantic.SemanticService.Status(repo)),
             ("SetupStatus.Compute", () => MailVault.Core.Setup.SetupStatus.Compute(repo)),
+            ("DomainDiscovery.Discover", () => MailVault.Core.Classification.DomainDiscovery.Discover(repo, repo.LoadRules(), 2)),
+            ("SearchEmails by domain (no words)", () => ops.SearchEmails(domain: "gmail.com")),
             ("AttachmentService.Progress", () => new MailVault.Core.Attachments.AttachmentService(repo, ws).Progress()),
             ("InsightService.Progress", () => new MailVault.Core.Knowledge.InsightService(repo).Progress()),
             ("SemanticService.Progress", () => new MailVault.Core.Semantic.SemanticService(repo, null).Progress()),
@@ -81,6 +85,7 @@ internal static class PerfCommand
                 ($"SearchThreads \"{t}\"", () => search.SearchThreads(t)),
                 ($"SearchAttachments \"{t}\"", () => search.SearchAttachments(t)),
                 ($"SearchEmails \"{t}\" page 3", () => search.SearchEmails(t, offset: 40)),
+                ($"search_emails tool \"{t}\"", () => ops.SearchEmails(text: t)),
             }),
         ];
         var failed = 0;

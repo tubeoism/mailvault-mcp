@@ -690,6 +690,26 @@ public sealed class Repository
         finally { if (conn is null) c.Dispose(); }
     }
 
+    /// <summary>Live email ids of a thread in prompt order (sent, id), read from the people index only (v17).</summary>
+    public IReadOnlyList<long> GetThreadEmailIds(long threadId, IDbConnection? conn = null)
+    {
+        var c = conn ?? Db.Open();
+        try
+        {
+            return c.Query<long>("SELECT id FROM emails INDEXED BY ix_emails_people WHERE purged=0 AND thread_id=@threadId ORDER BY sent_utc, id",
+                new { threadId }).ToList();
+        }
+        finally { if (conn is null) c.Dispose(); }
+    }
+
+    /// <summary>Threads not yet done by the agent (pending, leased, failed or needing an update), optionally in one group. Reads threads only.</summary>
+    public int CountPendingThreads(ThreadGroup? group = null)
+    {
+        using var c = Db.Open();
+        return c.ExecuteScalar<int>("""SELECT COUNT(*) FROM threads WHERE analysis_status IN (0,1,3,5) AND "group" <> 0 AND (@g IS NULL OR "group"=@g)""",
+            new { g = (int?)group });
+    }
+
     public void UpdateClassifications(IEnumerable<(long ThreadId, Classification.ClassificationResult R)> results) =>
         UpdateClassificationsRetry(results.ToList());
 

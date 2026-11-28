@@ -640,5 +640,11 @@ public sealed class StateDatabase
         DROP INDEX IF EXISTS ix_assess_search;
         CREATE INDEX ix_assess_search_cols ON assessments(email_id, override_disposition, rule_disposition, ai_disposition, retention_score);
         """,
+        // v17: covering index for the people on each email. Domain discovery (list_domains), the domain filter of thread
+        // look-ups and email look-ups without a text query read only headers; without it each read walked every body
+        // (purged and thread_id sit after body_text): list_domains took over a minute on an 84k-email workspace.
+        """
+        CREATE INDEX ix_emails_people ON emails(purged, thread_id, sent_utc, sender_name, sender_address, to_list, cc_list, bcc_list, subject, normalized_subject);
+        """,
     ];
 }

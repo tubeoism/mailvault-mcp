@@ -133,6 +133,21 @@ public class StatisticsIndexTests
         Assert.All(lookups, p => Assert.Contains("COVERING INDEX", p, StringComparison.Ordinal));
     }
 
+    // Look-ups on the people of each email (list_domains, the domain filter of thread look-ups, email look-ups without words,
+    // the email ids a submission must assess) read only ix_emails_people (v17), never the bodies.
+    [Theory]
+    [InlineData("SELECT thread_id, sender_name, sender_address, to_list, cc_list, bcc_list, subject, normalized_subject, sent_utc FROM emails INDEXED BY ix_emails_people WHERE purged=0")]
+    [InlineData("SELECT COUNT(*) FROM threads t WHERE EXISTS (SELECT 1 FROM emails e INDEXED BY ix_emails_people WHERE e.purged=0 AND e.thread_id=t.id AND (e.sender_address LIKE '%x%' OR e.to_list LIKE '%x%' OR e.cc_list LIKE '%x%'))")]
+    [InlineData("SELECT e.id FROM emails e INDEXED BY ix_emails_people WHERE e.purged=0 AND (e.sender_address LIKE '%x%' OR e.sender_name LIKE '%x%') ORDER BY e.sent_utc DESC, e.id DESC LIMIT 50")]
+    [InlineData("SELECT id FROM emails INDEXED BY ix_emails_people WHERE purged=0 AND thread_id=1 ORDER BY sent_utc, id")]
+    public void People_look_ups_read_only_the_people_index(string sql)
+    {
+        using var ws = new TempWorkspace();
+        var plan = Plan(ws, sql);
+        Assert.Contains(plan, p => p.Contains("COVERING INDEX ix_emails_people", StringComparison.Ordinal));
+        Assert.DoesNotContain(plan, p => p is "SCAN emails" or "SCAN e");
+    }
+
     [Fact]
     public void Progress_queries_never_scan_whole_rows_of_large_tables()
     {

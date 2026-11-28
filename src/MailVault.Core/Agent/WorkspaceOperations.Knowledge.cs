@@ -27,9 +27,9 @@ public sealed partial class WorkspaceOperations
     public ToolResult SetThreadServiceLines(IReadOnlyCollection<long> threadIds, IReadOnlyCollection<string> lines, string? mode) =>
         new(new { Changed = ServiceLines.SetManual(threadIds, lines, mode ?? "add") });
 
-    public ToolResult ClaimInsights(int count, string? group, string? client, string owner)
+    public ToolResult ClaimInsights(int count, string? group, string? client, string owner, int? maxChars = null)
     {
-        var claim = Insights.Claim(count, group, client, owner);
+        var claim = Insights.Claim(count, group, client, owner, maxChars);
         var p = Insights.Progress();
         return new ToolResult(claim, null,
             claim.Threads.Count == 0
@@ -39,9 +39,10 @@ public sealed partial class WorkspaceOperations
 
     public ToolResult FindPrecedents(string question, string? client, string? serviceLine, int limit)
     {
-        var sem = Semantic.SemanticService.ForWorkspace(repo);
         IReadOnlyList<long>? byMeaning = null;
-        if (sem.Ready && sem.Progress().Embedded > 0)
+        // The model (seconds to load) is only loaded when vectors exist for it (checked without loading).
+        if (Semantic.SemanticService.Status(repo) is { ModelReady: true, Embedded: > 0 }
+            && Semantic.SemanticService.ForWorkspace(repo) is { Ready: true } sem)
             byMeaning = sem.Nearest(question).Select(n => n.ThreadId).ToList();
         var list = Knowledge.FindPrecedents(question, client, serviceLine, limit, byMeaning);
         var p = Insights.Progress();

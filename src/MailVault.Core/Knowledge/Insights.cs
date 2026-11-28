@@ -98,7 +98,14 @@ public sealed class InsightService(Repository repo)
         If you cannot finish a thread, call release_insights for it.
         """;
 
-    public InsightClaim Claim(int count, string? group, string? client, string owner)
+    /// <summary>Default size of one claim (instructions + prompts), small enough for an agent's tool-result limit.</summary>
+    public const int DefaultClaimChars = 50_000;
+
+    /// <summary>
+    /// Leases up to <paramref name="count"/> threads whose prompts fit in <paramref name="maxChars"/> together with the
+    /// instructions. The first thread is always returned (cut to fit); a later one that does not fit goes back at once.
+    /// </summary>
+    public InsightClaim Claim(int count, string? group, string? client, string owner, int? maxChars = null)
     {
         count = Math.Clamp(count, 1, 10);
         var now = DateTime.UtcNow;
@@ -119,13 +126,26 @@ public sealed class InsightService(Repository repo)
                 ids.Select(id => new { id, until = now + Lease, owner }), tx);
             tx.Commit();
         }
-        var threads = ids.Select(BuildPrompt).OfType<InsightClaimedThread>().ToList();
         var lines = new ServiceLineService(repo).Names();
         var lang = Setup.WorkspaceSettings.Get(repo, Setup.WorkspaceSettings.Language);
-        return new InsightClaim(Instructions(lines, lang), threads, Math.Max(0, Progress().Pending - threads.Count));
+        var instructions = Instructions(lines, lang);
+        var left = Math.Clamp(maxChars ?? DefaultClaimChars, 10_000, 20 * MaxPromptChars) - instructions.Length;
+        var threads = new List<InsightClaimedThread>();
+        var unused = new List<long>();
+        foreach (var id in ids)
+        {
+            var cap = Math.Min(MaxPromptChars, Math.Max(8_000, left));
+            if (threads.Count > 0 && left < 8_000) { unused.Add(id); continue; }
+            if (BuildPrompt(id, cap) is not { } t) continue;
+            if (threads.Count > 0 && t.Prompt.Length > left) { unused.Add(id); continue; }
+            threads.Add(t);
+            left -= t.Prompt.Length;
+        }
+        if (unused.Count > 0) Release(unused);
+        return new InsightClaim(instructions, threads, Math.Max(0, Progress().Pending - threads.Count));
     }
 
-    private InsightClaimedThread? BuildPrompt(long threadId)
+    private InsightClaimedThread? BuildPrompt(long threadId, int maxChars = MaxPromptChars)
     {
         var t = repo.GetThread(threadId);
         if (t is null) return null;
@@ -147,7 +167,8 @@ public sealed class InsightService(Repository repo)
         sb.Append("Classification: ").Append(t.Group.ToString().ToUpperInvariant()).Append(" / ").AppendLine(t.EntityName);
         if (t.ProblemContext is not null) sb.Append("Earlier AI summary: ").AppendLine(t.ProblemContext);
         sb.AppendLine();
-        var perEmail = Math.Max(1_500, MaxPromptChars / emails.Count);
+        // Below the full limit (a small claim budget) every email still keeps a short share instead of 1,500 characters.
+        var perEmail = Math.Max(maxChars < MaxPromptChars ? 300 : 1_500, (maxChars - 2_000) / emails.Count);
         for (int i = 0; i < emails.Count; i++)
         {
             var e = emails[i];
@@ -162,7 +183,7 @@ public sealed class InsightService(Repository repo)
             sb.AppendLine(TextNormalizer.Truncate(body, cap));
             if (s.Disp != 1)
                 foreach (var a in excerpts.Where(x => x.EmailId == e.Id).Take(MaxAttachmentsPerEmail))
-                    sb.Append("[Attachment: ").Append(a.FileName).AppendLine("]").AppendLine(TextNormalizer.Truncate(a.Text, AttachmentExcerptChars));
+                    sb.Append("[Attachment: ").Append(a.FileName).AppendLine("]").AppendLine(TextNormalizer.Truncate(a.Text, Math.Min(AttachmentExcerptChars, perEmail)));
             sb.AppendLine();
         }
         return new InsightClaimedThread(threadId, t.Group.ToString().ToUpperInvariant(), t.EntityName, emails.Count,
@@ -172,7 +193,7 @@ public sealed class InsightService(Repository repo)
     /// <summary>Validates and stores one insight; returns warnings (e.g. unknown service lines that were ignored).</summary>
     public IReadOnlyList<string> Submit(long threadId, ThreadInsight insight, string model = "cli")
     {
-        var emailIds = repo.GetThreadEmails(threadId).Select(e => e.Id).ToHashSet();
+        var emailIds = repo.GetThreadEmailIds(threadId).ToHashSet();
         if (emailIds.Count == 0) throw new InsightValidationException($"Thread {threadId} not found or empty.");
         var warnings = new List<string>();
         var issue = (insight.Issue ?? "").Trim();

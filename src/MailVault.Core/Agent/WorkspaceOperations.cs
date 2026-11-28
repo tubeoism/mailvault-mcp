@@ -133,7 +133,7 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
         if (!string.IsNullOrWhiteSpace(domain))
         {
             where.Add("""
-                EXISTS (SELECT 1 FROM emails e WHERE e.thread_id=t.id AND e.purged=0
+                EXISTS (SELECT 1 FROM emails e INDEXED BY ix_emails_people WHERE e.purged=0 AND e.thread_id=t.id
                         AND (e.sender_address LIKE @dom OR e.to_list LIKE @dom OR e.cc_list LIKE @dom))
                 """);
             p.Add("dom", "%" + domain.Trim().TrimStart('@') + "%");
@@ -192,12 +192,27 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
             """, new { id })?.ToRow();
     }
 
+    /// <summary>
+    /// Emails by words (full-text index, newest first, DELETE emails included) and/or sender, domain and dates. Without
+    /// words only the people index is read (v17), never the bodies; a LIKE scan of the bodies is the fallback while the
+    /// full-text index is incomplete.
+    /// </summary>
     public Page<EmailHit> SearchEmails(string? text = null, string? sender = null, string? domain = null, string? from = null,
         string? to = null, int limit = 50, int offset = 0)
     {
+        using var perfScope = Diagnostics.Perf.Measure("WorkspaceOperations.SearchEmails");
+        var search = new MailVault.Core.Search.SearchService(repo);
+        if (!string.IsNullOrWhiteSpace(text) && search.IndexComplete)
+        {
+            var filters = new MailVault.Core.Search.SearchFilters(From: ParseDate(from), To: ParseDate(to), Sender: sender, Domain: domain, IncludeCold: true);
+            var page = search.SearchEmails(text, filters, MailVault.Core.Search.SearchSort.Newest, limit, offset);
+            return new Page<EmailHit>(page.Total, page.Offset, page.Items.Select(h => new EmailHit(h.EmailId, h.ThreadId, h.Sent, h.From, h.Subject,
+                Text.TextNormalizer.Truncate(h.Snippet.Replace('\n', ' ').Replace('\r', ' '), 200))).ToList());
+        }
         var p = new DynamicParameters();
         var where = new List<string> { "e.purged=0" };
-        if (!string.IsNullOrWhiteSpace(text)) { where.Add("(e.subject LIKE @t OR e.body_delta LIKE @t)"); p.Add("t", "%" + text.Trim() + "%"); }
+        var bodies = !string.IsNullOrWhiteSpace(text);
+        if (bodies) { where.Add("(e.subject LIKE @t OR e.body_delta LIKE @t)"); p.Add("t", "%" + text!.Trim() + "%"); }
         if (!string.IsNullOrWhiteSpace(sender)) { where.Add("(e.sender_address LIKE @s OR e.sender_name LIKE @s)"); p.Add("s", "%" + sender.Trim() + "%"); }
         if (!string.IsNullOrWhiteSpace(domain))
         {
@@ -209,12 +224,15 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
         var filter = "WHERE " + string.Join(" AND ", where);
         p.Add("limit", Math.Clamp(limit, 1, MaxPage));
         p.Add("offset", Math.Max(0, offset));
+        var table = bodies ? "emails e" : "emails e INDEXED BY ix_emails_people";
         using var c = repo.Db.Open();
-        var total = c.ExecuteScalar<int>($"SELECT COUNT(*) FROM emails e {filter}", p);
-        var hits = c.Query<EmailRecord>($"""
+        var total = c.ExecuteScalar<int>($"SELECT COUNT(*) FROM {table} {filter}", p);
+        // Page ids from the index, then the page's rows (one body prefix each).
+        var ids = c.Query<long>($"SELECT e.id FROM {table} {filter} ORDER BY e.sent_utc DESC, e.id DESC LIMIT @limit OFFSET @offset", p).ToList();
+        var hits = ids.Count == 0 ? [] : c.Query<EmailRecord>("""
             SELECT e.id, e.thread_id, e.sent_utc, e.sender_name, e.sender_address, e.subject, substr(e.body_delta,1,300) AS body_delta
-            FROM emails e {filter} ORDER BY e.sent_utc DESC LIMIT @limit OFFSET @offset
-            """, p).Select(e => new EmailHit(e.Id, e.ThreadId, e.SentUtc, e.SenderAddress ?? e.SenderName ?? "?", e.Subject,
+            FROM emails e WHERE e.id IN @ids ORDER BY e.sent_utc DESC, e.id DESC
+            """, new { ids }).Select(e => new EmailHit(e.Id, e.ThreadId, e.SentUtc, e.SenderAddress ?? e.SenderName ?? "?", e.Subject,
                 Text.TextNormalizer.Truncate((e.BodyDelta ?? "").Replace('\n', ' ').Replace('\r', ' '), 200))).ToList();
         return new Page<EmailHit>(total, Math.Max(0, offset), hits);
     }
