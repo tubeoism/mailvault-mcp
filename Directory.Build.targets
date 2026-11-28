@@ -37,6 +37,22 @@
     </PropertyGroup>
   </Target>
 
+  <!--
+    ReadyToRun only for our own assemblies. Compiling a library with R2R rewrites it: Microsoft's Authenticode
+    signature is stripped and the hash changes, so endpoint protection (Symantec SONAR) sees dozens of unknown,
+    unsigned DLLs loaded by a new exe and quarantines the app as a "dropper". Libraries are therefore published as
+    shipped (original signature and hash). Set MailVaultR2RAll=true to compile everything.
+  -->
+  <Target Name="MailVaultReadyToRunOwnOnly" BeforeTargets="_PrepareForReadyToRunCompilation"
+          Condition="'$(PublishReadyToRun)' == 'true' and '$(MailVaultR2RAll)' != 'true'">
+    <ItemGroup>
+      <_MvR2RCandidate Include="@(ResolvedFileToPublish->'%(Filename)%(Extension)')" Condition="'%(Extension)' == '.dll'" />
+      <PublishReadyToRunExclude Include="@(_MvR2RCandidate)"
+          Condition="!$([System.String]::Copy('%(Identity)').StartsWith('MailVault.', System.StringComparison.OrdinalIgnoreCase))
+                     and '%(Identity)' != 'mailvault.dll' and '%(Identity)' != 'mailvault-mcp.dll'" />
+    </ItemGroup>
+  </Target>
+
   <!-- `dotnet msbuild -t:PrintVersion -nologo` prints the computed version (used by build.bat and release.ps1). -->
   <Target Name="PrintVersion" DependsOnTargets="MailVaultGitVersion">
     <Message Importance="high" Text="Version=$(VersionPrefix);FileVersion=$(FileVersion);InformationalVersion=$(InformationalVersion)" />

@@ -115,6 +115,7 @@
                 </DockPanel>
                 <ListBox ItemsSource="{Binding Results}" SelectedItem="{Binding Selected}" HorizontalContentAlignment="Stretch"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True"
+                         VirtualizingPanel.VirtualizationMode="Recycling"
                          AutomationProperties.Name="{DynamicResource Search.Title}">
                     <ListBox.ItemTemplate>
                         <DataTemplate>
@@ -241,8 +242,21 @@
                                 </StackPanel>
                             </Button>
                         </StackPanel>
-                        <ScrollViewer VerticalScrollBarVisibility="Auto">
-                            <ItemsControl ItemsSource="{Binding ThreadEmails}">
+                        <!-- Virtualized (pixel scrolling): a long thread no longer lays out every email body at once. -->
+                        <ItemsControl ItemsSource="{Binding ThreadEmails}" VirtualizingPanel.IsVirtualizing="True"
+                                      VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
+                                      ScrollViewer.CanContentScroll="True">
+                                <ItemsControl.Template>
+                                    <ControlTemplate TargetType="ItemsControl">
+                                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                                      CanContentScroll="True" Focusable="False">
+                                            <ItemsPresenter />
+                                        </ScrollViewer>
+                                    </ControlTemplate>
+                                </ItemsControl.Template>
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <Border Padding="0,8" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource MaterialDesign.Brush.Separator.Background}">
@@ -257,7 +271,6 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                        </ScrollViewer>
                     </DockPanel>
                 </Grid>
                 </DockPanel>

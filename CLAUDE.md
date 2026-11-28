@@ -92,7 +92,10 @@ docs/design/              Thiết kế "Email Knowledge Vault" (lộ trình GĐ0
     trang tải khi được hiển thị. Thao tác chậm ghi vào `logs\perf_*.log` (`Perf.Measure`, ngưỡng `MAILVAULT_PERF_SLOW_MS`);
     `UiResponsivenessMonitor` ghi `ui_stall` kèm scope đang chạy. Truy vấn thống kê phải dùng chỉ mục bao phủ (v14,
     `StatisticsIndexTests`) — không đọc cả dòng của `emails`/`attachment_texts`/`assessments` (nội dung lớn).
-    `mailvault-mcp perf` đo các truy vấn này trên DB mở chỉ đọc.
+    Tìm kiếm cũng vậy: đếm/xếp hạng JOIN qua chỉ mục bao phủ v15/v16 bằng `INDEXED BY` (`SearchService.EmailsFast`…),
+    trang kết quả lọc theo `*_fts.rowid` (không theo `e.id`). Tìm kiếm trên Desktop huỷ lượt cũ qua `SqliteCancel`
+    (`BackgroundLoader(cancelPrevious: true)`, chỉ cho việc đọc). `mailvault-mcp perf` đo các truy vấn này trên DB mở chỉ
+    đọc (`--query`, `--sql … --show`). Không chạy `mailvault-mcp` không kèm lệnh trên workspace thật: mặc định là `mcp`, sẽ nâng cấp DB.
   - Giao diện: mọi chữ hiển thị nằm trong `Strings.vi.xaml` và `Strings.en.xaml` (cùng khoá, cùng placeholder, không viết cứng
     trong XAML; `LocalizationTests`). Màu lấy từ `Palette.Light/Dark.xaml`, không viết mã màu trong view; mọi cặp chữ/nền đạt
     WCAG AA (`ContrastTests`). Mỗi chủ đề Help (`HelpViewModel.Topics`) có `Help.<id>.Title/Body` ở cả hai ngôn ngữ.
@@ -107,6 +110,9 @@ dotnet run --project src/MailVault.Desktop
 build.bat                 # build + test + publish (framework-dependent, cần .NET 10 Desktop Runtime) + bộ cài Inno Setup
 release.bat [auto|patch|minor|major] [-DryRun]
 ```
+
+- Publish: hai exe chung một thư mục `app` (`installer/Merge-Publish.ps1`). ReadyToRun chỉ cho assembly MailVault
+  (`Directory.Build.targets`); thư viện giữ nguyên bản gốc có chữ ký Microsoft — R2R toàn bộ làm Symantec SONAR cách ly app.
 
 ## Phiên bản & commit
 - Phiên bản nằm duy nhất trong `VERSION` (SemVer). Không sửa số phiên bản trong csproj hay .iss.

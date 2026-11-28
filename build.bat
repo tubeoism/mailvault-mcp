@@ -5,11 +5,14 @@ rem
 rem  Usage:  build.bat [--skip-tests] [--no-installer] [--debug]
 rem
 rem  Output:
-rem    artifacts\publish\desktop\mailvault.exe   (WPF app, framework-dependent single file)
-rem    artifacts\publish\cli\mailvault-mcp.exe   (CLI + MCP server, framework-dependent single file)
+rem    artifacts\publish\app\mailvault.exe       (WPF app, framework-dependent)
+rem    artifacts\publish\app\mailvault-mcp.exe   (CLI + MCP server, framework-dependent)
+rem  Both executables share one folder and one copy of the libraries (~60 MB instead of ~165 MB as two single files);
+rem  installer\Merge-Publish.ps1 fails the build if the two apps would need different versions of a shared file.
 rem  The .NET runtime is NOT bundled: target machines need the .NET 10 Desktop Runtime (x64),
-rem  which the installer detects and offers to download from Microsoft. ReadyToRun precompiles the app and its
-rem  libraries: without it the desktop window took ~20 s to appear (JIT), with it ~2 s.
+rem  which the installer detects and offers to download from Microsoft. ReadyToRun precompiles only the MailVault
+rem  assemblies (Directory.Build.targets): libraries ship as published, keeping Microsoft's signature, because
+rem  R2R-rewritten unsigned DLLs made Symantec SONAR quarantine the app. Startup is ~2 s either way.
 rem    artifacts\installer\MailVault-MCP-Setup-<version>-x64.exe
 rem
 rem  Requirements: .NET 10 SDK; Inno Setup 6 or 7 for the installer (https://jrsoftware.org/isdl.php).
@@ -67,16 +70,16 @@ if "%RUN_TESTS%"=="1" (
 )
 
 echo.
-echo [3/4] Publish framework-dependent single-file executables (ReadyToRun; .NET 10 runtime not bundled)
+echo [3/4] Publish framework-dependent executables into one folder (ReadyToRun for MailVault assemblies; .NET 10 runtime not bundled)
 if exist "%PUBLISH%" rmdir /s /q "%PUBLISH%"
 dotnet publish "src\MailVault.Desktop\MailVault.Desktop.csproj" -c %CONFIG% -r %RID% --self-contained false ^
-    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishReadyToRun=true -p:DebugType=None ^
-    -o "%PUBLISH%\desktop" -nologo || goto :fail
+    -p:PublishReadyToRun=true -p:DebugType=None -o "%PUBLISH%\app" -nologo || goto :fail
 dotnet publish "src\MailVault.Cli\MailVault.Cli.csproj" -c %CONFIG% -r %RID% --self-contained false ^
-    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishReadyToRun=true -p:DebugType=None ^
-    -o "%PUBLISH%\cli" -nologo || goto :fail
-echo     %PUBLISH%\desktop\mailvault.exe
-echo     %PUBLISH%\cli\mailvault-mcp.exe
+    -p:PublishReadyToRun=true -p:DebugType=None -o "%PUBLISH%\cli-staging" -nologo || goto :fail
+powershell -NoProfile -ExecutionPolicy Bypass -File "installer\Merge-Publish.ps1" -Target "%PUBLISH%\app" -Source "%PUBLISH%\cli-staging" || goto :fail
+rmdir /s /q "%PUBLISH%\cli-staging"
+echo     %PUBLISH%\app\mailvault.exe
+echo     %PUBLISH%\app\mailvault-mcp.exe
 
 if "%MAKE_INSTALLER%"=="0" (
     echo.

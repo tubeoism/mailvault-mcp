@@ -58,6 +58,14 @@ if (args.Length > 0 && args[0] is "--version" or "-v" or "version")
     Console.WriteLine($"Mail Vault MCP {appVersion}");
     return 0;
 }
+// Help must not fall through to the default command (mcp), which opens and migrates the workspace database.
+if (args.Length > 0 && args[0] is "--help" or "-h" or "/?" or "help")
+{
+    Console.WriteLine($"Mail Vault MCP {appVersion}");
+    Console.WriteLine("Usage: mailvault-mcp <command> [--workspace <folder>] [options]   (no command = MCP server over stdio)");
+    Console.WriteLine("Commands: mcp, mcp-install, skills-install, setup-status, reindex, extract-attachments, embed, fingerprint, verify-evidence, progress, claim, submit, release, ingest, classify, domains, tag, set-group, export, export-pst, verify, perf");
+    return 0;
+}
 var opts = Cli.Parse(args);
 var command = opts.Command;
 var workspacePath = opts.Get("workspace") ?? Workspace.ResolveDefault();
