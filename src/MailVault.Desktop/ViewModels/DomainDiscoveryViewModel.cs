@@ -109,14 +109,17 @@ public sealed partial class DomainDiscoveryViewModel : ObservableObject
     {
         IsLoading = true;
         Status = Loc.T("Disc.Loading");
-        var rules = _state.Repo.LoadRules();
+        var repo = _state.Repo;
+        var rules = await UiTask.ReadAsync("Discovery.LoadRules", repo.LoadRules);
         ProjectNames = rules.Projects.Where(p => p.EffectiveKind != Core.Domain.ProjectKind.Internal)
             .Select(p => p.ProjectName).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.CurrentCulture).ToList();
         var min = Math.Max(1, MinEmails);
-        var list = await Task.Run(() => DomainDiscovery.Discover(_state.Repo, rules, min));
-        Items.Clear();
-        foreach (var d in list) Items.Add(new DiscoveredItemViewModel(d));
-        ItemsView.Refresh();
+        var list = await UiTask.ReadAsync("Discovery.Discover", () => DomainDiscovery.Discover(repo, rules, min));
+        using (ItemsView.DeferRefresh())
+        {
+            Items.Clear();
+            foreach (var d in list) Items.Add(new DiscoveredItemViewModel(d));
+        }
         HasItems = Items.Count > 0;
         IsLoading = false;
         var untagged = list.Count(d => d.CurrentTag == ParticipantTag.None);
@@ -124,7 +127,7 @@ public sealed partial class DomainDiscoveryViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void Apply()
+    private async Task Apply()
     {
         var changed = Items.Where(i => i.IsChanged).ToList();
         var invalid = changed.Where(i => i.Tag == ParticipantTag.Client && string.IsNullOrWhiteSpace(i.ClientName)).ToList();
@@ -133,9 +136,14 @@ public sealed partial class DomainDiscoveryViewModel : ObservableObject
         if (noProject.Count > 0) { _ui.Error(Loc.T("Disc.Apply"), Loc.F("Disc.NeedProject", string.Join(", ", noProject.Take(5).Select(i => i.Key)))); return; }
         if (changed.Count == 0) { _ui.Info("", Loc.T("Disc.NoChanges")); return; }
 
-        var rules = _state.Repo.LoadRules();
-        foreach (var i in changed) DomainDiscovery.ApplyTag(rules, i.Key, i.Tag, i.ClientName, i.Project, i.Role);
-        _state.Repo.SaveRules(rules);
+        var repo = _state.Repo;
+        var tags = changed.Select(i => (i.Key, i.Tag, i.ClientName, i.Project, i.Role)).ToList();
+        if (!await UiTask.TryWriteAsync(_ui, Loc.T("Disc.Apply"), _state.Workspace, "Discovery.Apply", () =>
+            {
+                var rules = repo.LoadRules();
+                foreach (var t in tags) DomainDiscovery.ApplyTag(rules, t.Key, t.Tag, t.ClientName, t.Project, t.Role);
+                repo.SaveRules(rules);
+            })) return;
         _rulesChanged();
         _ui.Info("", Loc.F("Disc.Applied", changed.Count));
         _ = DiscoverAsync();

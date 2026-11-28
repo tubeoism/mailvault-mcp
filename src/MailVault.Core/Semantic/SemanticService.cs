@@ -34,6 +34,7 @@ public sealed class SemanticService(Repository repo, IEmbeddingProvider? provide
     /// <summary>The configured provider, or null with the reason (no model folder set, or it cannot be loaded).</summary>
     public static (IEmbeddingProvider? Provider, string? Problem) Configured(Repository repo)
     {
+        using var perfScope = Diagnostics.Perf.Measure("SemanticService.Configured");
         var dir = Setup.WorkspaceSettings.Get(repo, Setup.WorkspaceSettings.SemanticModelDir);
         if (string.IsNullOrWhiteSpace(dir)) return (null, "No embedding model configured (setting semantic.model_dir).");
         try { return (OnnxEmbeddingProvider.Open(dir), null); }
@@ -56,6 +57,7 @@ public sealed class SemanticService(Repository repo, IEmbeddingProvider? provide
 
     public SemanticProgress Progress()
     {
+        using var perfScope = Diagnostics.Perf.Measure("SemanticService.Progress");
         var problem = provider is null ? Configured(repo).Problem : null;
         using var c = repo.Db.Open();
         var eligible = c.ExecuteScalar<int>($"SELECT COUNT(*) FROM threads t WHERE {Eligible}");

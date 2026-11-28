@@ -102,6 +102,7 @@ public static class RetentionRules
     /// </summary>
     public static int Apply(Repository repo, params long[] threadIds)
     {
+        using var perfScope = Diagnostics.Perf.Measure("RetentionRules.Apply");
         var rules = List(repo);
         using var c = repo.Db.Open();
         var where = threadIds.Length > 0 ? "WHERE a.thread_id IN @threadIds" : "";

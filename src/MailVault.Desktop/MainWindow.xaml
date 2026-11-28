@@ -135,6 +135,9 @@
                 <views:ProfilesView DataContext="{Binding Profiles}" Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource IndexToVis}, ConverterParameter=6}" />
                 <views:EvidenceView DataContext="{Binding Evidence}" Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource IndexToVis}, ConverterParameter=7}" />
                 <views:SettingsView DataContext="{Binding Settings}" Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource IndexToVis}, ConverterParameter=8}" />
+                <ProgressBar IsIndeterminate="True" Height="3" VerticalAlignment="Top" IsHitTestVisible="False"
+                             Visibility="{Binding Activity.IsBusy, Converter={StaticResource BoolToVis}}"
+                             AutomationProperties.Name="{DynamicResource Common.Loading}" />
             </Grid>
         </DockPanel>
 

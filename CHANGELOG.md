@@ -1,6 +1,18 @@
 # Changelog
 
-All notable changes to Mail Vault CLI. Versions follow SemVer; this file is updated by release.bat.
+All notable changes to Mail Vault MCP. Versions follow SemVer; this file is updated by release.bat.
+
+## v0.6.0 — 2026-11-28
+
+### Features
+- custom keep criteria and always keep/delete rules, manual grouping, insight tab (22c3961)
+- record which AI tool did the work (claude-code, claude-desktop, antigravity) (f2a26bd)
+- source list of folders and single files, read-only guard for every source (5b013b3)
+- blue theme, workflow navigation, one settings page, help and plain bilingual texts (e630635)
+- rename to Mail Vault MCP, remove the old CLI on install, choose the workspace folder (6deed70)
+
+### Fixes
+- review findings for sources, keep rules and workspace move (ec9c2af)
 
 ## v0.5.0 — 2026-11-27
 

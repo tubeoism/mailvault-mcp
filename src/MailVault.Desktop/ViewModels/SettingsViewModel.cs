@@ -99,26 +99,45 @@ public sealed partial class SettingsViewModel : ObservableObject
                 if (e.PropertyName == nameof(KeepLevelRow.Custom) && !_loading) KeepDirty = true;
             };
         state.WorkspaceChanged += Refresh;
-        Refresh();
     }
 
-    public void Refresh()
+    private readonly BackgroundLoader _loader = new();
+
+    private sealed record SettingsData(string FirmName, string AiLanguage, string? Threshold, bool PurgeEnabled,
+        IReadOnlyDictionary<int, string?> Levels, string? Extra, IReadOnlyList<Core.Analysis.RetentionRule> Rules);
+
+    /// <summary>Reads the settings in the background (the page stays usable while the database is busy).</summary>
+    public void Refresh() => UiTask.Forget(RefreshAsync());
+
+    public Task RefreshAsync()
+    {
+        var repo = _state.Repo;
+        var scores = Levels.Select(l => l.Score).ToList();
+        return _loader.RunAsync("Settings.Refresh", () => new SettingsData(
+            WorkspaceSettings.Get(repo, WorkspaceSettings.FirmName),
+            WorkspaceSettings.Get(repo, WorkspaceSettings.Language),
+            repo.GetSetting("ai.threshold"),
+            WorkspaceSettings.GetBool(repo, WorkspaceSettings.PurgeEnabled),
+            scores.ToDictionary(s => s, s => repo.GetSetting(WorkspaceSettings.RubricLevel(s))),
+            repo.GetSetting(WorkspaceSettings.RubricExtra),
+            Core.Analysis.RetentionRules.List(repo).ToList()), Apply);
+    }
+
+    private void Apply(SettingsData d)
     {
         _loading = true;
-        var repo = _state.Repo;
         WorkspaceFolder = _state.Workspace.Root;
-        FirmName = WorkspaceSettings.Get(repo, WorkspaceSettings.FirmName);
-        var aiLang = WorkspaceSettings.Get(repo, WorkspaceSettings.Language);
-        AiLanguage = Languages.FirstOrDefault(l => l.Value == aiLang) ?? Languages[0];
+        FirmName = d.FirmName;
+        AiLanguage = Languages.FirstOrDefault(l => l.Value == d.AiLanguage) ?? Languages[0];
         UiLanguage = Languages.FirstOrDefault(l => l.Value == Loc.Language) ?? Languages[0];
         Theme = Themes.FirstOrDefault(t => t.Value == _theme.Mode) ?? Themes[0];
-        Threshold = int.TryParse(repo.GetSetting("ai.threshold"), out var t) && t is >= 1 and <= 5 ? t : 3;
-        KeepColdTier = !WorkspaceSettings.GetBool(repo, WorkspaceSettings.PurgeEnabled);
-        foreach (var l in Levels) l.Custom = repo.GetSetting(WorkspaceSettings.RubricLevel(l.Score)) ?? "";
-        ExtraCriteria = repo.GetSetting(WorkspaceSettings.RubricExtra) ?? "";
+        Threshold = int.TryParse(d.Threshold, out var t) && t is >= 1 and <= 5 ? t : 3;
+        KeepColdTier = !d.PurgeEnabled;
+        foreach (var l in Levels) l.Custom = d.Levels.GetValueOrDefault(l.Score) ?? "";
+        ExtraCriteria = d.Extra ?? "";
         NewRuleAction ??= RuleActions[0];
         NewRuleKind ??= RuleKinds[0];
-        LoadRules();
+        ShowRules(d.Rules);
         UpdateLevels();
         KeepDirty = false;
         _loading = false;
@@ -146,10 +165,16 @@ public sealed partial class SettingsViewModel : ObservableObject
         if (!_loading) KeepDirty = true;
     }
 
-    private void LoadRules()
+    private async Task LoadRulesAsync()
+    {
+        var repo = _state.Repo;
+        ShowRules(await UiTask.ReadAsync("Settings.LoadRules", () => Core.Analysis.RetentionRules.List(repo).ToList()));
+    }
+
+    private void ShowRules(IEnumerable<Core.Analysis.RetentionRule> rules)
     {
         Rules.Clear();
-        foreach (var r in Core.Analysis.RetentionRules.List(_state.Repo))
+        foreach (var r in rules)
         {
             var keep = r.Action == Core.Domain.Disposition.Keep;
             var value = r.Kind == "group" ? Loc.T("Group." + r.Value switch { "CLIENT" => "Client", "PROJECT" => "Project", _ => "Internal" }) : r.Value;
@@ -159,13 +184,15 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     /// <summary>Adds a rule; it is applied at once to every scored email.</summary>
     [RelayCommand]
-    private void AddRule()
+    private async Task AddRule()
     {
         if (NewRuleAction is null || NewRuleKind is null) return;
+        var ops = new Core.Agent.WorkspaceOperations(_state.Repo, _state.Workspace);
+        var (action, kind, value, note) = (NewRuleAction.Value, NewRuleKind.Value, NewRuleValue, NewRuleNote);
         try
         {
-            new Core.Agent.WorkspaceOperations(_state.Repo, _state.Workspace)
-                .SetRetentionRule(NewRuleAction.Value, NewRuleKind.Value, NewRuleValue, NewRuleNote);
+            if (!await UiTask.TryWriteAsync(_ui, Loc.T("Rules2.Title"), _state.Workspace, "Settings.AddRule",
+                    () => ops.SetRetentionRule(action, kind, value, note))) return;
         }
         catch (ArgumentException ex)
         {
@@ -174,16 +201,18 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
         NewRuleValue = "";
         NewRuleNote = "";
-        LoadRules();
+        await LoadRulesAsync();
         _ui.Info("", Loc.T("Rules2.Added"));
     }
 
     [RelayCommand]
-    private void RemoveRule(RetentionRuleRow? row)
+    private async Task RemoveRule(RetentionRuleRow? row)
     {
         if (row is null || !_ui.Confirm(Loc.T("Rules2.Title"), Loc.F("Rules2.RemoveConfirm", row.Text))) return;
-        Core.Analysis.RetentionRules.Remove(_state.Repo, row.Id);
-        LoadRules();
+        var repo = _state.Repo;
+        if (!await UiTask.TryWriteAsync(_ui, Loc.T("Rules2.Title"), _state.Workspace, "Settings.RemoveRule",
+                () => Core.Analysis.RetentionRules.Remove(repo, row.Id))) return;
+        await LoadRulesAsync();
     }
 
     /// <summary>Back to the built-in criteria for the AI.</summary>
@@ -224,64 +253,75 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     /// <summary>Firm name and the language the AI writes summaries and profiles in.</summary>
     [RelayCommand]
-    private void SaveGeneral()
+    private async Task SaveGeneral()
     {
-        SaveSettings(new Dictionary<string, string?>
+        var repo = _state.Repo;
+        var values = new Dictionary<string, string?>
         {
             [WorkspaceSettings.FirmName] = FirmName,
             [WorkspaceSettings.Language] = AiLanguage?.Value ?? "vi",
-        });
+        };
+        try
+        {
+            if (!await UiTask.TryWriteAsync(_ui, Loc.T("Settings.Title"), _state.Workspace, "Settings.SaveGeneral", () => SaveSettings(repo, values))) return;
+        }
+        catch (ArgumentException ex) { _ui.Error(Loc.T("Settings.Title"), ex.Message); return; }
         _ui.Info("", Loc.T("Settings.Saved"));
     }
 
-    /// <summary>Saves the keep level (re-applied to every scored email) and the policy for emails that are not kept.</summary>
+    /// <summary>
+    /// Saves the keep level (re-applied to every scored email) and the policy for emails that are not kept. Re-applying
+    /// the level rewrites every assessment, so it runs in the background.
+    /// </summary>
     [RelayCommand]
-    private void SaveKeep()
+    private async Task SaveKeep()
     {
         var repo = _state.Repo;
-        var before = Core.Analysis.AnalysisPrompt.EffectiveVersion(Core.Analysis.AnalysisRubric.Load(repo));
         var values = new Dictionary<string, string?>
         {
             [WorkspaceSettings.PurgeEnabled] = KeepColdTier ? "false" : "true",
             [WorkspaceSettings.RubricExtra] = ExtraCriteria,
         };
         foreach (var l in Levels) values[WorkspaceSettings.RubricLevel(l.Score)] = l.Custom;
-        if (!SaveSettings(values)) return;   // validated first: nothing (not even the keep level) changes on an error
         var value = Math.Clamp(Threshold, 1, 5);
-        var text = value.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        if (repo.GetSetting("ai.threshold") != text)
+        var askRescore = false;
+        try
         {
-            repo.SetSetting("ai.threshold", text);
-            repo.ApplyThreshold(value);
+            if (!await UiTask.TryWriteAsync(_ui, Loc.T("Settings.Title"), _state.Workspace, "Settings.SaveKeep", () =>
+                {
+                    var before = Core.Analysis.AnalysisPrompt.EffectiveVersion(Core.Analysis.AnalysisRubric.Load(repo));
+                    SaveSettings(repo, values);   // validated first: nothing (not even the keep level) changes on an error
+                    var text = value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    if (repo.GetSetting("ai.threshold") != text)
+                    {
+                        repo.SetSetting("ai.threshold", text);
+                        repo.ApplyThreshold(value);
+                    }
+                    var criteriaChanged = before != Core.Analysis.AnalysisPrompt.EffectiveVersion(Core.Analysis.AnalysisRubric.Load(repo));
+                    SetupStatus.Acknowledge(repo, SetupStatus.Threshold, "done");
+                    SetupStatus.Acknowledge(repo, SetupStatus.Retention, "done");
+                    askRescore = criteriaChanged && repo.GetStats().ThreadsAnalyzed > 0;
+                })) return;
         }
-        var criteriaChanged = before != Core.Analysis.AnalysisPrompt.EffectiveVersion(Core.Analysis.AnalysisRubric.Load(repo));
-        SetupStatus.Acknowledge(repo, SetupStatus.Threshold, "done");
-        SetupStatus.Acknowledge(repo, SetupStatus.Retention, "done");
+        catch (ArgumentException ex) { _ui.Error(Loc.T("Settings.Title"), ex.Message); return; }
         KeepDirty = false;
         _ui.Info("", Loc.T("Settings.Saved"));
-        if (criteriaChanged && repo.GetStats().ThreadsAnalyzed > 0 && _ui.Confirm(Loc.T("Criteria.Title"), Loc.T("Criteria.Rescore")))
+        if (askRescore && _ui.Confirm(Loc.T("Criteria.Title"), Loc.T("Criteria.Rescore")))
         {
-            var n = new Core.Agent.WorkspaceOperations(repo, _state.Workspace).RequeueOtherCriteria();
-            _ui.Info("", Loc.F("Criteria.Requeued", n));
+            var ops = new Core.Agent.WorkspaceOperations(repo, _state.Workspace);
+            var n = 0;
+            if (await UiTask.TryWriteAsync(_ui, Loc.T("Criteria.Title"), _state.Workspace, "Settings.Requeue", () => n = ops.RequeueOtherCriteria()))
+                _ui.Info("", Loc.F("Criteria.Requeued", n));
         }
     }
 
-    private bool SaveSettings(Dictionary<string, string?> values)
+    /// <summary>Validates and stores settings (audited); throws <see cref="ArgumentException"/> before writing anything invalid.</summary>
+    private static void SaveSettings(Core.Data.Repository repo, Dictionary<string, string?> values)
     {
-        var repo = _state.Repo;
-        try
+        foreach (var c in WorkspaceSettings.Diff(repo, values))
         {
-            foreach (var c in WorkspaceSettings.Diff(repo, values))
-            {
-                repo.SetSetting(c.Key, c.To);
-                repo.RecordAudit("settings.update", "setting", c.Key, $"{c.From} → {c.To}");
-            }
-            return true;
-        }
-        catch (ArgumentException ex)
-        {
-            _ui.Error(Loc.T("Settings.Title"), ex.Message);
-            return false;
+            repo.SetSetting(c.Key, c.To);
+            repo.RecordAudit("settings.update", "setting", c.Key, $"{c.From} → {c.To}");
         }
     }
 
@@ -290,10 +330,13 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// the AI tools are then pointed at the new folder.
     /// </summary>
     [RelayCommand]
-    private void ChangeWorkspace()
+    private async Task ChangeWorkspace()
     {
         if (_ui.PickFolder(Loc.T("Src.PickWorkspace"), WorkspaceFolder) is not { } f) return;
-        var dialog = new Views.WorkspaceMoveWindow(_state.Workspace, f, _state.ProtectedSourceFolders, Core.Sources.SourceList.AllPaths(_state.Repo))
+        var state = _state;
+        var (protectedFolders, sourcePaths) = await UiTask.ReadAsync("Settings.SourcePaths",
+            () => (state.ProtectedSourceFolders, Core.Sources.SourceList.AllPaths(state.Repo)));
+        var dialog = new Views.WorkspaceMoveWindow(_state.Workspace, f, protectedFolders, sourcePaths)
         {
             Owner = System.Windows.Application.Current?.MainWindow,
         };
@@ -301,7 +344,10 @@ public sealed partial class SettingsViewModel : ObservableObject
         if (!dialog.Completed) return;
         try
         {
-            _state.Open(f);
+            // Opening may upgrade the schema (backup + migration) of a large database: off the UI thread. The pages
+            // reload once it is open (WorkspaceChanged is raised back on the UI thread).
+            await Task.Run(() => state.Open(f, raiseChanged: false));
+            _state.RaiseWorkspaceChanged();
             _state.Settings.Save();
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)

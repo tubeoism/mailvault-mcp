@@ -41,6 +41,9 @@ using MailVault.Ingestion;
 //   mailvault-mcp extract-attachments [--max N]   → read the text of attachments not read yet (PDF, Office, text; no OCR)
 //   mailvault-mcp embed [--max N]                 → meaning vectors for search by meaning (needs semantic.model_dir)
 //   mailvault-mcp fingerprint [--verify]          → record missing .eml SHA-256 fingerprints (--verify: re-check all)
+//   mailvault-mcp perf [--repeat N] [--db file.db] [--copy-to snapshot.db]
+//                                             → time the queries behind the desktop pages (database opened read-only, never
+//                                               migrated); --copy-to writes a consistent snapshot to measure an upgrade on a copy
 //   mailvault-mcp verify-evidence <folder>        → re-check an evidence pack (exit code 0 = intact, 4 = problems)
 //   mailvault-mcp verify [--live false] [--files false] [--out report.xlsx]
 //                                             → integrity check: PST ↔ DB reconciliation, .eml store, threads, AI coverage
@@ -58,10 +61,13 @@ if (args.Length > 0 && args[0] is "--version" or "-v" or "version")
 var opts = Cli.Parse(args);
 var command = opts.Command;
 var workspacePath = opts.Get("workspace") ?? Workspace.ResolveDefault();
+// Read-only measurement: must not create, migrate or checkpoint the workspace database.
+if (command == "perf") return PerfCommand.Run(opts, workspacePath);
 // Optional extra source folder (read-only): scanned when the workspace has no source list yet, always protected.
 var sourceFolder = Environment.GetEnvironmentVariable("MAILVAULT_SOURCE");
 var workspace = new Workspace(workspacePath, sourceFolder is null ? [] : [sourceFolder]);
 workspace.EnsureCreated();
+MailVault.Core.Diagnostics.Perf.Configure(workspace.LogsRoot, command == "mcp" ? "mcp" : "cli:" + command);
 var db = new StateDatabase(workspace.DatabasePath);
 db.Migrate();
 var repo = new Repository(db);

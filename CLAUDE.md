@@ -87,6 +87,12 @@ docs/design/              Thiết kế "Email Knowledge Vault" (lộ trình GĐ0
     app không tự tải mô hình, không gửi văn bản ra ngoài. Vector theo `model` (không so vector khác mô hình), tính lại khi
     `content_hash` đổi. Không có mô hình thì mọi tìm kiếm vẫn chạy bằng từ khoá. Test dùng bộ nhúng giả; test với mô hình thật
     chỉ chạy khi đặt `MAILVAULT_EMBED_MODEL`.
+  - Hiệu năng Desktop: không truy vấn DB trên UI thread. Đọc qua `BackgroundLoader` (chỉ kết quả mới nhất được áp), ghi
+    qua `UiTask.TryWriteAsync` (`SqliteBusy.Limit` 5 s → báo "kho đang bận" thay vì treo). Constructor VM không truy vấn;
+    trang tải khi được hiển thị. Thao tác chậm ghi vào `logs\perf_*.log` (`Perf.Measure`, ngưỡng `MAILVAULT_PERF_SLOW_MS`);
+    `UiResponsivenessMonitor` ghi `ui_stall` kèm scope đang chạy. Truy vấn thống kê phải dùng chỉ mục bao phủ (v14,
+    `StatisticsIndexTests`) — không đọc cả dòng của `emails`/`attachment_texts`/`assessments` (nội dung lớn).
+    `mailvault-mcp perf` đo các truy vấn này trên DB mở chỉ đọc.
   - Giao diện: mọi chữ hiển thị nằm trong `Strings.vi.xaml` và `Strings.en.xaml` (cùng khoá, cùng placeholder, không viết cứng
     trong XAML; `LocalizationTests`). Màu lấy từ `Palette.Light/Dark.xaml`, không viết mã màu trong view; mọi cặp chữ/nền đạt
     WCAG AA (`ContrastTests`). Mỗi chủ đề Help (`HelpViewModel.Topics`) có `Help.<id>.Title/Body` ở cả hai ngôn ngữ.

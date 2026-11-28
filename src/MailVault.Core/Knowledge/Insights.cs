@@ -65,6 +65,7 @@ public sealed class InsightService(Repository repo)
 
     public InsightProgress Progress()
     {
+        using var perfScope = Diagnostics.Perf.Measure("InsightService.Progress");
         using var c = repo.Db.Open();
         var p = new { version = Version, now = DateTime.UtcNow };
         return new InsightProgress(

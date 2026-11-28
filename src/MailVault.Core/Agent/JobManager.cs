@@ -58,7 +58,11 @@ public sealed class JobManager(Workspace workspace)
         {
             try
             {
-                job.Result = work(progress, job.Cts.Token);
+                using (var perf = Diagnostics.Perf.Measure("Job." + kind))
+                {
+                    job.Result = work(progress, job.Cts.Token);
+                    perf.Note(job.Id);
+                }
                 job.Status = JobStatus.Succeeded;
             }
             catch (OperationCanceledException) { job.Status = JobStatus.Cancelled; }
@@ -72,6 +76,7 @@ public sealed class JobManager(Workspace workspace)
             {
                 job.FinishedUtc = DateTime.UtcNow;
                 lck.Dispose();
+                if (File.Exists(workspace.DatabasePath)) new Data.StateDatabase(workspace.DatabasePath).CheckpointPassive();
             }
         });
         return job;

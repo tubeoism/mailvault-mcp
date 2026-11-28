@@ -24,7 +24,8 @@ public sealed class AppState
 
     private IReadOnlyList<string> LegacySourceFolder => string.IsNullOrWhiteSpace(Settings.SourceFolder) ? [] : [Settings.SourceFolder];
 
-    public void Open(string folder)
+    /// <param name="raiseChanged">false when opened off the UI thread: the caller raises <see cref="RaiseWorkspaceChanged"/> on it.</param>
+    public void Open(string folder, bool raiseChanged = true)
     {
         var ws = new Workspace(folder, ProtectedSourceFolders);   // throws if inside a read-only source folder
         ws.EnsureCreated();
@@ -36,6 +37,9 @@ public sealed class AppState
         Workspace = ws;
         Repo = repo;
         Settings.WorkspaceFolder = ws.Root;
-        WorkspaceChanged?.Invoke();
+        if (raiseChanged) WorkspaceChanged?.Invoke();
     }
+
+    /// <summary>Tells every page the workspace changed (UI thread).</summary>
+    public void RaiseWorkspaceChanged() => WorkspaceChanged?.Invoke();
 }

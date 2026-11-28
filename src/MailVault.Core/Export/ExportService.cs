@@ -286,6 +286,7 @@ public sealed partial class ExportService(Repository repo, Workspace workspace)
     /// </summary>
     public int PurgeDeleted()
     {
+        using var perfScope = Diagnostics.Perf.Measure("ExportService.PurgeDeleted");
         if (!Setup.WorkspaceSettings.GetBool(repo, Setup.WorkspaceSettings.PurgeEnabled))
             throw new InvalidOperationException("Purge is disabled by the retention policy (retention.purge_enabled=false): DELETE emails stay in the store as a cold tier.");
         var items = repo.GetDeletedEmails();

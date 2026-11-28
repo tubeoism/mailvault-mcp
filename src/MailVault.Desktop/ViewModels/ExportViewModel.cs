@@ -14,6 +14,7 @@ public sealed partial class ExportViewModel : ObservableObject
 {
     private readonly AppState _state;
     private readonly IUiDialogs _ui;
+    private readonly BackgroundLoader _loader = new();
 
     [ObservableProperty] public partial string OutputFolder { get; set; }
     [ObservableProperty] public partial bool ExtractAttachments { get; set; } = true;
@@ -32,11 +33,16 @@ public sealed partial class ExportViewModel : ObservableObject
         _ui = ui;
         OutputFolder = state.Workspace.OutputRoot;
         state.WorkspaceChanged += () => { OutputFolder = _state.Workspace.OutputRoot; Refresh(); };
-        Refresh();
     }
 
     [RelayCommand]
-    public void Refresh() => Stats = _state.Repo.GetStats();
+    public void Refresh() => UiTask.Forget(RefreshAsync());
+
+    public Task RefreshAsync()
+    {
+        var repo = _state.Repo;
+        return _loader.RunAsync("Export.Refresh", repo.GetStats, s => Stats = s);
+    }
 
     [RelayCommand]
     private void Browse()
@@ -54,8 +60,12 @@ public sealed partial class ExportViewModel : ObservableObject
         try
         {
             var options = new ExportOptions(OutputFolder, ExtractAttachments, IncludePending);
-            using var jobLock = WorkspaceLock.Acquire(_state.Workspace, "desktop: export");
-            var s = await Task.Run(() => new ExportService(_state.Repo, _state.Workspace).Export(options, progress, CancellationToken.None));
+            var (repo, ws) = (_state.Repo, _state.Workspace);
+            var s = await Task.Run(() =>
+            {
+                using var jobLock = WorkspaceLock.Acquire(ws, "desktop: export");
+                return new ExportService(repo, ws).Export(options, progress, CancellationToken.None);
+            });
             ResultText = Loc.F("Export.FoldersDone", s.Threads, s.KeptEmails, s.DeletedEmails, s.PendingEmails) + $"\n{s.CatalogPath}\n{s.AuditPath}";
             ProgressValue = 100;
             _ui.Info("", Loc.F("Export.FoldersDone", s.Threads, s.KeptEmails, s.DeletedEmails, s.PendingEmails));
@@ -64,13 +74,13 @@ public sealed partial class ExportViewModel : ObservableObject
         {
             _ui.Error(Loc.T("Export.FoldersTitle"), ex.Message);
         }
-        finally { IsBusy = false; Refresh(); }
+        finally { IsBusy = false; await RefreshAsync(); }
     }
 
     [RelayCommand(CanExecute = nameof(NotBusy))]
     private async Task ExportPstAsync()
     {
-        Refresh();
+        await RefreshAsync();
         if (Stats.Keep == 0 && !IncludePending) { _ui.Info("", Loc.T("Export.PstNothing")); return; }
         Directory.CreateDirectory(OutputFolder);
         if (_ui.SaveFile(Loc.T("Export.PstSaveTitle"), "Outlook Data File (*.pst)|*.pst", $"MailVault_Keep_{DateTime.Now:yyyyMMdd}.pst") is not { } path) return;
@@ -78,9 +88,12 @@ public sealed partial class ExportViewModel : ObservableObject
         var progress = new Progress<PipelineProgress>(p => ProgressValue = p.Total > 0 ? 100.0 * p.Done / p.Total : 0);
         try
         {
-            using var jobLock = WorkspaceLock.Acquire(_state.Workspace, "desktop: export PST");
-            var r = await Task.Run(() => new PstExportService(_state.Repo, _state.Workspace)
-                .Export(new PstExportOptions(path, IncludePending), progress, CancellationToken.None));
+            var (repo, ws, pending) = (_state.Repo, _state.Workspace, IncludePending);
+            var r = await Task.Run(() =>
+            {
+                using var jobLock = WorkspaceLock.Acquire(ws, "desktop: export PST");
+                return new PstExportService(repo, ws).Export(new PstExportOptions(path, pending), progress, CancellationToken.None);
+            });
             ResultText = Loc.F("Export.PstDone", r.Emails, r.Folders, r.Files.Count)
                          + (r.Skipped > 0 ? " " + Loc.F("Export.PstSkipped", r.Skipped) : "")
                          + "\n" + string.Join("\n", r.Files);
@@ -101,25 +114,35 @@ public sealed partial class ExportViewModel : ObservableObject
         _ui.OpenPath(OutputFolder);
     }
 
+    /// <summary>Backs up the database (a full copy) and deletes the DELETE emails' files: long, so it runs in the background.</summary>
     [RelayCommand(CanExecute = nameof(NotBusy))]
-    private void Purge()
+    private async Task Purge()
     {
-        Refresh();
+        await RefreshAsync();
         if (Stats.Delete == 0) { _ui.Info("", Loc.T("Export.PurgeNothing")); return; }
         if (Stats.ThreadsPending > 0 && !_ui.Confirm(Loc.T("Export.PurgeTitle"), Loc.F("Export.PurgePending", Stats.ThreadsPending)))
             return;
         if (!_ui.Confirm(Loc.T("Export.PurgeConfirmTitle"), Loc.F("Export.PurgeConfirm", Stats.Delete, _state.Workspace.StoreRoot)))
             return;
         int n;
+        IsBusy = true;
+        ResultText = Loc.T("Export.Purging");
         try
         {
-            using var jobLock = WorkspaceLock.Acquire(_state.Workspace, "desktop: purge");
-            n = new ExportService(_state.Repo, _state.Workspace).PurgeDeleted();
+            var (repo, ws) = (_state.Repo, _state.Workspace);
+            n = await Task.Run(() =>
+            {
+                using var jobLock = WorkspaceLock.Acquire(ws, "desktop: purge");
+                using var perf = Core.Diagnostics.Perf.Measure("Export.Purge");
+                return new ExportService(repo, ws).PurgeDeleted();
+            });
         }
-        catch (WorkspaceBusyException ex) { _ui.Error(Loc.T("Export.PurgeTitle"), Loc.F("Common.WorkspaceBusy", ex.Holder)); return; }
-        catch (InvalidOperationException) { _ui.Error(Loc.T("Export.PurgeTitle"), Loc.T("Export.PurgeDisabled")); return; }
+        catch (WorkspaceBusyException ex) { _ui.Error(Loc.T("Export.PurgeTitle"), Loc.F("Common.WorkspaceBusy", ex.Holder)); ResultText = ""; return; }
+        catch (Exception ex) when (SqliteBusy.IsBusy(ex)) { UiTask.ShowBusy(_ui, Loc.T("Export.PurgeTitle"), _state.Workspace, ex); ResultText = ""; return; }
+        catch (InvalidOperationException) { _ui.Error(Loc.T("Export.PurgeTitle"), Loc.T("Export.PurgeDisabled")); ResultText = ""; return; }
+        finally { IsBusy = false; }
         ResultText = Loc.F("Export.Purged", n);
         _ui.Info("", ResultText);
-        Refresh();
+        await RefreshAsync();
     }
 }

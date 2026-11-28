@@ -11,14 +11,17 @@ public sealed class StateDatabase
     private readonly string _connectionString;
     private readonly int _busyTimeoutMs;
 
-    public StateDatabase(string path, int busyTimeoutSeconds = 60)
+    private readonly bool _readOnly;
+
+    public StateDatabase(string path, int busyTimeoutSeconds = 60, bool readOnly = false)
     {
         Path = path;
         _busyTimeoutMs = busyTimeoutSeconds * 1000;
+        _readOnly = readOnly;
         _connectionString = new SqliteConnectionStringBuilder
         {
             DataSource = path,
-            Mode = SqliteOpenMode.ReadWriteCreate,
+            Mode = readOnly ? SqliteOpenMode.ReadOnly : SqliteOpenMode.ReadWriteCreate,
             Cache = SqliteCacheMode.Private,
             Pooling = true,
             DefaultTimeout = busyTimeoutSeconds,
@@ -28,13 +31,27 @@ public sealed class StateDatabase
     public static StateDatabase ForWorkspace(string workspace) =>
         new(System.IO.Path.Combine(workspace, FileName));
 
+    /// <summary>Page cache per connection (KiB, negative = size): connections are pooled, so it survives between calls.</summary>
+    public const int CacheKiB = 32 * 1024;
+
     public SqliteConnection Open()
     {
         var c = new SqliteConnection(_connectionString);
         c.Open();
+        // A caller may cap lock waits (SqliteBusy.Limit, used for writes the user clicks in the desktop app).
+        var busy = _busyTimeoutMs;
+        if (SqliteBusy.CurrentLimit is { } limit && limit.TotalMilliseconds < _busyTimeoutMs)
+        {
+            busy = (int)limit.TotalMilliseconds;
+            // Microsoft.Data.Sqlite also retries a busy statement until the command timeout: cap that too.
+            c.DefaultTimeout = Math.Max(1, (int)Math.Ceiling(limit.TotalSeconds));
+        }
         // journal_size_limit: after a checkpoint SQLite truncates the -wal file to at most 64 MB instead of keeping it at
         // its high-water mark (a one-off bulk update otherwise left a ~1 GB WAL that every later open had to scan).
-        c.Execute($"PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout={_busyTimeoutMs}; PRAGMA journal_size_limit=67108864;");
+        // cache_size: the 2 MB default made every statistics query re-read the same index pages from disk.
+        c.Execute(_readOnly
+            ? $"PRAGMA busy_timeout={busy}; PRAGMA cache_size=-{CacheKiB}; PRAGMA temp_store=MEMORY;"
+            : $"PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout={busy}; PRAGMA journal_size_limit=67108864; PRAGMA cache_size=-{CacheKiB}; PRAGMA temp_store=MEMORY;");
         return c;
     }
 
@@ -43,6 +60,7 @@ public sealed class StateDatabase
     /// <summary>Migrates up to <paramref name="target"/> (tests build databases of an older version this way).</summary>
     internal void Migrate(int target)
     {
+        using var perfScope = Diagnostics.Perf.Measure("StateDatabase.Migrate");
         target = Math.Min(target, Migrations.Length);
         var dir = System.IO.Path.GetDirectoryName(Path);
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
@@ -70,6 +88,7 @@ public sealed class StateDatabase
     /// </summary>
     public string Backup(string reason)
     {
+        using var perfScope = Diagnostics.Perf.Measure("StateDatabase.Backup");
         using var c = Open();
         return Backup(c, reason);
     }
@@ -93,6 +112,20 @@ public sealed class StateDatabase
     {
         using var c = Open();
         Checkpoint(c);
+    }
+
+    /// <summary>
+    /// Copies what it can of the WAL into the database without waiting for readers or writers (PASSIVE), so readers in
+    /// other sessions scan a short WAL. Used after long background jobs; never blocks.
+    /// </summary>
+    public void CheckpointPassive()
+    {
+        try
+        {
+            using var c = Open();
+            c.Execute("PRAGMA wal_checkpoint(PASSIVE);");
+        }
+        catch (SqliteException) { }
     }
 
     private static void Checkpoint(SqliteConnection c)
@@ -567,6 +600,17 @@ public sealed class StateDatabase
         );
         ALTER TABLE assessments ADD COLUMN rule_disposition INTEGER;
         ALTER TABLE assessments ADD COLUMN rule_id INTEGER;
+        """,
+        // v14: covering indexes for the statistics every page shows. Without them each count read whole rows: the
+        // attachment text table (extracted text), emails (eml_path sits after body_text, so overflow pages too) and
+        // assessments (rationale). On a 2 GB workspace the setup status took minutes while a job evicted the file cache.
+        // The disposition expression must match COALESCE(override_disposition, rule_disposition, ai_disposition) exactly.
+        """
+        CREATE INDEX ix_assess_disp ON assessments(thread_id, COALESCE(override_disposition, rule_disposition, ai_disposition), retention_score);
+        CREATE INDEX ix_emails_attach ON emails(purged, attachment_count, eml_path);
+        CREATE INDEX ix_att_texts_status ON attachment_texts(status);
+        CREATE INDEX ix_threads_client ON threads(client_name COLLATE NOCASE, last_sent_utc);
+        CREATE INDEX ix_threads_project ON threads(project_name COLLATE NOCASE, last_sent_utc);
         """,
     ];
 }
