@@ -2,6 +2,18 @@
 
 All notable changes to Mail Vault MCP. Versions follow SemVer; this file is updated by release.bat.
 
+## v0.7.0 — 2026-11-28
+
+### Features
+- mailvault-start skill with vault overview and usage-aware unattended runs (f2b605f)
+
+### Fixes
+- keep MCP tools within agent limits on large workspaces (8c761a6)
+
+### Other changes
+- faster search, cancellable queries and a smaller, AV-friendly build (004063b)
+- keep the desktop responsive on large, busy workspaces (7f8f311)
+
 ## v0.6.0 — 2026-11-28
 
 ### Features
