@@ -573,6 +573,7 @@ public sealed class Repository
 
     private void ApplyThreadsCore(IReadOnlyDictionary<long, long> emailToComponent)
     {
+        using var perfScope = Diagnostics.Perf.Measure("Repository.ApplyThreadsCore");
         using var c = Db.Open();
         using var tx = c.BeginTransaction();
         var now = DateTime.UtcNow;
@@ -971,6 +972,7 @@ public sealed class Repository
     /// <summary>Recomputes AI dispositions from scores for a new threshold (overrides untouched).</summary>
     public void ApplyThreshold(int threshold)
     {
+        using var perfScope = Diagnostics.Perf.Measure("Repository.ApplyThreshold");
         using var c = Db.Open();
         using var tx = c.BeginTransaction();
         c.Execute("UPDATE assessments SET ai_disposition = CASE WHEN retention_score >= @threshold THEN 0 ELSE 1 END", new { threshold }, tx);
@@ -981,6 +983,7 @@ public sealed class Repository
     // ------------------------------------------------------------------ review
     public IReadOnlyList<ThreadListItem> QueryThreads(string? search = null, ThreadGroup? group = null, int limit = 5000)
     {
+        using var perfScope = Diagnostics.Perf.Measure("Repository.QueryThreads");
         using var c = Db.Open();
         var like = string.IsNullOrWhiteSpace(search) ? null : "%" + search.Trim() + "%";
         return c.Query<ThreadListItem>("""
@@ -1004,6 +1007,7 @@ public sealed class Repository
 
     public IReadOnlyList<EmailWithAssessment> GetThreadEmailsWithAssessments(long threadId)
     {
+        using var perfScope = Diagnostics.Perf.Measure("Repository.GetThreadEmailsWithAssessments");
         using var c = Db.Open();
         return GetThreadEmailsWithAssessmentsInternal(threadId, c);
     }
@@ -1035,22 +1039,29 @@ public sealed class Repository
             return (n, emailIds.Count - n);
         });
 
-    public void SetOverride(long emailId, Disposition? disposition) =>
-        SqliteBusy.Retry(() => SetOverrideCore(emailId, disposition));
+    public void SetOverride(long emailId, Disposition? disposition) => SetOverrides([(emailId, disposition)]);
 
-    private void SetOverrideCore(long emailId, Disposition? disposition)
+    /// <summary>Several overrides in one transaction (one lock wait, one commit), each audited.</summary>
+    public void SetOverrides(IReadOnlyList<(long EmailId, Disposition? Disposition)> changes) =>
+        SqliteBusy.Retry(() =>
+        {
+            using var c = Db.Open();
+            using var tx = c.BeginTransaction();
+            foreach (var (emailId, disposition) in changes) SetOverrideCore(c, tx, emailId, disposition);
+            tx.Commit();
+        });
+
+    private void SetOverrideCore(SqliteConnection c, SqliteTransaction tx, long emailId, Disposition? disposition)
     {
-        using var c = Db.Open();
-        using var tx = c.BeginTransaction();
         c.Execute("UPDATE assessments SET override_disposition=@d, override_utc=@now WHERE email_id=@emailId",
             new { emailId, d = (int?)disposition, now = disposition is null ? (DateTime?)null : DateTime.UtcNow }, tx);
         Audit(c, tx, "override", "email", emailId.ToString(System.Globalization.CultureInfo.InvariantCulture),
             disposition?.ToString().ToUpperInvariant() ?? "cleared (AI decision)");
-        tx.Commit();
     }
 
     public PipelineStats GetStats()
     {
+        using var perfScope = Diagnostics.Perf.Measure("Repository.GetStats");
         using var c = Db.Open();
         return c.QuerySingle<PipelineStats>("""
             SELECT
@@ -1080,6 +1091,7 @@ public sealed class Repository
     /// </summary>
     public (long Threads, long Emails, long Chars) GetPendingVolume(ThreadGroup? group = null)
     {
+        using var perfScope = Diagnostics.Perf.Measure("Repository.GetPendingVolume");
         using var c = Db.Open();
         using var r = c.ExecuteReader("""
             SELECT COUNT(DISTINCT t.id),

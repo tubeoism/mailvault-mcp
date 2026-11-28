@@ -21,6 +21,8 @@ public sealed partial class IngestViewModel : ObservableObject
     private readonly IUiDialogs _ui;
     private CancellationTokenSource? _cts;
     private readonly PauseToken _pause = new();
+    private readonly BackgroundLoader _loader = new();
+    private readonly BackgroundLoader _estimate = new();
 
     public ObservableCollection<SourceInfo> Sources { get; } = [];
 
@@ -54,24 +56,36 @@ public sealed partial class IngestViewModel : ObservableObject
         _sources = sources;
         _ui = ui;
         state.WorkspaceChanged += Refresh;
-        Refresh();
     }
 
     partial void OnSelectedGroupFilterChanged(GroupFilterOption value) => UpdateEstimate();
 
+    /// <summary>Reloads sources and statistics in the background, then the AI estimate.</summary>
     [RelayCommand]
-    public void Refresh()
+    public void Refresh() => _loader.Start("Ingest.Refresh", Load, Apply);
+
+    public Task RefreshAsync() => _loader.RunAsync("Ingest.Refresh", Load, Apply);
+
+    private (IReadOnlyList<SourceInfo> Sources, PipelineStats Stats) Load()
+    {
+        var repo = _state.Repo;
+        return (repo.GetSources().ToList(), repo.GetStats());
+    }
+
+    private void Apply((IReadOnlyList<SourceInfo> Sources, PipelineStats Stats) loaded)
     {
         Sources.Clear();
-        foreach (var s in _state.Repo.GetSources()) Sources.Add(s);
-        Stats = _state.Repo.GetStats();
+        foreach (var s in loaded.Sources) Sources.Add(s);
+        Stats = loaded.Stats;
         UpdateEstimate();
     }
 
     private void UpdateEstimate()
     {
-        var est = new AnalysisService(_state.Repo).Estimate(SelectedGroupFilter?.Value);
-        EstimateText = Loc.F("Ingest.EstimateMcp", est.Threads, est.Emails, est.InputTokens / 1000);
+        var group = SelectedGroupFilter?.Value;
+        var repo = _state.Repo;
+        _estimate.Start("Ingest.Estimate", () => new AnalysisService(repo).Estimate(group),
+            est => EstimateText = Loc.F("Ingest.EstimateMcp", est.Threads, est.Emails, est.InputTokens / 1000));
     }
 
     private bool CanStart() => !IsBusy;
@@ -79,7 +93,7 @@ public sealed partial class IngestViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanStart))]
     private async Task ScanAsync()
     {
-        var files = _sources.FilesToScan();
+        var files = await Task.Run(_sources.FilesToScan);
         if (files.Count == 0) { _ui.Info("", Loc.T("Ingest.NoSources")); return; }
         await RunAsync(async (progress, ct) =>
         {
@@ -88,7 +102,7 @@ public sealed partial class IngestViewModel : ObservableObject
             pipeline.BuildThreads(progress);
             pipeline.Classify(progress, ct);
         });
-        var failed = _state.Repo.GetSources().Where(s => s.Status is "failed" or "partial").ToList();
+        var failed = Sources.Where(s => s.Status is "failed" or "partial").ToList();
         if (failed.Count > 0)
             _ui.Error(Loc.T("Ingest.SomeFailed"), string.Join("\n\n", failed.Select(f => $"{System.IO.Path.GetFileName(f.Path)}: {f.LastError}")));
         else
@@ -143,7 +157,7 @@ public sealed partial class IngestViewModel : ObservableObject
         {
             IsBusy = false;
             ProgressIndeterminate = false;
-            Refresh();
+            await RefreshAsync();
         }
     }
 
@@ -161,10 +175,13 @@ public sealed partial class IngestViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void RetryFailed()
+    private Task RetryFailed() => RetryFailedAsync();
+
+    /// <summary>Threads whose AI analysis failed go back in the queue (also used by the overview).</summary>
+    public async Task RetryFailedAsync()
     {
-        _state.Repo.ResetFailed();
-        Refresh();
+        if (!await UiTask.TryWriteAsync(_ui, Loc.T("App.ErrorTitle"), _state.Workspace, "Ingest.RetryFailed", () => _state.Repo.ResetFailed())) return;
+        await RefreshAsync();
         _ui.Info("", Loc.T("Ingest.RetryQueued"));
     }
 
@@ -230,7 +247,7 @@ public sealed partial class IngestViewModel : ObservableObject
             ProgressIndeterminate = false;
             _cts.Dispose();
             _cts = null;
-            Refresh();
+            await RefreshAsync();
         }
     }
 }

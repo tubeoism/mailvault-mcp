@@ -56,6 +56,8 @@
     <sys:String x:Key="Common.Cancel">Hủy</sys:String>
     <sys:String x:Key="Common.Refresh">Làm mới</sys:String>
     <sys:String x:Key="Common.WorkspaceBusy">Thư mục làm việc đang được một phiên khác dùng ({0}). Hãy chờ phiên đó xong rồi thử lại.</sys:String>
+    <sys:String x:Key="Common.DbBusy">Kho dữ liệu đang được một phiên khác ghi (ví dụ trợ lý AI đang chạy một tác vụ). Thao tác chưa được lưu — hãy thử lại sau ít phút.</sys:String>
+    <sys:String x:Key="Common.Loading">Đang tải dữ liệu</sys:String>
     <sys:String x:Key="Common.Progress">Tiến độ</sys:String>
     <sys:String x:Key="Filter.AllGroups">Tất cả nhóm</sys:String>
     <sys:String x:Key="Group.Client">Khách hàng</sys:String>
@@ -296,6 +298,7 @@
     <sys:String x:Key="Export.PurgePending">Vẫn còn {0:N0} luồng chưa phân tích. Vẫn tiếp tục dọn các email đã đánh dấu XÓA?</sys:String>
     <sys:String x:Key="Export.PurgeConfirmTitle">Xác nhận dọn workspace</sys:String>
     <sys:String x:Key="Export.PurgeConfirm" xml:space="preserve">Sẽ xóa vĩnh viễn {0:N0} file .eml đã đánh dấu XÓA khỏi:&#10;{1}&#10;&#10;File .pst gốc KHÔNG bị thay đổi. Nên xuất báo cáo (Disposition_Audit_Log.xlsx) trước. Không thể hoàn tác. Tiếp tục?</sys:String>
+    <sys:String x:Key="Export.Purging">Đang sao lưu dữ liệu và dọn các email XÓA… Với kho lớn có thể mất vài phút.</sys:String>
     <sys:String x:Key="Export.Purged">Đã dọn {0:N0} email khỏi workspace.</sys:String>
 
     <!-- Overview, AI assistant, guided skills -->

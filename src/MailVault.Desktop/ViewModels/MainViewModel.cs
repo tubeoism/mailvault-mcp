@@ -18,6 +18,8 @@ public sealed partial class MainViewModel : ObservableObject
     public SettingsViewModel Settings { get; }
     public HelpViewModel Help { get; }
     public SnackbarMessageQueue Snackbar { get; }
+    /// <summary>Background loading in progress (thin bar at the top of the content).</summary>
+    public UiActivity Activity => UiActivity.Instance;
 
     [ObservableProperty] public partial int SelectedTab { get; set; }
 
@@ -54,7 +56,12 @@ public sealed partial class MainViewModel : ObservableObject
         };
     }
 
-    partial void OnSelectedTabChanged(int value)
+    partial void OnSelectedTabChanged(int value) => Activate(value);
+
+    /// <summary>Loads the shown page (in the background). Called on navigation and once after the window appears.</summary>
+    public void ActivateCurrent() => Activate(SelectedTab);
+
+    private void Activate(int value)
     {
         switch (value)
         {

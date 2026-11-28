@@ -37,10 +37,13 @@ public static class SetupStatus
 
     private static string AckKey(string step) => "setup.ack." + step;
 
-    public static SetupStatusReport Compute(Repository repo)
+    public static SetupStatusReport Compute(Repository repo) => Compute(repo, repo.GetStats());
+
+    /// <summary>Same, with statistics the caller already has (the desktop overview shows them too).</summary>
+    public static SetupStatusReport Compute(Repository repo, PipelineStats stats)
     {
+        using var perfScope = Diagnostics.Perf.Measure("SetupStatus.Compute");
         var rules = repo.LoadRules();
-        var stats = repo.GetStats();
         var sources = repo.GetSources();
         int openIssues;
         using (var c = repo.Db.Open())

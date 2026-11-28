@@ -65,6 +65,7 @@ public sealed class SearchService(Repository repo)
     public SearchPage<EmailSearchHit> SearchEmails(string query, SearchFilters? filters = null, SearchSort sort = SearchSort.Relevance,
         int limit = 20, int offset = 0)
     {
+        using var perfScope = Diagnostics.Perf.Measure("SearchService.SearchEmails");
         var fts = SearchQuery.Build(query);
         var f = filters ?? new SearchFilters();
         var (where, p) = EmailFilters(f);
@@ -102,6 +103,7 @@ public sealed class SearchService(Repository repo)
     public SearchPage<ThreadSearchHit> SearchThreads(string query, SearchFilters? filters = null, SearchSort sort = SearchSort.Relevance,
         int limit = 20, int offset = 0)
     {
+        using var perfScope = Diagnostics.Perf.Measure("SearchService.SearchThreads");
         var fts = SearchQuery.Build(query);
         var f = filters ?? new SearchFilters();
         var (emailWhere, p) = EmailFilters(f with { Group = null, Client = null, Project = null });
@@ -167,6 +169,7 @@ public sealed class SearchService(Repository repo)
     public SearchPage<AttachmentSearchHit> SearchAttachments(string query, SearchFilters? filters = null, SearchSort sort = SearchSort.Relevance,
         int limit = 20, int offset = 0)
     {
+        using var perfScope = Diagnostics.Perf.Measure("SearchService.SearchAttachments");
         var fts = SearchQuery.Build(query);
         var (where, p) = EmailFilters(filters ?? new SearchFilters());
         p.Add("q", fts);

@@ -217,6 +217,8 @@ mailvault-mcp.exe extract-attachments        # đọc nội dung tệp đính k�
 mailvault-mcp.exe embed                      # vector ý nghĩa cho các luồng (cần semantic.model_dir; --max N)
 mailvault-mcp.exe fingerprint --verify       # ghi/đối chiếu SHA-256 các file .eml trong kho (exit 4 nếu có file đã đổi)
 mailvault-mcp.exe verify-evidence "D:\MailVault\Output\Evidence\Evidence_..."   # kiểm tra gói bằng chứng
+mailvault-mcp.exe perf --repeat 3           # đo thời gian các truy vấn của các trang (mở DB chỉ đọc, không nâng cấp);
+                                             # --copy-to <file.db>: chụp bản sao nhất quán để thử nâng cấp trên bản sao
 mailvault-mcp.exe skills-install             # cài bộ skill vào Claude Code (--check: chỉ xem; --zip <thư mục>: gói cho Claude Desktop)
 mailvault-mcp.exe mcp-install --read-only    # đăng ký máy chủ MCP chỉ đọc cho các công cụ AI
 ```

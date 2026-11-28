@@ -38,6 +38,10 @@ public sealed partial class SearchViewModel : ObservableObject
     private readonly IUiDialogs _ui;
     private int _offset;
     private const int PageSize = 50;
+    private readonly BackgroundLoader _status = new();
+    private readonly BackgroundLoader _page = new();
+    private readonly BackgroundLoader _detail = new();
+    private string _threadInsight = "";
 
     public sealed record Option(string Value, string Label);
 
@@ -94,16 +98,13 @@ public sealed partial class SearchViewModel : ObservableObject
     public string ThreadSummary => Thread?.ProblemContext ?? "";
 
     /// <summary>Insight of the thread in the reader (issue → approach → outcome), when the AI has made one.</summary>
-    public string ThreadInsight
+    public string ThreadInsight => Thread is null ? "" : _threadInsight;
+
+    private static string InsightText(Core.Knowledge.InsightView? i)
     {
-        get
-        {
-            if (Thread is null) return "";
-            var i = new Core.Knowledge.InsightService(_state.Repo).Get(Thread.Thread.Id);
-            if (i is null) return "";
-            var parts = new[] { (Loc.T("Insight.Issue"), i.Issue), (Loc.T("Insight.Approach"), i.Approach), (Loc.T("Insight.Outcome"), i.Outcome) };
-            return string.Join("\n", parts.Where(p => !string.IsNullOrWhiteSpace(p.Item2)).Select(p => $"{p.Item1}: {p.Item2}"));
-        }
+        if (i is null) return "";
+        var parts = new[] { (Loc.T("Insight.Issue"), i.Issue), (Loc.T("Insight.Approach"), i.Approach), (Loc.T("Insight.Outcome"), i.Outcome) };
+        return string.Join("\n", parts.Where(p => !string.IsNullOrWhiteSpace(p.Item2)).Select(p => $"{p.Item1}: {p.Item2}"));
     }
     public string EmailSources => Email is null ? "" : string.Join("\n", Email.Sources.Select(s => $"{s.Pst} › {s.Folder}"));
 
@@ -112,20 +113,38 @@ public sealed partial class SearchViewModel : ObservableObject
         _state = state;
         _ui = ui;
         state.WorkspaceChanged += () => { Results.Clear(); Clear(); Refresh(); };
-        Refresh();
     }
 
     private WorkspaceOperations Ops => new(_state.Repo, _state.Workspace);
 
-    public void Refresh()
+    private sealed record StatusData(bool IndexComplete, int AttachmentsPending, Core.Semantic.SemanticProgress Semantic, bool ModelDirSet,
+        IReadOnlyList<Core.Evidence.HoldInfo> Holds);
+
+    /// <summary>Index, attachment and meaning-search status plus open holds, loaded in the background.</summary>
+    public void Refresh() => _status.Start("Search.Refresh", LoadStatus(), ApplyStatus);
+
+    public Task RefreshAsync() => _status.RunAsync("Search.Refresh", LoadStatus(), ApplyStatus);
+
+    private Func<StatusData> LoadStatus()
     {
-        IndexComplete = new SearchService(_state.Repo).IndexComplete;
-        AttachmentsPending = new Core.Attachments.AttachmentService(_state.Repo, _state.Workspace).Progress().Pending;
-        var sp = Core.Semantic.SemanticService.ForWorkspace(_state.Repo).Progress();
+        var (repo, ws) = (_state.Repo, _state.Workspace);
+        return () => new StatusData(
+            new SearchService(repo).IndexComplete,
+            new Core.Attachments.AttachmentService(repo, ws).Progress().Pending,
+            Core.Semantic.SemanticService.ForWorkspace(repo).Progress(),
+            !string.IsNullOrEmpty(Core.Setup.WorkspaceSettings.Get(repo, Core.Setup.WorkspaceSettings.SemanticModelDir)),
+            new Core.Evidence.HoldService(repo).List(includeReleased: false));
+    }
+
+    private void ApplyStatus(StatusData d)
+    {
+        IndexComplete = d.IndexComplete;
+        AttachmentsPending = d.AttachmentsPending;
+        var sp = d.Semantic;
         SemanticReady = sp.ModelReady;
         SemanticPending = sp.Pending;
         SemanticText = !sp.ModelReady
-            ? (sp.Problem is { } pr && !string.IsNullOrEmpty(Core.Setup.WorkspaceSettings.Get(_state.Repo, Core.Setup.WorkspaceSettings.SemanticModelDir)) ? pr : Loc.T("Search.SemanticOff"))
+            ? (sp.Problem is { } pr && d.ModelDirSet ? pr : Loc.T("Search.SemanticOff"))
             : Loc.F("Search.SemanticOn", sp.Embedded, sp.Eligible, sp.Model);
         OnPropertyChanged(nameof(CanEmbed));
         OnPropertyChanged(nameof(NeedsModel));
@@ -133,24 +152,26 @@ public sealed partial class SearchViewModel : ObservableObject
         OnPropertyChanged(nameof(AttachmentsPendingText));
         var keep = HoldForAdd?.Id;
         OpenHolds.Clear();
-        foreach (var h in new Core.Evidence.HoldService(_state.Repo).List(includeReleased: false)) OpenHolds.Add(h);
+        foreach (var h in d.Holds) OpenHolds.Add(h);
         HoldForAdd = OpenHolds.FirstOrDefault(h => h.Id == keep) ?? OpenHolds.FirstOrDefault();
     }
 
     /// <summary>Preserves the selected email, or the whole selected thread, under the chosen legal hold.</summary>
     [RelayCommand]
-    private void AddToHold()
+    private async Task AddToHold()
     {
         if (Selected is null) return;
         if (HoldForAdd is not { } hold) { _ui.Info("", Loc.T("Search.NoHold")); return; }
         try
         {
             var svc = new Core.Evidence.HoldService(_state.Repo);
-            var r = Email is not null
-                ? svc.Add(hold.Id, [Email.Id], null, null)
-                : svc.Add(hold.Id, null, [Selected.ThreadId!.Value], null);
+            var (emailId, threadId) = (Email?.Id, Selected.ThreadId);
+            var r = await UiTask.WriteAsync("Search.AddToHold", () => emailId is { } eid
+                ? svc.Add(hold.Id, [eid], null, null)
+                : svc.Add(hold.Id, null, [threadId!.Value], null));
             _ui.Info("", r.EmailsAdded + r.ThreadsAdded == 0 ? Loc.F("Search.AlreadyHeld", hold.Name) : Loc.F("Search.Held", Selected.Citation, hold.Name));
         }
+        catch (Exception ex) when (Core.Data.SqliteBusy.IsBusy(ex)) { UiTask.ShowBusy(_ui, Loc.T("Search.Title"), _state.Workspace, ex); }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { _ui.Error(Loc.T("Search.Title"), ex.Message); }
     }
 
@@ -166,35 +187,57 @@ public sealed partial class SearchViewModel : ObservableObject
     [RelayCommand]
     private void LoadMore() => LoadPage();
 
+    private sealed record PageData(int Total, bool IndexComplete, Action AddItems);
+
     private void LoadPage()
     {
         if (string.IsNullOrWhiteSpace(Query)) { Summary = Loc.T("Search.TypeSomething"); return; }
-        try
+        var (repo, query, scope, meaning, offset) = (_state.Repo, Query, Scope, UseMeaning && SemanticReady, _offset);
+        var (group, client, from, to, cold, sortName) = (GroupFilter, Client, From, To, IncludeCold, Sort);
+        _page.Start("Search.Run", () =>
         {
-            var svc = new SearchService(_state.Repo);
+            try { return QueryPage(repo, query, scope, meaning, offset, group, client, from, to, cold, sortName); }
+            catch (ArgumentException ex) { return ex.Message; }
+        }, result =>
+        {
+            if (result is not PageData page) { Summary = (string)result; return; }
+            page.AddItems();
+            IndexComplete = page.IndexComplete;
+            _offset = Results.Count;
+            CanLoadMore = _offset < page.Total;
+            Summary = page.Total == 0 ? Loc.T("Search.NoResults") : Loc.F("Search.Count", page.Total, Results.Count);
+        });
+    }
+
+    /// <summary>Runs the search (background thread); the returned action adds the result rows on the UI thread.</summary>
+    private object QueryPage(Core.Data.Repository repo, string query, int scope, bool meaning, int offset,
+        string groupFilter, string client, DateTime? from, DateTime? to, bool includeCold, string sortName)
+    {
+        {
+            var svc = new SearchService(repo);
             var filters = new SearchFilters(
-                GroupFilter switch { "CLIENT" => ThreadGroup.Client, "PROJECT" => ThreadGroup.Project, "INTERNAL" => ThreadGroup.Internal, _ => null },
-                Client, null, From?.Date is { } f ? DateTime.SpecifyKind(f, DateTimeKind.Utc) : null,
-                To?.Date is { } t ? DateTime.SpecifyKind(t, DateTimeKind.Utc) : null, IncludeCold: IncludeCold);
-            var sort = Sort switch { "newest" => SearchSort.Newest, "oldest" => SearchSort.Oldest, _ => SearchSort.Relevance };
-            int total;
-            if (Scope == 2)
+                groupFilter switch { "CLIENT" => ThreadGroup.Client, "PROJECT" => ThreadGroup.Project, "INTERNAL" => ThreadGroup.Internal, _ => null },
+                client, null, from?.Date is { } f ? DateTime.SpecifyKind(f, DateTimeKind.Utc) : null,
+                to?.Date is { } t ? DateTime.SpecifyKind(t, DateTimeKind.Utc) : null, IncludeCold: includeCold);
+            var sort = sortName switch { "newest" => SearchSort.Newest, "oldest" => SearchSort.Oldest, _ => SearchSort.Relevance };
+            if (scope == 2)
             {
-                var page = svc.SearchAttachments(Query, filters, sort, PageSize, _offset);
-                total = page.Total;
-                IndexComplete = page.IndexComplete;
+                var page = svc.SearchAttachments(query, filters, sort, PageSize, offset);
+                return new PageData(page.Total, page.IndexComplete, () =>
+                {
                 foreach (var h in page.Items)
                     Results.Add(new SearchResultItem
                     {
                         Title = h.FileName, Citation = h.Citation, EmailId = h.EmailId, ThreadId = h.ThreadId, AttachmentOrdinal = h.Ordinal,
                         Snippet = h.Snippet, Meta = $"{h.Subject} · {h.From} · {h.Sent:d}",
                     });
+                });
             }
-            else if (Scope == 1 && UseMeaning && SemanticReady)
+            if (scope == 1 && meaning)
             {
-                var page = Core.Semantic.SemanticService.ForWorkspace(_state.Repo).SearchThreads(Query, filters, keyword: true, semantic: true, PageSize, _offset);
-                total = page.Total;
-                IndexComplete = page.IndexComplete;
+                var page = Core.Semantic.SemanticService.ForWorkspace(repo).SearchThreads(query, filters, keyword: true, semantic: true, PageSize, offset);
+                return new PageData(page.Total, page.IndexComplete, () =>
+                {
                 foreach (var x in page.Items)
                 {
                     var h = x.Thread;
@@ -205,12 +248,13 @@ public sealed partial class SearchViewModel : ObservableObject
                         Badge = x.KeywordRank is null ? Loc.T("Search.ByMeaning") : h.Analysed ? Loc.T("Search.AiBadge") : null,
                     });
                 }
+                });
             }
-            else if (Scope == 1)
+            if (scope == 1)
             {
-                var page = svc.SearchThreads(Query, filters, sort, PageSize, _offset);
-                total = page.Total;
-                IndexComplete = page.IndexComplete;
+                var page = svc.SearchThreads(query, filters, sort, PageSize, offset);
+                return new PageData(page.Total, page.IndexComplete, () =>
+                {
                 foreach (var h in page.Items)
                     Results.Add(new SearchResultItem
                     {
@@ -218,12 +262,12 @@ public sealed partial class SearchViewModel : ObservableObject
                         Meta = $"{Entity(h.Group, h.Client, h.Project, h.Topic)} · {h.First:d} – {h.Last:d} · {Loc.F("Search.EmailCount", h.Emails)}",
                         Badge = h.Analysed ? Loc.T("Search.AiBadge") : null,
                     });
+                });
             }
-            else
             {
-                var page = svc.SearchEmails(Query, filters, sort, PageSize, _offset);
-                total = page.Total;
-                IndexComplete = page.IndexComplete;
+                var page = svc.SearchEmails(query, filters, sort, PageSize, offset);
+                return new PageData(page.Total, page.IndexComplete, () =>
+                {
                 foreach (var h in page.Items)
                     Results.Add(new SearchResultItem
                     {
@@ -231,12 +275,9 @@ public sealed partial class SearchViewModel : ObservableObject
                         Meta = $"{h.From} · {h.Sent:g} · {Entity(h.Group, h.Client, h.Project, h.Topic)}",
                         Badge = h.Disposition is null ? null : h.Disposition == "KEEP" ? Loc.T("Search.Keep") : Loc.T("Search.Delete"),
                     });
+                });
             }
-            _offset = Results.Count;
-            CanLoadMore = _offset < total;
-            Summary = total == 0 ? Loc.T("Search.NoResults") : Loc.F("Search.Count", total, Results.Count);
         }
-        catch (ArgumentException ex) { Summary = ex.Message; }
     }
 
     /// <summary>Group of the thread in the reader, in the interface language.</summary>
@@ -249,31 +290,41 @@ public sealed partial class SearchViewModel : ObservableObject
         Loc.T("Group." + group switch { "CLIENT" => "Client", "PROJECT" => "Project", "INTERNAL" => "Internal", _ => "Unclassified" }) +
         (project is not null ? " › " + project : client is not null ? " › " + client : topic is not null ? " › " + topic : "");
 
+    private sealed record DetailData(EmailDetail? Email, Core.Attachments.AttachmentText? Attachment, ThreadView? Thread,
+        Core.Knowledge.InsightView? Insight, string? Error);
+
     partial void OnSelectedChanged(SearchResultItem? value)
     {
         Clear();
-        if (value is null) return;
-        try
+        if (value is null) { _detail.Invalidate(); return; }
+        var ops = Ops;
+        var repo = _state.Repo;
+        _detail.Start("Search.Detail", () =>
         {
-            if (value.EmailId is { } id)
+            try
             {
-                Email = Ops.GetEmail(id, 100_000);
-                if (value.AttachmentOrdinal is { } ord)
-                {
-                    var a = Ops.Attachments.GetText(id, ord, 200_000);
-                    AttachmentHeader = Loc.F("Search.AttachmentHeader", a.FileName, a.Status);
-                    AttachmentBody = a.Text;
-                }
+                if (value.EmailId is { } id)
+                    return new DetailData(ops.GetEmail(id, 100_000),
+                        value.AttachmentOrdinal is { } ord ? ops.Attachments.GetText(id, ord, 200_000) : null, null, null, null);
+                if (value.ThreadId is { } tid)
+                    return new DetailData(null, null, ops.GetThread(tid, 0, 100, 20_000), new Core.Knowledge.InsightService(repo).Get(tid), null);
+                return new DetailData(null, null, null, null, null);
             }
-            else if (value.ThreadId is { } tid)
+            catch (ArgumentException ex) { return new DetailData(null, null, null, null, ex.Message); }
+        }, d =>
+        {
+            if (d.Error is not null) _ui.Error(Loc.T("Search.Title"), d.Error);
+            Email = d.Email;
+            if (d.Attachment is { } a)
             {
-                Thread = Ops.GetThread(tid, 0, 100, 20_000);
-                foreach (var e in Thread.Emails)
-                    ThreadEmailItems(e);
+                AttachmentHeader = Loc.F("Search.AttachmentHeader", a.FileName, a.Status);
+                AttachmentBody = a.Text;
             }
-        }
-        catch (ArgumentException ex) { _ui.Error(Loc.T("Search.Title"), ex.Message); }
-        NotifyDetail();
+            _threadInsight = InsightText(d.Insight);
+            Thread = d.Thread;
+            foreach (var e in d.Thread?.Emails ?? []) ThreadEmailItems(e);
+            NotifyDetail();
+        });
     }
 
     private void ThreadEmailItems(EmailView e) =>
@@ -326,18 +377,22 @@ public sealed partial class SearchViewModel : ObservableObject
 
     /// <summary>Points the workspace at a local embedding model folder (validated) for search by meaning.</summary>
     [RelayCommand]
-    private void PickModel()
+    private async Task PickModel()
     {
         var folder = _ui.PickFolder(Loc.T("Search.PickModel"), Path.Combine(_state.Workspace.Root, "models"));
         if (folder is null) return;
         try
         {
             var value = Core.Setup.WorkspaceSettings.Normalize(Core.Setup.WorkspaceSettings.Find(Core.Setup.WorkspaceSettings.SemanticModelDir), folder);
-            _state.Repo.SetSetting(Core.Setup.WorkspaceSettings.SemanticModelDir, value);
-            _state.Repo.RecordAudit("settings.update", "setting", Core.Setup.WorkspaceSettings.SemanticModelDir, value);
+            var repo = _state.Repo;
+            if (!await UiTask.TryWriteAsync(_ui, Loc.T("Search.Title"), _state.Workspace, "Search.PickModel", () =>
+                {
+                    repo.SetSetting(Core.Setup.WorkspaceSettings.SemanticModelDir, value);
+                    repo.RecordAudit("settings.update", "setting", Core.Setup.WorkspaceSettings.SemanticModelDir, value);
+                })) return;
         }
         catch (ArgumentException ex) { _ui.Error(Loc.T("Search.Title"), ex.Message); }
-        Refresh();
+        await RefreshAsync();
         if (!SemanticReady) _ui.Error(Loc.T("Search.Title"), SemanticText);
     }
 
@@ -362,7 +417,7 @@ public sealed partial class SearchViewModel : ObservableObject
         finally
         {
             IsBusy = false;
-            Refresh();
+            await RefreshAsync();
         }
     }
 
@@ -386,7 +441,7 @@ public sealed partial class SearchViewModel : ObservableObject
         finally
         {
             IsBusy = false;
-            Refresh();
+            await RefreshAsync();
         }
     }
 
@@ -410,7 +465,7 @@ public sealed partial class SearchViewModel : ObservableObject
         finally
         {
             IsBusy = false;
-            Refresh();
+            await RefreshAsync();
         }
     }
 }

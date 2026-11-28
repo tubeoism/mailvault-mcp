@@ -25,6 +25,7 @@ public sealed class AttachmentService(Repository repo, Workspace workspace)
 
     public AttachmentProgress Progress()
     {
+        using var perfScope = Diagnostics.Perf.Measure("AttachmentService.Progress");
         using var c = repo.Db.Open();
         var v = new { version = AttachmentTextExtractor.Version };
         var total = c.ExecuteScalar<int>($"SELECT COUNT(*) FROM emails e WHERE {Candidates}");
@@ -63,19 +64,26 @@ public sealed class AttachmentService(Repository repo, Workspace workspace)
                 error = ex.Message;
                 errors++;
             }
+            // Text extraction (PDF/Office parsing) runs before the write transaction, so the database write lock is held
+            // only for the inserts and other sessions (the desktop app, the AI assistant) are not kept waiting.
+            const string FindText = "SELECT id FROM attachment_texts WHERE sha256 = @sha AND extractor = @v";
+            var prepared = new List<(int Ordinal, string Name, string? Type, long Size, string Sha, ExtractedText? Text, byte[] Data)>();
+            using (var rc = repo.Db.Open())
+                foreach (var (ordinal, name, type, data) in parts)
+                {
+                    var sha = Convert.ToHexStringLower(SHA256.HashData(data));
+                    var known = rc.QuerySingleOrDefault<long?>(FindText, new { sha, v = AttachmentTextExtractor.Version });
+                    prepared.Add((ordinal, name, type, data.LongLength, sha, known is null ? Extract(name, data, maxBytes) : null, data));
+                }
             using var c = repo.Db.Open();
             using var tx = c.BeginTransaction();
             c.Execute("DELETE FROM attachments WHERE email_id = @emailId", new { emailId }, tx);
-            foreach (var (ordinal, name, type, data) in parts)
+            foreach (var (ordinal, name, type, size, sha, extracted, data) in prepared)
             {
-                var sha = Convert.ToHexStringLower(SHA256.HashData(data));
-                var textId = c.QuerySingleOrDefault<long?>("SELECT id FROM attachment_texts WHERE sha256 = @sha AND extractor = @v",
-                    new { sha, v = AttachmentTextExtractor.Version }, tx);
+                var textId = c.QuerySingleOrDefault<long?>(FindText, new { sha, v = AttachmentTextExtractor.Version }, tx);
                 if (textId is null)
                 {
-                    var x = data.LongLength > maxBytes ? new ExtractedText("too_large", "")
-                        : AttachmentTextExtractor.IsSupported(name) ? AttachmentTextExtractor.Extract(name, data)
-                        : new ExtractedText("unsupported", "");
+                    var x = extracted ?? Extract(name, data, maxBytes);   // removed meanwhile (purge): extract now
                     textId = c.ExecuteScalar<long>("""
                         INSERT INTO attachment_texts(sha256, status, error, text, chars, extractor, extracted_utc)
                         VALUES(@sha, @Status, @Error, @Text, @chars, @v, @now)
@@ -88,7 +96,7 @@ public sealed class AttachmentService(Repository repo, Workspace workspace)
                 else reused++;
                 c.Execute("""
                     INSERT INTO attachments(email_id, ordinal, file_name, content_type, size, text_id) VALUES(@emailId, @ordinal, @name, @type, @size, @textId)
-                    """, new { emailId, ordinal, name, type, size = data.LongLength, textId }, tx);
+                    """, new { emailId, ordinal, name, type, size, textId }, tx);
                 attachments++;
             }
             c.Execute("""
@@ -103,6 +111,11 @@ public sealed class AttachmentService(Repository repo, Workspace workspace)
             repo.RecordAudit("attachments.extract", "store", "", $"{emails} email(s), {attachments} attachment(s), {fresh} new text(s), {errors} error(s)");
         return new AttachmentRunResult(emails, attachments, fresh, reused, errors, Progress().Pending);
     }
+
+    private static ExtractedText Extract(string name, byte[] data, long maxBytes) =>
+        data.LongLength > maxBytes ? new ExtractedText("too_large", "")
+        : AttachmentTextExtractor.IsSupported(name) ? AttachmentTextExtractor.Extract(name, data)
+        : new ExtractedText("unsupported", "");
 
     /// <summary>The attachments of a stored .eml in order: files (not inline images of the body) and attached emails.</summary>
     internal static List<(int Ordinal, string Name, string? Type, byte[] Data)> ReadAttachments(string emlPath)

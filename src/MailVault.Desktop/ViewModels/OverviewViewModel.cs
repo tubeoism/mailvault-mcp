@@ -57,6 +57,7 @@ public sealed partial class OverviewViewModel : ObservableObject
     private readonly AppState _state;
     private readonly IUiDialogs _ui;
     private readonly IngestViewModel _ingest;
+    private readonly BackgroundLoader _loader = new();
 
     /// <summary>Set by the shell: opens a page (and a section of the settings page).</summary>
     public Action<StepTarget>? Navigate { get; set; }
@@ -86,7 +87,7 @@ public sealed partial class OverviewViewModel : ObservableObject
         _ui = ui;
         _ingest = ingest;
         state.WorkspaceChanged += Refresh;
-        Refresh();
+        // The first load runs when the page is shown (MainWindow selects it), never while the window is being built.
     }
 
     public static StepTarget TargetOf(string stepId) => stepId switch
@@ -100,11 +101,22 @@ public sealed partial class OverviewViewModel : ObservableObject
         _ => new(Tabs.Rules),
     };
 
+    /// <summary>Reloads the page in the background (setup status and statistics scan a large database).</summary>
     [RelayCommand]
-    public void Refresh()
+    public void Refresh() => _loader.Start("Overview.Refresh", Load, Apply);
+
+    public Task RefreshAsync() => _loader.RunAsync("Overview.Refresh", Load, Apply);
+
+    private (SetupStatusReport Report, PipelineStats Stats) Load()
     {
         var repo = _state.Repo;
-        var report = SetupStatus.Compute(repo);
+        var stats = repo.GetStats();
+        return (SetupStatus.Compute(repo, stats), stats);
+    }
+
+    private void Apply((SetupStatusReport Report, PipelineStats Stats) loaded)
+    {
+        var report = loaded.Report;
         var rows = report.Steps.ToDictionary(s => s.Id, s => new SetupStepRow
         {
             Id = s.Id, State = s.State, Required = s.Required, CanAcknowledge = s.CanAcknowledge, Target = TargetOf(s.Id),
@@ -120,7 +132,7 @@ public sealed partial class OverviewViewModel : ObservableObject
             Stages.Add(new SetupStage { Number = number++, Id = stage, Steps = steps, IsCurrent = Next is not null && steps.Contains(Next) });
         }
 
-        Stats = repo.GetStats();
+        Stats = loaded.Stats;
         AiPendingText = Loc.F("Overview.AiPending", Stats.ThreadsPending, Stats.ThreadsFailed);
         OnPropertyChanged(nameof(AnalysedPercent));
         OnPropertyChanged(nameof(HasFailed));
@@ -139,20 +151,24 @@ public sealed partial class OverviewViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void Skip(SetupStepRow? row)
+    private async Task Skip(SetupStepRow? row)
     {
         if (row is null) return;
-        try { SetupStatus.Acknowledge(_state.Repo, row.Id, "skipped"); }
+        try
+        {
+            if (!await UiTask.TryWriteAsync(_ui, row.Title, _state.Workspace, "Overview.Skip",
+                    () => SetupStatus.Acknowledge(_state.Repo, row.Id, "skipped"))) return;
+        }
         catch (ArgumentException ex) { _ui.Error(row.Title, ex.Message); }
-        Refresh();
+        await RefreshAsync();
     }
 
     /// <summary>Threads whose AI analysis failed are put back in the queue.</summary>
     [RelayCommand]
-    private void RetryFailed()
+    private async Task RetryFailed()
     {
-        _ingest.RetryFailedCommand.Execute(null);
-        Refresh();
+        await _ingest.RetryFailedAsync();
+        await RefreshAsync();
     }
 
     [RelayCommand]

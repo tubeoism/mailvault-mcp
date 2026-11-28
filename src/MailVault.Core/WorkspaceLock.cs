@@ -44,6 +44,21 @@ public sealed class WorkspaceLock : IDisposable
         return new WorkspaceLock(stream);
     }
 
+    /// <summary>The job holding the lock right now, or null when no write job runs on this workspace.</summary>
+    public static string? CurrentHolder(Workspace workspace)
+    {
+        var path = Path.Combine(workspace.Root, FileName);
+        if (!File.Exists(path)) return null;
+        try
+        {
+            // A holder keeps write access, so a read that denies writers fails exactly while a job runs.
+            using var probe = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            return null;
+        }
+        catch (IOException) { return ReadHolder(path); }
+        catch (UnauthorizedAccessException) { return null; }
+    }
+
     private static string ReadHolder(string path)
     {
         try

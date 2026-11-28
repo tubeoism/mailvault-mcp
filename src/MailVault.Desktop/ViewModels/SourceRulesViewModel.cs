@@ -57,13 +57,8 @@ public sealed partial class SourceRulesViewModel : ObservableObject
         _state = state;
         _ui = ui;
         Discovery = new DomainDiscoveryViewModel(state, ui, LoadRules);
+        state.WorkspaceChanged += LoadRules;
         LoadRules();
-        IsDirty = false;
-        state.WorkspaceChanged += () =>
-        {
-            LoadRules();
-            IsDirty = false;
-        };
         foreach (var c in new System.Collections.Specialized.INotifyCollectionChanged[] { InternalDomains, ClientDomains, ProjectRules, InternalTopics, Neutral })
             c.CollectionChanged += (_, _) => IsDirty = true;
         SelectedProjectParties.CollectionChanged += (_, _) =>
@@ -74,15 +69,22 @@ public sealed partial class SourceRulesViewModel : ObservableObject
         };
     }
 
+    private readonly BackgroundLoader _loader = new();
+
+    /// <summary>Reads the rules in the background and shows them (not dirty afterwards).</summary>
     private void LoadRules()
     {
-        var r = _state.Repo.LoadRules();
-        Reset(InternalDomains, r.InternalDomains);
-        Reset(ClientDomains, r.ClientDomains);
-        Reset(ProjectRules, r.Projects);
-        Reset(InternalTopics, r.InternalTopics);
-        Reset(Neutral, r.Neutral);
-        SelectedProject = null;
+        var repo = _state.Repo;
+        _loader.Start("Rules.Load", repo.LoadRules, r =>
+        {
+            Reset(InternalDomains, r.InternalDomains);
+            Reset(ClientDomains, r.ClientDomains);
+            Reset(ProjectRules, r.Projects);
+            Reset(InternalTopics, r.InternalTopics);
+            Reset(Neutral, r.Neutral);
+            SelectedProject = null;
+            IsDirty = false;
+        });
     }
 
     private static void Reset<T>(ObservableCollection<T> c, IEnumerable<T> items)
@@ -98,9 +100,10 @@ public sealed partial class SourceRulesViewModel : ObservableObject
     };
 
     [RelayCommand]
-    private void SaveAll()
+    private async Task SaveAll()
     {
-        _state.Repo.SaveRules(CurrentRules());
+        var (repo, rules) = (_state.Repo, CurrentRules());
+        if (!await UiTask.TryWriteAsync(_ui, Loc.T("Nav.Rules"), _state.Workspace, "Rules.Save", () => repo.SaveRules(rules))) return;
         IsDirty = false;
         _ui.Info("", Loc.T("Src.Saved"));
     }

@@ -13,13 +13,14 @@ namespace MailVault.Desktop.ViewModels;
 
 public sealed partial class EmailItemViewModel : ObservableObject
 {
-    private readonly Repository _repo;
+    private readonly Func<IReadOnlyList<(long EmailId, Disposition? Disposition)>, Task<bool>> _save;
     public EmailRecord Email { get; }
     public EmailAssessment? Assessment { get; }
 
-    public EmailItemViewModel(Repository repo, EmailWithAssessment x)
+    /// <param name="save">Stores overrides off the UI thread; false when the database stayed busy (nothing saved).</param>
+    public EmailItemViewModel(EmailWithAssessment x, Func<IReadOnlyList<(long EmailId, Disposition? Disposition)>, Task<bool>> save)
     {
-        _repo = repo;
+        _save = save;
         Email = x.Email;
         Assessment = x.Assessment;
         Disposition = x.Assessment?.EffectiveDisposition;
@@ -63,12 +64,22 @@ public sealed partial class EmailItemViewModel : ObservableObject
 
     /// <summary>One-click KEEP ⇄ DELETE override; toggling back to the automatic decision (rule, else AI) clears the override.</summary>
     [RelayCommand]
-    private void Toggle()
+    private async Task Toggle()
     {
         if (Assessment is null) return;
         var next = Disposition == Core.Domain.Disposition.Keep ? Core.Domain.Disposition.Delete : Core.Domain.Disposition.Keep;
-        Disposition? stored = next == (Assessment.RuleDisposition ?? Assessment.AiDisposition) ? null : next;
-        _repo.SetOverride(Email.Id, stored);
+        var change = OverrideFor(next);
+        if (await _save([(Email.Id, change)])) Applied(next, change);
+    }
+
+    /// <summary>The override to store for <paramref name="next"/>: none when it equals the automatic decision (rule, else AI).</summary>
+    public Disposition? OverrideFor(Disposition next) =>
+        Assessment is not null && next == (Assessment.RuleDisposition ?? Assessment.AiDisposition) ? null : next;
+
+    /// <summary>Shows a stored override.</summary>
+    public void Applied(Disposition next, Disposition? stored)
+    {
+        if (Assessment is null) return;
         Assessment.OverrideDisposition = stored;
         IsOverridden = stored is not null;
         Disposition = next;
@@ -91,8 +102,12 @@ public sealed partial class ReviewViewModel : ObservableObject
     private readonly AppState _state;
     private readonly IUiDialogs _ui;
 
-    public ObservableCollection<ThreadListItem> Threads { get; } = [];
-    public ICollectionView ThreadsView { get; }
+    private IReadOnlyList<ThreadListItem> _threads = [];
+    private readonly BackgroundLoader _list = new();
+    private readonly BackgroundLoader _detail = new();
+
+    /// <summary>Grouped thread list; replaced as a whole on reload (adding 5000 items one by one regrouped each time).</summary>
+    [ObservableProperty] public partial ICollectionView ThreadsView { get; private set; }
     public ObservableCollection<EmailItemViewModel> Emails { get; } = [];
     public ObservableCollection<string> Exchange { get; } = [];
     public IReadOnlyList<GroupFilterOption> GroupFilterOptions => IngestViewModel.GroupFilterOptions;
@@ -121,10 +136,11 @@ public sealed partial class ReviewViewModel : ObservableObject
 
     /// <summary>Puts the thread in another group by hand; rules never change a manual group afterwards.</summary>
     [RelayCommand]
-    private void ChangeGroup()
+    private async Task ChangeGroup()
     {
         if (Detail is null) return;
-        var rules = _state.Repo.LoadRules();
+        var repo = _state.Repo;
+        var rules = await UiTask.ReadAsync("Review.LoadRules", repo.LoadRules);
         var dialog = new Views.ManualGroupWindow(Detail,
             rules.ClientDomains.Select(c => c.ClientName),
             rules.Projects.Select(p => p.ProjectName),
@@ -133,22 +149,23 @@ public sealed partial class ReviewViewModel : ObservableObject
             Owner = System.Windows.Application.Current?.MainWindow,
         };
         if (dialog.ShowDialog() != true) return;
+        var id = Detail.Id;
         try
         {
             var (group, name, note) = (dialog.Group, dialog.EntityName, dialog.Note);
-            _state.Repo.SetThreadClassification([Detail.Id], group,
-                group == Core.Domain.ThreadGroup.Client ? name : null,
-                group == Core.Domain.ThreadGroup.Project ? name : null,
-                group == Core.Domain.ThreadGroup.Internal ? name : null, note);
+            if (!await UiTask.TryWriteAsync(_ui, Loc.T("ManualGroup.Title"), _state.Workspace, "Review.ChangeGroup", () =>
+                    repo.SetThreadClassification([id], group,
+                        group == Core.Domain.ThreadGroup.Client ? name : null,
+                        group == Core.Domain.ThreadGroup.Project ? name : null,
+                        group == Core.Domain.ThreadGroup.Internal ? name : null, note))) return;
         }
         catch (ArgumentException ex)
         {
             _ui.Error(Loc.T("ManualGroup.Title"), ex.Message);
             return;
         }
-        var id = Detail.Id;
-        Reload();
-        SelectedThread = Threads.FirstOrDefault(t => t.Id == id);
+        await ReloadAsync();
+        SelectedThread = _threads.FirstOrDefault(t => t.Id == id);
         _ui.Info("", Loc.T("ManualGroup.Done"));
     }
     public bool IsManual => Detail?.IsManuallyClassified == true;
@@ -156,14 +173,18 @@ public sealed partial class ReviewViewModel : ObservableObject
 
     /// <summary>Removes the manual classification of the selected thread and applies the rules to it at once.</summary>
     [RelayCommand]
-    private void ClearManual()
+    private async Task ClearManual()
     {
         if (Detail is null) return;
-        _state.Repo.ClearThreadClassification([Detail.Id]);
-        Core.Ingestion.IngestionPipeline.ClassifyThreads(_state.Repo, [Detail.Id], null, CancellationToken.None);
         var id = Detail.Id;
-        Reload();
-        SelectedThread = Threads.FirstOrDefault(t => t.Id == id);
+        var repo = _state.Repo;
+        if (!await UiTask.TryWriteAsync(_ui, Loc.T("ManualGroup.Title"), _state.Workspace, "Review.ClearManual", () =>
+            {
+                repo.ClearThreadClassification([id]);
+                Core.Ingestion.IngestionPipeline.ClassifyThreads(repo, [id], null, CancellationToken.None);
+            })) return;
+        await ReloadAsync();
+        SelectedThread = _threads.FirstOrDefault(t => t.Id == id);
     }
     public bool IsAnalysed => Detail?.ProblemContext is not null;
     /// <summary>Analysed before, then new emails joined the thread: they are not scored yet.</summary>
@@ -174,23 +195,40 @@ public sealed partial class ReviewViewModel : ObservableObject
     {
         _state = state;
         _ui = ui;
-        ThreadsView = CollectionViewSource.GetDefaultView(Threads);
-        ThreadsView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(ThreadListItem.Group)));
-        ThreadsView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(ThreadListItem.EntityName)));
-        // Nested groups render as two header levels (group, then client/project/topic).
+        ThreadsView = MakeView(_threads);
         state.WorkspaceChanged += Reload;
+    }
+
+    /// <summary>Nested groups render as two header levels (group, then client/project/topic).</summary>
+    private static ICollectionView MakeView(IReadOnlyList<ThreadListItem> items)
+    {
+        var view = new ListCollectionView(items as System.Collections.IList ?? items.ToList());
+        view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(ThreadListItem.Group)));
+        view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(ThreadListItem.EntityName)));
+        return view;
     }
 
     partial void OnSelectedGroupFilterChanged(GroupFilterOption value) => Reload();
 
     [RelayCommand]
-    public void Reload()
+    public void Reload() => _list.Start("Review.Reload", LoadList(), ApplyList);
+
+    public Task ReloadAsync() => _list.RunAsync("Review.Reload", LoadList(), ApplyList);
+
+    private Func<IReadOnlyList<ThreadListItem>> LoadList()
     {
-        var items = _state.Repo.QueryThreads(SearchText, SelectedGroupFilter?.Value);
-        Threads.Clear();
-        foreach (var t in items) Threads.Add(t);
+        var (repo, search, group) = (_state.Repo, SearchText, SelectedGroupFilter?.Value);
+        return () => repo.QueryThreads(search, group);
+    }
+
+    private void ApplyList(IReadOnlyList<ThreadListItem> items)
+    {
+        _threads = items;
+        ThreadsView = MakeView(items);
         ListStatus = items.Count >= 5000 ? Loc.T("Review.Truncated") : Loc.F("Review.ThreadCount", items.Count);
     }
+
+    private sealed record ThreadDetail(ThreadRecord? Thread, IReadOnlyList<EmailWithAssessment> Emails, Core.Knowledge.InsightView? Insight);
 
     partial void OnSelectedThreadChanged(ThreadListItem? value)
     {
@@ -200,14 +238,27 @@ public sealed partial class ReviewViewModel : ObservableObject
         Insight = null;
         Detail = null;
         SelectedEmail = null;
-        if (value is null) return;
-        Detail = _state.Repo.GetThread(value.Id);
+        if (value is null) { _detail.Invalidate(); return; }
+        var (repo, id) = (_state.Repo, value.Id);
+        _detail.Start("Review.ThreadDetail",
+            () => new ThreadDetail(repo.GetThread(id), repo.GetThreadEmailsWithAssessments(id), new Core.Knowledge.InsightService(repo).Get(id)),
+            ApplyDetail);
+    }
+
+    private void ApplyDetail(ThreadDetail d)
+    {
+        Detail = d.Thread;
         foreach (var b in AnalysisValidator.ParseExchange(Detail?.ProfessionalExchangeJson)) Exchange.Add(b);
-        foreach (var e in _state.Repo.GetThreadEmailsWithAssessments(value.Id)) Emails.Add(new EmailItemViewModel(_state.Repo, e));
-        Insight = new Core.Knowledge.InsightService(_state.Repo).Get(value.Id);
-        Facts.Clear();
+        foreach (var e in d.Emails) Emails.Add(new EmailItemViewModel(e, SaveOverridesAsync));
+        Insight = d.Insight;
         foreach (var f in Insight?.Facts ?? []) Facts.Add(new FactItem(f));
         SelectedEmail = Emails.FirstOrDefault();
+    }
+
+    private Task<bool> SaveOverridesAsync(IReadOnlyList<(long EmailId, Disposition? Disposition)> changes)
+    {
+        var repo = _state.Repo;
+        return UiTask.TryWriteAsync(_ui, Loc.T("Nav.Review"), _state.Workspace, "Review.SetOverride", () => repo.SetOverrides(changes));
     }
 
     [RelayCommand]
@@ -220,15 +271,18 @@ public sealed partial class ReviewViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void KeepAll() => SetAll(Disposition.Keep);
+    private Task KeepAll() => SetAll(Disposition.Keep);
 
     [RelayCommand]
-    private void DeleteAll() => SetAll(Disposition.Delete);
+    private Task DeleteAll() => SetAll(Disposition.Delete);
 
-    private void SetAll(Disposition d)
+    /// <summary>Every email of the thread at once, in one transaction.</summary>
+    private async Task SetAll(Disposition d)
     {
-        var changed = 0;
-        foreach (var e in Emails.Where(e => e.CanToggle && e.Disposition != d)) { e.ToggleCommand.Execute(null); changed++; }
-        if (changed > 0) _ui.Info("", Loc.F(d == Disposition.Keep ? "Review.KeptAll" : "Review.DeletedAll", changed));
+        var items = Emails.Where(e => e.CanToggle && e.Disposition != d).Select(e => (Item: e, Stored: e.OverrideFor(d))).ToList();
+        if (items.Count == 0) return;
+        if (!await SaveOverridesAsync(items.Select(x => (x.Item.Email.Id, x.Stored)).ToList())) return;
+        foreach (var (item, stored) in items) item.Applied(d, stored);
+        _ui.Info("", Loc.F(d == Disposition.Keep ? "Review.KeptAll" : "Review.DeletedAll", items.Count));
     }
 }

@@ -75,9 +75,13 @@ public sealed partial class SourceListViewModel : ObservableObject
 
     private async Task ReloadAsync()
     {
-        var entries = SourceList.Load(_state.Repo);
+        var repo = _state.Repo;
         var generation = ++_generation;
-        var scan = await Task.Run(() => Scan.Of(entries));
+        var (entries, scan) = await UiTask.ReadAsync("Sources.Reload", () =>
+        {
+            var list = SourceList.Load(repo);
+            return (list, Scan.Of(list));
+        });
         if (generation != _generation) return;   // a newer reload or change is on its way
         _loading = true;
         Rows.Clear();
@@ -108,10 +112,13 @@ public sealed partial class SourceListViewModel : ObservableObject
     private IEnumerable<SourceEntry> Entries() => Rows.Select(r => new SourceEntry(r.Path, r.Enabled));
 
     /// <summary>Stores the list, then re-reads it (rows, counts and summary are refreshed in the background).</summary>
-    private void Save()
+    private void Save() => UiTask.Forget(SaveAsync(Entries().ToList()));
+
+    private async Task SaveAsync(IReadOnlyList<SourceEntry> entries)
     {
-        SourceList.Save(_state.Repo, Entries());
-        Reload();
+        var repo = _state.Repo;
+        await UiTask.TryWriteAsync(_ui, Loc.T("Sources.Title"), _state.Workspace, "Sources.Save", () => SourceList.Save(repo, entries));
+        Reload();   // shows what is stored (also after a refused save)
     }
 
     private void ShowSummary(Scan scan)
@@ -153,8 +160,7 @@ public sealed partial class SourceListViewModel : ObservableObject
             if (known.Add(p)) added.Add(new SourceEntry(p));
         }
         if (added.Count == 0) { _ui.Info("", Loc.T("Sources.NothingAdded")); return; }
-        SourceList.Save(_state.Repo, Entries().Concat(added));
-        Reload();
+        UiTask.Forget(SaveAsync(Entries().Concat(added).ToList()));
     }
 
     [RelayCommand]

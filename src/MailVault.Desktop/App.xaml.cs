@@ -17,6 +17,7 @@ public partial class App : Application
     {
         base.OnStartup(e);
         DispatcherUnhandledException += OnUnhandled;
+        Core.Diagnostics.Perf.UiThreadId = Environment.CurrentManagedThreadId;
         Core.Text.TextNormalizer.EnsureCodePages();
         // Until the main window exists, closing the splash must not end the app.
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
@@ -50,7 +51,11 @@ public partial class App : Application
             state = await Task.Run(() => new AppState(settings));
         }
 
-        SourceListViewModel.MigrateLegacy(state);
+        ConfigurePerf(state);
+        state.WorkspaceChanged += () => ConfigurePerf(state);
+        _monitor = new UiResponsivenessMonitor(Dispatcher);
+
+        await Task.Run(() => SourceListViewModel.MigrateLegacy(state));
         var services = new ServiceCollection();
         services.AddSingleton(settings);
         services.AddSingleton(state);
@@ -78,8 +83,14 @@ public partial class App : Application
         ShutdownMode = ShutdownMode.OnMainWindowClose;
         window.Show();
         splash.Close();
+        // Pages load their data in the background once visible: building the window runs no query.
+        Services.GetRequiredService<MainViewModel>().ActivateCurrent();
         MigrateMcpEntries();
     }
+
+    private UiResponsivenessMonitor? _monitor;
+
+    private static void ConfigurePerf(AppState state) => Core.Diagnostics.Perf.Configure(state.Workspace.LogsRoot, "desktop");
 
     /// <summary>
     /// After the rename to Mail Vault MCP, AI tools may still start the old "mailvault" server (mailvault.exe, removed by the
@@ -109,6 +120,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _monitor?.Dispose();
         (Services as IDisposable)?.Dispose();
         base.OnExit(e);
     }

@@ -16,6 +16,8 @@ public sealed partial class EvidenceViewModel : ObservableObject
 {
     private readonly AppState _state;
     private readonly IUiDialogs _ui;
+    private readonly BackgroundLoader _holds = new();
+    private readonly BackgroundLoader _emails = new();
 
     public ObservableCollection<HoldInfo> Holds { get; } = [];
     public ObservableCollection<HeldEmail> HeldEmails { get; } = [];
@@ -36,50 +38,62 @@ public sealed partial class EvidenceViewModel : ObservableObject
         _state = state;
         _ui = ui;
         state.WorkspaceChanged += Refresh;
-        Refresh();
     }
 
     private HoldService Service => new(_state.Repo);
 
     [RelayCommand]
-    public void Refresh()
+    public void Refresh() => UiTask.Forget(RefreshAsync());
+
+    public Task RefreshAsync()
     {
-        var keep = SelectedHold?.Id;
-        Holds.Clear();
-        foreach (var h in Service.List()) Holds.Add(h);
-        SelectedHold = Holds.FirstOrDefault(h => h.Id == keep) ?? Holds.FirstOrDefault();
+        var svc = Service;
+        return _holds.RunAsync("Evidence.Refresh", () => svc.List(), list =>
+        {
+            var keep = SelectedHold?.Id;
+            Holds.Clear();
+            foreach (var h in list) Holds.Add(h);
+            SelectedHold = Holds.FirstOrDefault(h => h.Id == keep) ?? Holds.FirstOrDefault();
+        });
     }
 
     partial void OnSelectedHoldChanged(HoldInfo? value)
     {
         HeldEmails.Clear();
-        if (value is null) return;
-        foreach (var e in Service.Emails(value.Id, 2000)) HeldEmails.Add(e);
+        if (value is null) { _emails.Invalidate(); return; }
+        var (svc, id) = (Service, value.Id);
+        _emails.Start("Evidence.HeldEmails", () => svc.Emails(id, 2000), list =>
+        {
+            foreach (var e in list) HeldEmails.Add(e);
+        });
     }
 
     [RelayCommand]
-    private void Create()
+    private async Task Create()
     {
         try
         {
-            var h = Service.Create(NewName, NewMatter, NewReason);
+            var (svc, name, matter, reason) = (Service, NewName, NewMatter, NewReason);
+            var h = await UiTask.WriteAsync("Evidence.Create", () => svc.Create(name, matter, reason));
             NewName = NewMatter = NewReason = "";
-            Refresh();
-            SelectedHold = Holds.First(x => x.Id == h.Id);
+            await RefreshAsync();
+            SelectedHold = Holds.FirstOrDefault(x => x.Id == h.Id);
             _ui.Info("", Loc.F("Evidence.Created", h.Name));
         }
+        catch (Exception ex) when (Core.Data.SqliteBusy.IsBusy(ex)) { UiTask.ShowBusy(_ui, Loc.T("Evidence.Title"), _state.Workspace, ex); }
         catch (ArgumentException ex) { _ui.Error(Loc.T("Evidence.Title"), ex.Message); }
     }
 
     [RelayCommand]
-    private void Release()
+    private async Task Release()
     {
         if (SelectedHold is not { IsOpen: true } h) return;
         if (string.IsNullOrWhiteSpace(ReleaseReason)) { _ui.Error(Loc.T("Evidence.Title"), Loc.T("Evidence.ReasonRequired")); return; }
         if (!_ui.Confirm(Loc.T("Evidence.ReleaseTitle"), Loc.F("Evidence.ReleaseConfirm", h.Name, h.Emails))) return;
-        Service.Release(h.Id, ReleaseReason);
+        var (svc, reason) = (Service, ReleaseReason);
+        if (!await UiTask.TryWriteAsync(_ui, Loc.T("Evidence.Title"), _state.Workspace, "Evidence.Release", () => svc.Release(h.Id, reason))) return;
         ReleaseReason = "";
-        Refresh();
+        await RefreshAsync();
     }
 
     [RelayCommand]
@@ -100,7 +114,7 @@ public sealed partial class EvidenceViewModel : ObservableObject
             Status = Loc.F("Evidence.Exported", r.Emails, r.Missing, r.ManifestSha256);
             if (r.ChangedSinceStored > 0) _ui.Error(Loc.T("Evidence.Title"), Loc.F("Evidence.ChangedWarning", r.ChangedSinceStored));
             _ui.OpenPath(r.Folder);
-            Refresh();
+            await RefreshAsync();
         }
         catch (WorkspaceBusyException ex) { _ui.Error(Loc.T("Evidence.Title"), Loc.F("Common.WorkspaceBusy", ex.Holder)); Status = ""; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)

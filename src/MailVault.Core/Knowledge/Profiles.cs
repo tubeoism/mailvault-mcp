@@ -74,6 +74,7 @@ public sealed partial class ProfileService(Repository repo)
 
     public IReadOnlyList<ProfileCandidate> Candidates(string? kind = null)
     {
+        using var perfScope = Diagnostics.Perf.Measure("ProfileService.Candidates");
         ProfileKind? only = string.IsNullOrWhiteSpace(kind) ? null : ParseKind(kind);
         var list = new List<ProfileCandidate>();
         using var c = repo.Db.Open();

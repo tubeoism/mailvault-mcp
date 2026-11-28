@@ -56,6 +56,8 @@
     <sys:String x:Key="Common.Cancel">Cancel</sys:String>
     <sys:String x:Key="Common.Refresh">Refresh</sys:String>
     <sys:String x:Key="Common.WorkspaceBusy">The working folder is in use by another session ({0}). Wait for it to finish, then try again.</sys:String>
+    <sys:String x:Key="Common.DbBusy">The workspace database is being written by another session (for example an AI assistant running a job). Nothing was saved; try again in a few minutes.</sys:String>
+    <sys:String x:Key="Common.Loading">Loading data</sys:String>
     <sys:String x:Key="Common.Progress">Progress</sys:String>
     <sys:String x:Key="Filter.AllGroups">All groups</sys:String>
     <sys:String x:Key="Group.Client">Client</sys:String>
@@ -296,6 +298,7 @@
     <sys:String x:Key="Export.PurgePending">{0:N0} threads are not analysed yet. Purge the emails already flagged DELETE anyway?</sys:String>
     <sys:String x:Key="Export.PurgeConfirmTitle">Confirm workspace clean-up</sys:String>
     <sys:String x:Key="Export.PurgeConfirm" xml:space="preserve">This permanently deletes {0:N0} .eml files flagged DELETE from:&#10;{1}&#10;&#10;Source .pst files are NOT changed. Export the reports (Disposition_Audit_Log.xlsx) first. This cannot be undone. Continue?</sys:String>
+    <sys:String x:Key="Export.Purging">Backing up the database and removing DELETE emails… This can take a few minutes for a large archive.</sys:String>
     <sys:String x:Key="Export.Purged">Removed {0:N0} emails from the workspace.</sys:String>
 
     <!-- Overview, AI assistant, guided skills -->

@@ -1,0 +1,173 @@
+using System.Diagnostics;
+using Dapper;
+using MailVault.Core;
+using MailVault.Core.Data;
+using MailVault.Core.Diagnostics;
+using MailVault.Core.Domain;
+using MailVault.Core.Ingestion;
+using Microsoft.Data.Sqlite;
+
+namespace MailVault.Tests.Data;
+
+/// <summary>Perf is process-wide state: these tests do not run in parallel with each other.</summary>
+[CollectionDefinition(nameof(PerfState), DisableParallelization = true)]
+public sealed class PerfState;
+
+[Collection(nameof(PerfState))]
+public class PerfTests
+{
+    [Fact]
+    public void Slow_scopes_are_logged_with_their_path_and_fast_ones_are_not()
+    {
+        using var ws = new TempWorkspace();
+        var oldSlow = Perf.SlowMs;
+        Perf.SlowMs = 50;
+        Perf.Configure(ws.Workspace.LogsRoot, "test");
+        try
+        {
+            using (Perf.Measure("perftest-fast")) { }
+            using (Perf.Measure("perftest-outer"))
+            using (var inner = Perf.Measure("perftest-slow"))
+            {
+                inner.Note("rows=3");
+                Thread.Sleep(80);
+            }
+            var log = string.Concat(Directory.GetFiles(ws.Workspace.LogsRoot, "perf_*.log").Select(File.ReadAllText));
+            Assert.DoesNotContain("perftest-fast", log);
+            Assert.Contains("test bg ", log);
+            Assert.Contains("perftest-outer > perftest-slow [rows=3]", log);
+        }
+        finally
+        {
+            Perf.SlowMs = oldSlow;
+            Perf.Configure(null, "app");
+        }
+    }
+
+    [Fact]
+    public void The_scope_running_on_the_ui_thread_is_visible_to_the_monitor()
+    {
+        Perf.UiThreadId = Environment.CurrentManagedThreadId;
+        try
+        {
+            Assert.Null(Perf.CurrentUiScope);
+            using (Perf.Measure("perftest-page"))
+            {
+                using (Perf.Measure("perftest-query"))
+                    Assert.Equal("perftest-page > perftest-query", Perf.CurrentUiScope);
+                Assert.Equal("perftest-page", Perf.CurrentUiScope);
+            }
+            Assert.Null(Perf.CurrentUiScope);
+            // Work on another thread never shows up as the UI scope.
+            string? seen = "unset";
+            var other = new Thread(() => { using var _ = Perf.Measure("perftest-background"); seen = Perf.CurrentUiScope; });
+            other.Start();
+            other.Join();
+            Assert.Null(seen);
+        }
+        finally { Perf.UiThreadId = null; }
+    }
+}
+
+public class BusyLimitTests
+{
+    [Fact]
+    public async Task A_limited_write_gives_up_within_seconds_while_another_session_holds_the_lock()
+    {
+        using var ws = new TempWorkspace();
+        var id = ws.Repo.UpsertSource(Path.Combine(ws.Root, "a.pst"), 1, DateTime.UtcNow);
+        using var holder = new StateDatabase(ws.Workspace.DatabasePath).Open();
+        using var tx = holder.BeginTransaction();
+        holder.Execute("UPDATE sources SET total_items=1", transaction: tx);
+
+        var sw = Stopwatch.StartNew();
+        var ex = await Assert.ThrowsAsync<SqliteException>(() => Task.Run(() =>
+        {
+            using var limit = SqliteBusy.Limit(TimeSpan.FromSeconds(1));
+            ws.Repo.SetSourceStatus(id, "running");
+        }));
+        Assert.True(SqliteBusy.IsBusy(ex));
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(15), $"waited {sw.Elapsed}");   // not the 60 s timeout + 3 min retries
+        tx.Rollback();
+
+        ws.Repo.SetSourceStatus(id, "running");   // the limit applied only inside its scope
+        Assert.Equal("running", ws.Repo.GetSources().Single().Status);
+        Assert.Null(SqliteBusy.CurrentLimit);
+    }
+}
+
+public class StatisticsIndexTests
+{
+    private static readonly DateTime T = new(2025, 3, 1, 8, 0, 0, DateTimeKind.Utc);
+
+    private static List<string> Plan(TempWorkspace ws, string sql, object? args = null)
+    {
+        using var c = ws.Repo.Db.Open();
+        return c.Query<(long, long, long, string Detail)>("EXPLAIN QUERY PLAN " + sql, args).Select(r => r.Detail).ToList();
+    }
+
+    [Theory]
+    [InlineData("SELECT COUNT(*) FROM assessments WHERE COALESCE(override_disposition, rule_disposition, ai_disposition)=0", "ix_assess_disp")]
+    [InlineData("SELECT COUNT(*) FROM assessments a WHERE a.thread_id=1 AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition)=1", "ix_assess_disp")]
+    [InlineData("SELECT COUNT(*) FROM emails e WHERE e.purged = 0 AND e.eml_path IS NOT NULL AND e.attachment_count > 0", "ix_emails_attach")]
+    [InlineData("SELECT status, COUNT(*) FROM attachment_texts GROUP BY status", "ix_att_texts_status")]
+    [InlineData("SELECT t.client_name, COUNT(*), MAX(t.last_sent_utc) FROM threads t WHERE t.client_name IS NOT NULL AND t.client_name <> '' GROUP BY t.client_name COLLATE NOCASE", "ix_threads_client")]
+    public void Statistics_read_only_covering_indexes(string sql, string index)
+    {
+        using var ws = new TempWorkspace();
+        var plan = Plan(ws, sql);
+        Assert.Contains(plan, p => p.Contains("COVERING INDEX " + index, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Progress_queries_never_scan_whole_rows_of_large_tables()
+    {
+        using var ws = new TempWorkspace();
+        string[] queries =
+        [
+            "SELECT COUNT(*) FROM emails e JOIN attachment_scans s ON s.email_id = e.id AND s.version = 'v' WHERE e.purged = 0 AND e.eml_path IS NOT NULL AND e.attachment_count > 0",
+            "SELECT COUNT(*) FROM threads t WHERE t.analysis_status = 2 AND EXISTS (SELECT 1 FROM assessments a WHERE a.thread_id = t.id AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition) = 0)",
+        ];
+        foreach (var q in queries)
+        {
+            var plan = Plan(ws, q);
+            Assert.DoesNotContain(plan, p => p is "SCAN emails" or "SCAN e" or "SCAN assessments" or "SCAN a" or "SCAN attachment_texts");
+        }
+    }
+
+    [Fact]
+    public async Task Overrides_saved_together_count_like_the_final_decision()
+    {
+        using var ws = new TempWorkspace();
+        var path = Path.Combine(ws.Root, "a.pst");
+        File.WriteAllText(path, "x");
+        var f = new FakeMailSourceFactory();
+        f.Sources[path] = new FakeMailSource(path, new()
+        {
+            ["Inbox"] =
+            [
+                Mail.Msg("1", "Báo giá", "an@acmefirm.com", "ke.toan@abc.com.vn", T, "Gửi báo giá.", "<m1@f>"),
+                Mail.Msg("2", "RE: Báo giá", "ke.toan@abc.com.vn", "an@acmefirm.com", T.AddHours(1), "Đã nhận.", "<m2@f>", "<m1@f>"),
+                Mail.Msg("3", "RE: Báo giá", "an@acmefirm.com", "ke.toan@abc.com.vn", T.AddHours(2), "Cảm ơn.", "<m3@f>", "<m2@f>"),
+            ],
+        });
+        var p = new IngestionPipeline(ws.Repo, ws.Workspace, f);
+        await p.IngestAsync([path], null, null, CancellationToken.None);
+        p.BuildThreads(null);
+        p.Classify(null, CancellationToken.None);
+        var threadId = ws.Repo.QueryThreads().Single().Id;
+        ws.Repo.SaveAnalysis(threadId, "Báo giá", "[]", "fake",
+            [new EmailAssessment { EmailId = 1, RetentionScore = 4, AiDisposition = Disposition.Keep, Rationale = "offer" },
+             new EmailAssessment { EmailId = 2, RetentionScore = 1, AiDisposition = Disposition.Delete, Rationale = "ack" },
+             new EmailAssessment { EmailId = 3, RetentionScore = 1, AiDisposition = Disposition.Delete, Rationale = "thanks" }]);
+
+        ws.Repo.SetOverrides([(2, Disposition.Keep), (3, Disposition.Keep)]);
+
+        var stats = ws.Repo.GetStats();
+        Assert.Equal(3, stats.Keep);
+        Assert.Equal(0, stats.Delete);
+        var thread = ws.Repo.QueryThreads().Single();
+        Assert.Equal(3, thread.KeepCount);
+        Assert.Equal(2, ws.Repo.GetAuditLog().Count(a => a.Action == "override"));
+    }
+}

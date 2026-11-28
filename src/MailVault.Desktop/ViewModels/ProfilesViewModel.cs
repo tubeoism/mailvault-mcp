@@ -25,6 +25,10 @@ public sealed partial class ProfilesViewModel : ObservableObject
 {
     private readonly AppState _state;
     private readonly IUiDialogs _ui;
+    private readonly BackgroundLoader _page = new();
+    private readonly BackgroundLoader _list = new();
+    private readonly BackgroundLoader _profile = new();
+    private IReadOnlyList<ProfileCandidate> _candidates = [];
 
     public sealed record Option(string Value, string Label);
 
@@ -53,36 +57,64 @@ public sealed partial class ProfilesViewModel : ObservableObject
         _state = state;
         _ui = ui;
         state.WorkspaceChanged += Refresh;
-        Refresh();
     }
 
     partial void OnKindChanged(string value) => Load();
-    partial void OnFilterChanged(string value) => Load();
+    /// <summary>Typing filters the loaded list in memory (no query per keystroke).</summary>
+    partial void OnFilterChanged(string value) => ApplyFilter();
 
     [RelayCommand]
-    public void Refresh()
+    public void Refresh() => UiTask.Forget(RefreshAsync());
+
+    public async Task RefreshAsync()
     {
-        var p = new InsightService(_state.Repo).Progress();
-        InsightProgress = Loc.F("Profiles.InsightProgress", p.Done, p.Eligible);
-        ServiceLines.Clear();
-        foreach (var s in new ServiceLineService(_state.Repo).List()) ServiceLines.Add(s);
+        var repo = _state.Repo;
+        await _page.RunAsync("Profiles.Refresh",
+            () => (new InsightService(repo).Progress(), new ServiceLineService(repo).List()),
+            d =>
+            {
+                InsightProgress = Loc.F("Profiles.InsightProgress", d.Item1.Done, d.Item1.Eligible);
+                ServiceLines.Clear();
+                foreach (var s in d.Item2) ServiceLines.Add(s);
+            });
         Load();
     }
 
     private void Load()
     {
+        var (repo, kind) = (_state.Repo, Kind);
+        _list.Start("Profiles.Candidates", () => new ProfileService(repo).Candidates(kind), c =>
+        {
+            _candidates = c;
+            ApplyFilter();
+        });
+    }
+
+    private void ApplyFilter()
+    {
         var keep = Selected?.Name;
+        var filter = Filter.Trim();
         Items.Clear();
-        foreach (var c in new ProfileService(_state.Repo).Candidates(Kind)
-                     .Where(c => string.IsNullOrWhiteSpace(Filter) || c.Name.Contains(Filter.Trim(), StringComparison.OrdinalIgnoreCase)))
+        foreach (var c in _candidates.Where(c => filter.Length == 0 || c.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)))
             Items.Add(new ProfileItem { Candidate = c });
         Selected = Items.FirstOrDefault(i => i.Name == keep);
     }
 
     partial void OnSelectedChanged(ProfileItem? value)
     {
-        Profile = value is null ? null : new ProfileService(_state.Repo).Get(value.Candidate.Kind, value.Name);
-        ProfileText = Profile is null ? "" : ProfileService.ToMarkdown(Profile, "");
+        if (value is null)
+        {
+            _profile.Invalidate();
+            Profile = null;
+            ProfileText = "";
+            return;
+        }
+        var (repo, kind, name) = (_state.Repo, value.Candidate.Kind, value.Name);
+        _profile.Start("Profiles.Get", () => new ProfileService(repo).Get(kind, name), p =>
+        {
+            Profile = p;
+            ProfileText = p is null ? "" : ProfileService.ToMarkdown(p, "");
+        });
     }
 
     [RelayCommand]
@@ -95,12 +127,13 @@ public sealed partial class ProfilesViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void Export()
+    private async Task Export()
     {
         if (Selected is null || Profile is null) return;
         try
         {
-            var path = new ProfileService(_state.Repo).Export(Selected.Candidate.Kind, Selected.Name, Path.Combine(_state.Workspace.OutputRoot, "Profiles"));
+            var (svc, kind, name, folder) = (new ProfileService(_state.Repo), Selected.Candidate.Kind, Selected.Name, Path.Combine(_state.Workspace.OutputRoot, "Profiles"));
+            var path = await UiTask.ReadAsync("Profiles.Export", () => svc.Export(kind, name, folder));
             _ui.OpenPath(path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
@@ -117,39 +150,47 @@ public sealed partial class ProfilesViewModel : ObservableObject
         LineKeywords = value.Keywords;
     }
 
+    /// <summary>Saving a service line re-applies its keywords to every thread: done in the background.</summary>
     [RelayCommand]
-    private void SaveLine()
+    private async Task SaveLine()
     {
         try
         {
-            new ServiceLineService(_state.Repo).Upsert(LineName, LineKeywords, SelectedLine?.Name == LineName.Trim() ? SelectedLine.FolderKeywords : null, null);
+            var svc = new ServiceLineService(_state.Repo);
+            var (name, keywords, folders) = (LineName, LineKeywords, SelectedLine?.Name == LineName.Trim() ? SelectedLine.FolderKeywords : null);
+            if (!await UiTask.TryWriteAsync(_ui, Loc.T("Profiles.LinesTitle"), _state.Workspace, "Profiles.SaveLine",
+                    () => svc.Upsert(name, keywords, folders, null))) return;
             LineName = LineKeywords = "";
             SelectedLine = null;
-            Refresh();
+            await RefreshAsync();
         }
         catch (ArgumentException ex) { _ui.Error(Loc.T("Profiles.LinesTitle"), ex.Message); }
     }
 
     [RelayCommand]
-    private void RemoveLine()
+    private async Task RemoveLine()
     {
         if (SelectedLine is not { } s) return;
         if (!_ui.Confirm(Loc.T("Profiles.LinesTitle"), Loc.F("Profiles.RemoveLineConfirm", s.Name, s.Threads))) return;
-        new ServiceLineService(_state.Repo).Remove(s.Name);
+        var svc = new ServiceLineService(_state.Repo);
+        if (!await UiTask.TryWriteAsync(_ui, Loc.T("Profiles.LinesTitle"), _state.Workspace, "Profiles.RemoveLine", () => svc.Remove(s.Name))) return;
         SelectedLine = null;
         LineName = LineKeywords = "";
-        Refresh();
+        await RefreshAsync();
     }
 
     [RelayCommand]
-    private void AddSuggested()
+    private async Task AddSuggested()
     {
-        var existing = new ServiceLineService(_state.Repo).Names().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var svc = new ServiceLineService(_state.Repo);
+        var existing = (await UiTask.ReadAsync("Profiles.LineNames", svc.Names)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var add = ServiceLineService.Suggested.Where(s => !existing.Contains(s.Name)).ToList();
         if (add.Count == 0) { _ui.Info("", Loc.T("Profiles.SuggestedNone")); return; }
         if (!_ui.Confirm(Loc.T("Profiles.LinesTitle"), Loc.F("Profiles.SuggestedConfirm", string.Join("\n", add.Select(a => $"• {a.Name}: {a.Keywords}"))))) return;
-        var svc = new ServiceLineService(_state.Repo);
-        foreach (var (name, keywords) in add) svc.Upsert(name, keywords, null, null);
-        Refresh();
+        if (!await UiTask.TryWriteAsync(_ui, Loc.T("Profiles.LinesTitle"), _state.Workspace, "Profiles.AddSuggested", () =>
+            {
+                foreach (var (name, keywords) in add) svc.Upsert(name, keywords, null, null);
+            })) return;
+        await RefreshAsync();
     }
 }
