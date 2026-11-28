@@ -1,0 +1,79 @@
+using System.Text.Json;
+
+namespace MailVault.Core;
+
+/// <summary>
+/// Location of the per-user settings file shared by the desktop app (which writes it) and the CLI / MCP server (which read
+/// the workspace folder from it): <c>%LOCALAPPDATA%\mailvault-mcp\settings.json</c>. The folder can be redirected with the
+/// <c>MAILVAULT_SETTINGS_DIR</c> environment variable (tests, first-run checks). Uninstalling never deletes it, so a later
+/// install reuses the previous workspace.
+/// </summary>
+public sealed class UserSettingsFile(string folder, string? legacyFolder = null)
+{
+    public const string FolderName = "mailvault-mcp";
+    public const string FileName = "settings.json";
+
+    /// <summary>Folder used before the rename to Mail Vault MCP.</summary>
+    public const string LegacyFolderName = "MailVault";
+
+    public string Folder { get; } = folder;
+    public string Path => System.IO.Path.Combine(Folder, FileName);
+    public string? LegacyPath => legacyFolder is null ? null : System.IO.Path.Combine(legacyFolder, FileName);
+
+    public static UserSettingsFile Current()
+    {
+        var overridden = Environment.GetEnvironmentVariable("MAILVAULT_SETTINGS_DIR");
+        if (!string.IsNullOrWhiteSpace(overridden)) return new UserSettingsFile(overridden.Trim());
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        return new UserSettingsFile(System.IO.Path.Combine(local, FolderName), System.IO.Path.Combine(local, LegacyFolderName));
+    }
+
+    public bool Exists => File.Exists(Path);
+
+    /// <summary>
+    /// Adopts the settings file of the pre-rename app once: copies it to the new folder, then deletes the old file (and the
+    /// old folder when nothing else is left in it). Returns true when a file was migrated.
+    /// </summary>
+    public bool MigrateLegacy()
+    {
+        if (Exists || LegacyPath is not { } old || !File.Exists(old)) return false;
+        try
+        {
+            Directory.CreateDirectory(Folder);
+            File.Copy(old, Path);
+            File.Delete(old);
+            var dir = System.IO.Path.GetDirectoryName(old)!;
+            if (Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// The workspace folder saved by the desktop app (the pre-rename file is read when the app has not migrated it yet), or
+    /// null when there is none (no file, unreadable, empty).
+    /// </summary>
+    public string? ReadWorkspaceFolder() =>
+        ReadWorkspaceFolder(Path) ?? (Exists || LegacyPath is null ? null : ReadWorkspaceFolder(LegacyPath));
+
+    private static string? ReadWorkspaceFolder(string file)
+    {
+        try
+        {
+            if (!File.Exists(file)) return null;
+            using var doc = JsonDocument.Parse(File.ReadAllText(file));
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("WorkspaceFolder", out var p) && p.ValueKind == JsonValueKind.String
+                && !string.IsNullOrWhiteSpace(p.GetString())
+                ? p.GetString()
+                : null;
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+}

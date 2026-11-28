@@ -1,0 +1,100 @@
+using MailVault.Core;
+using MailVault.Core.Data;
+
+namespace MailVault.Tests.Setup;
+
+public sealed class WorkspaceMoverTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "mailvault-move-tests", Guid.NewGuid().ToString("N"));
+    private readonly TempWorkspace _ws = new();
+    private const string Eml = "From: an@acmefirm.com\r\n\r\nHello";
+
+    public WorkspaceMoverTests()
+    {
+        Directory.CreateDirectory(_root);
+        Directory.CreateDirectory(Path.Combine(_ws.Root, "store", "2024"));
+        File.WriteAllText(Path.Combine(_ws.Root, "store", "2024", "a.eml"), Eml);
+        Directory.CreateDirectory(Path.Combine(_ws.Root, "Output"));
+        _ws.Repo.SetSetting("ai.threshold", "4");
+    }
+
+    public void Dispose()
+    {
+        _ws.Dispose();
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        try { Directory.Delete(_root, true); } catch (IOException) { }
+    }
+
+    private static Repository Open(string folder)
+    {
+        var db = new StateDatabase(Path.Combine(folder, StateDatabase.FileName));
+        db.Migrate();
+        return new Repository(db);
+    }
+
+    [Fact]
+    public void Move_copies_everything_verifies_and_deletes_the_old_folder()
+    {
+        var to = Path.Combine(_root, "new");
+        var seen = new List<WorkspaceMoveProgress>();
+        var r = WorkspaceMover.Transfer(_ws.Root, to, WorkspaceMoveMode.Move, [], new SyncProgress(seen.Add));
+
+        Assert.False(r.OldFolderKept);
+        Assert.False(Directory.Exists(_ws.Root));
+        Assert.Equal(Eml, File.ReadAllText(Path.Combine(to, "store", "2024", "a.eml")));
+        Assert.True(Directory.Exists(Path.Combine(to, "Output")));
+        Assert.Equal("4", Open(to).GetSetting("ai.threshold"));
+        Assert.Equal(r.Files, seen[^1].FilesTotal);
+        Assert.Equal(seen[^1].BytesTotal, seen[^1].BytesDone);
+    }
+
+    [Fact]
+    public void Copy_keeps_the_old_folder()
+    {
+        var to = Path.Combine(_root, "copy");
+        WorkspaceMover.Transfer(_ws.Root, to, WorkspaceMoveMode.Copy, []);
+        Assert.True(File.Exists(Path.Combine(_ws.Root, "store", "2024", "a.eml")));
+        Assert.True(File.Exists(Path.Combine(to, "store", "2024", "a.eml")));
+        Assert.Equal("4", Open(to).GetSetting("ai.threshold"));
+    }
+
+    [Fact]
+    public void Target_must_be_empty_outside_the_workspace_and_outside_the_sources()
+    {
+        var full = Path.Combine(_root, "full");
+        Directory.CreateDirectory(full);
+        File.WriteAllText(Path.Combine(full, "x.txt"), "x");
+        Assert.Equal(WorkspaceMoveError.NotEmpty,
+            Assert.Throws<WorkspaceMoveException>(() => WorkspaceMover.Validate(_ws.Root, full, [], WorkspaceMoveMode.Move)).Reason);
+        Assert.Equal(WorkspaceMoveError.Nested,
+            Assert.Throws<WorkspaceMoveException>(() => WorkspaceMover.Validate(_ws.Root, Path.Combine(_ws.Root, "sub"), [], WorkspaceMoveMode.Copy)).Reason);
+        Assert.Equal(WorkspaceMoveError.SameFolder,
+            Assert.Throws<WorkspaceMoveException>(() => WorkspaceMover.Validate(_ws.Root, _ws.Root, [], WorkspaceMoveMode.Move)).Reason);
+
+        var source = Path.Combine(_root, "pst");
+        var ex = Assert.Throws<InvalidOperationException>(() =>
+            WorkspaceMover.Validate(_ws.Root, Path.Combine(source, "ws"), [source], WorkspaceMoveMode.OpenOnly));
+        Assert.IsNotType<WorkspaceMoveException>(ex);
+
+        // A non-empty folder can still be opened as is; nothing is copied.
+        Assert.Equal(0, WorkspaceMover.Transfer(_ws.Root, full, WorkspaceMoveMode.OpenOnly, []).Files);
+        Assert.True(File.Exists(Path.Combine(_ws.Root, "store", "2024", "a.eml")));
+    }
+
+    [Fact]
+    public void Cancelled_copy_leaves_the_old_folder_and_no_partial_target()
+    {
+        var to = Path.Combine(_root, "cancel");
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        Assert.ThrowsAny<OperationCanceledException>(() => WorkspaceMover.Transfer(_ws.Root, to, WorkspaceMoveMode.Move, [], null, cts.Token));
+        Assert.True(File.Exists(Path.Combine(_ws.Root, "store", "2024", "a.eml")));
+        Assert.False(Directory.Exists(to));
+    }
+
+    /// <summary>Progress&lt;T&gt; posts to the thread pool; the test needs the reports synchronously.</summary>
+    private sealed class SyncProgress(Action<WorkspaceMoveProgress> report) : IProgress<WorkspaceMoveProgress>
+    {
+        public void Report(WorkspaceMoveProgress value) => report(value);
+    }
+}

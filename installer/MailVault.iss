@@ -1,9 +1,11 @@
-; Mail Vault CLI — Inno Setup script
+; Mail Vault MCP — Inno Setup script
 ; Built by build.bat:  ISCC.exe /DMyAppVersion=0.1.0[-dev.N] /DMyFileVersion=0.1.0.N /DPublishDir=... /DOutputDir=... installer\MailVault.iss
 ; Installs per-user by default (no admin rights needed); "Install for all users" is offered in the wizard.
 ; The executables are framework-dependent: the .NET 10 Desktop Runtime (x64) is detected and, if missing, downloaded from
 ; Microsoft and installed (that step alone asks for elevation). /SKIPRUNTIME=1 skips the check (offline / managed PCs).
-; Uninstalling never deletes user data: settings (%LOCALAPPDATA%\MailVault), workspaces, extracted emails or exports.
+; Uninstalling never deletes user data: settings (%LOCALAPPDATA%\mailvault-mcp), workspaces, extracted emails or exports.
+; Installing removes the earlier "Mail Vault CLI" product (other AppId) first: its uninstaller is run silently, then any
+; leftovers (program folder, PATH entry, shortcuts, uninstall key) are cleaned. User data is kept.
 
 #ifndef MyAppVersion
   #define MyAppVersion "0.0.0"
@@ -18,17 +20,20 @@
   #define OutputDir "..\artifacts\installer"
 #endif
 
-#define MyAppName "Mail Vault CLI"
-; Desktop exe must differ from mailvault.exe: Windows file names are case-insensitive and both install into {app}.
-#define MyAppExeName "MailVaultApp.exe"
-#define MyCliExeName "mailvault.exe"
-#define MyAppPublisher "Mail Vault CLI"
+#define MyAppName "Mail Vault MCP"
+; Desktop app = mailvault.exe, CLI + MCP server = mailvault-mcp.exe (both in {app}).
+#define MyAppExeName "mailvault.exe"
+#define MyCliExeName "mailvault-mcp.exe"
+#define MyAppPublisher "Mail Vault MCP"
+; The product before the rename (Mail Vault CLI, up to 0.5.x): removed before this one is installed.
+#define LegacyAppId "{7C4E2B8A-3F1D-4E6B-9A52-5D8C1F0E7B34}"
+#define LegacyAppName "Mail Vault CLI"
 #define DotNetChannel "10.0"
 #define DotNetRuntimeUrl "https://aka.ms/dotnet/10.0/windowsdesktop-runtime-win-x64.exe"
 #define DotNetRuntimePage "https://dotnet.microsoft.com/download/dotnet/10.0"
 
 [Setup]
-AppId={{7C4E2B8A-3F1D-4E6B-9A52-5D8C1F0E7B34}
+AppId={{00F21084-F4E6-4F9D-BAD8-906A5713DA6B}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppVerName={#MyAppName} {#MyAppVersion}
@@ -42,7 +47,8 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 OutputDir={#OutputDir}
-OutputBaseFilename=MailVault-CLI-Setup-{#MyAppVersion}-x64
+OutputBaseFilename=MailVault-MCP-Setup-{#MyAppVersion}-x64
+CloseApplications=yes
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
@@ -64,7 +70,7 @@ Name: "vietnamese"; MessagesFile: "Vietnamese.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
-Name: "addtopath"; Description: "Add the 'mailvault' command-line tool to PATH"; GroupDescription: "Command line:"
+Name: "addtopath"; Description: "Add the 'mailvault-mcp' command-line tool to PATH"; GroupDescription: "Command line:"
 
 [Files]
 Source: "{#PublishDir}\desktop\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -81,6 +87,172 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent; Check: HasDesktopRuntime
 
 [Code]
+{ ---------------------------------------------------------------- PATH handling }
+const
+  UserEnvKey = 'Environment';
+  SystemEnvKey = 'SYSTEM\CurrentControlSet\Control\Session Manager\Environment';
+
+function EnvRoot(): Integer;
+begin
+  if IsAdminInstallMode then Result := HKEY_LOCAL_MACHINE else Result := HKEY_CURRENT_USER;
+end;
+
+function EnvKey(): String;
+begin
+  if IsAdminInstallMode then Result := SystemEnvKey else Result := UserEnvKey;
+end;
+
+function PathContains(const Paths, Dir: String): Boolean;
+begin
+  Result := Pos(';' + Uppercase(Dir) + ';', ';' + Uppercase(Paths) + ';') > 0;
+end;
+
+procedure AddToPath(const Dir: String);
+var
+  Paths: String;
+begin
+  if not RegQueryStringValue(EnvRoot(), EnvKey(), 'Path', Paths) then Paths := '';
+  if PathContains(Paths, Dir) then Exit;
+  if (Paths <> '') and (Copy(Paths, Length(Paths), 1) <> ';') then Paths := Paths + ';';
+  RegWriteExpandStringValue(EnvRoot(), EnvKey(), 'Path', Paths + Dir);
+end;
+
+{ Removes Dir (with or without a trailing backslash) from the Path value under Root\Key. }
+procedure RemoveFromPathIn(const Root: Integer; const Key, Dir: String);
+var
+  Paths, D: String;
+  P: Integer;
+begin
+  if not RegQueryStringValue(Root, Key, 'Path', Paths) then Exit;
+  D := RemoveBackslashUnlessRoot(Dir);
+  Paths := ';' + Paths + ';';
+  P := Pos(';' + Uppercase(D) + '\;', Uppercase(Paths));
+  if P > 0 then Delete(Paths, P, Length(D) + 2)
+  else
+  begin
+    P := Pos(';' + Uppercase(D) + ';', Uppercase(Paths));
+    if P = 0 then Exit;
+    Delete(Paths, P, Length(D) + 1);
+  end;
+  Paths := Copy(Paths, 2, Length(Paths) - 2);
+  RegWriteExpandStringValue(Root, Key, 'Path', Paths);
+end;
+
+procedure RemoveFromPath(const Dir: String);
+begin
+  RemoveFromPathIn(EnvRoot(), EnvKey(), Dir);
+end;
+
+{ ---------------------------------------------------------------- remove the pre-rename "Mail Vault CLI" }
+const
+  LegacyUninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#LegacyAppId}_is1';
+
+{ Finds the old product's uninstall entry: per-user (HKCU) or all-users (HKLM, 64- then 32-bit view). }
+function FindLegacy(var Root: Integer; var Uninstaller, InstallDir: String): Boolean;
+var
+  Roots: array of Integer;
+  I: Integer;
+begin
+  Result := False;
+  SetArrayLength(Roots, 3);
+  Roots[0] := HKEY_CURRENT_USER;
+  Roots[1] := HKLM64;
+  Roots[2] := HKLM32;
+  for I := 0 to 2 do
+    if RegQueryStringValue(Roots[I], LegacyUninstallKey, 'UninstallString', Uninstaller) then
+    begin
+      Root := Roots[I];
+      Uninstaller := RemoveQuotes(Uninstaller);
+      if not RegQueryStringValue(Root, LegacyUninstallKey, 'InstallLocation', InstallDir) then
+        InstallDir := ExtractFileDir(Uninstaller);
+      InstallDir := RemoveBackslashUnlessRoot(InstallDir);
+      Result := True;
+      Exit;
+    end;
+end;
+
+{ Ends the old app / MCP server processes started from the old program folder (Claude or Antigravity may be running it). }
+procedure StopLegacyProcesses(const InstallDir: String);
+var
+  Locator, Service, Items, Item: Variant;
+  I, Code: Integer;
+  ExePath: String;
+begin
+  try
+    Locator := CreateOleObject('WbemScripting.SWbemLocator');
+    Service := Locator.ConnectServer('.', 'root\CIMV2');
+    Items := Service.ExecQuery('SELECT ProcessId, ExecutablePath FROM Win32_Process WHERE Name = ''MailVaultApp.exe'' OR Name = ''mailvault.exe''');
+    for I := 0 to Items.Count - 1 do
+    begin
+      Item := Items.ItemIndex(I);
+      ExePath := '';
+      if not VarIsNull(Item.ExecutablePath) then ExePath := Item.ExecutablePath;
+      if (ExePath <> '') and (Pos(Uppercase(AddBackslash(InstallDir)), Uppercase(ExePath)) = 1) then
+      begin
+        Log('Stopping old process ' + ExePath);
+        Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /PID ' + IntToStr(Item.ProcessId), '', SW_HIDE, ewWaitUntilTerminated, Code);
+      end;
+    end;
+  except
+    Log('Could not list running processes: ' + GetExceptionMessage);
+  end;
+end;
+
+procedure DeleteLegacyShortcut(const Folder: String);
+begin
+  DeleteFile(AddBackslash(Folder) + '{#LegacyAppName}.lnk');
+end;
+
+{ Uninstalls "Mail Vault CLI" silently, then removes what it may leave behind. Workspaces and settings are user data and
+  are never touched. }
+procedure RemoveLegacyProduct();
+var
+  Root, Code, Waited: Integer;
+  Uninstaller, InstallDir: String;
+  Ok: Boolean;
+begin
+  if not FindLegacy(Root, Uninstaller, InstallDir) then Exit;
+  Log('Removing {#LegacyAppName} from ' + InstallDir);
+  StopLegacyProcesses(InstallDir);
+
+  if FileExists(Uninstaller) then
+  begin
+    if (Root <> HKEY_CURRENT_USER) and not IsAdmin then
+      Ok := ShellExec('runas', Uninstaller, '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '', SW_HIDE, ewWaitUntilTerminated, Code)
+    else
+      Ok := Exec(Uninstaller, '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '', SW_HIDE, ewWaitUntilTerminated, Code);
+    Log(Format('Old uninstaller started: %d, exit code %d', [Ord(Ok), Code]));
+    { The Inno uninstaller finishes from a copy in TEMP: wait until it has removed itself (at most 60 s). }
+    Waited := 0;
+    while FileExists(Uninstaller) and (Waited < 60000) do
+    begin
+      Sleep(500);
+      Waited := Waited + 500;
+    end;
+  end;
+
+  { Leftovers: only a folder that is recognisably the old program folder is deleted; anything else only if empty. }
+  if DirExists(InstallDir) then
+  begin
+    if FileExists(AddBackslash(InstallDir) + 'MailVaultApp.exe') or FileExists(AddBackslash(InstallDir) + 'mailvault.exe')
+       or FileExists(AddBackslash(InstallDir) + 'unins000.exe') then
+      DelTree(InstallDir, True, True, True)
+    else
+      RemoveDir(InstallDir);
+  end;
+  RemoveFromPathIn(HKEY_CURRENT_USER, UserEnvKey, InstallDir);
+  if IsAdmin then RemoveFromPathIn(HKEY_LOCAL_MACHINE, SystemEnvKey, InstallDir);
+  DeleteLegacyShortcut(ExpandConstant('{userprograms}'));
+  DeleteLegacyShortcut(ExpandConstant('{userdesktop}'));
+  if IsAdmin then
+  begin
+    DeleteLegacyShortcut(ExpandConstant('{commonprograms}'));
+    DeleteLegacyShortcut(ExpandConstant('{commondesktop}'));
+  end;
+  if RegKeyExists(Root, LegacyUninstallKey) then
+    RegDeleteKeyIncludingSubkeys(Root, LegacyUninstallKey);
+end;
+
 { ---------------------------------------------------------------- .NET 10 Desktop Runtime prerequisite }
 var
   DownloadPage: TDownloadWizardPage;
@@ -160,7 +332,7 @@ begin
   end;
   if not RuntimeOk then
     RuntimeOk := MsgBox('The .NET {#DotNetChannel} Desktop Runtime (x64) could not be installed automatically.' + #13#10 + #13#10 +
-      'Mail Vault CLI will be installed, but it will not start until the runtime is installed from:' + #13#10 +
+      'Mail Vault MCP will be installed, but it will not start until the runtime is installed from:' + #13#10 +
       '{#DotNetRuntimePage}' + #13#10 + #13#10 + 'Continue anyway?', mbConfirmation, MB_YESNO) = IDYES;
   Result := RuntimeOk;
 end;
@@ -171,6 +343,7 @@ var
   Target: String;
 begin
   Result := '';
+  RemoveLegacyProduct();
   if RuntimeOk or not WizardSilent then Exit;
   Target := ExpandConstant('{tmp}\windowsdesktop-runtime-{#DotNetChannel}-win-x64.exe');
   try
@@ -187,51 +360,7 @@ procedure CurPageChanged(CurPageID: Integer);
 begin
   if (CurPageID = wpFinished) and not HasDesktopRuntime() and not SkipRuntimeCheck() then
     WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10 + #13#10 +
-      'Note: install the .NET {#DotNetChannel} Desktop Runtime (x64) before starting Mail Vault CLI: {#DotNetRuntimePage}';
-end;
-
-{ ---------------------------------------------------------------- PATH handling }
-const
-  UserEnvKey = 'Environment';
-  SystemEnvKey = 'SYSTEM\CurrentControlSet\Control\Session Manager\Environment';
-
-function EnvRoot(): Integer;
-begin
-  if IsAdminInstallMode then Result := HKEY_LOCAL_MACHINE else Result := HKEY_CURRENT_USER;
-end;
-
-function EnvKey(): String;
-begin
-  if IsAdminInstallMode then Result := SystemEnvKey else Result := UserEnvKey;
-end;
-
-function PathContains(const Paths, Dir: String): Boolean;
-begin
-  Result := Pos(';' + Uppercase(Dir) + ';', ';' + Uppercase(Paths) + ';') > 0;
-end;
-
-procedure AddToPath(const Dir: String);
-var
-  Paths: String;
-begin
-  if not RegQueryStringValue(EnvRoot(), EnvKey(), 'Path', Paths) then Paths := '';
-  if PathContains(Paths, Dir) then Exit;
-  if (Paths <> '') and (Copy(Paths, Length(Paths), 1) <> ';') then Paths := Paths + ';';
-  RegWriteExpandStringValue(EnvRoot(), EnvKey(), 'Path', Paths + Dir);
-end;
-
-procedure RemoveFromPath(const Dir: String);
-var
-  Paths: String;
-  P: Integer;
-begin
-  if not RegQueryStringValue(EnvRoot(), EnvKey(), 'Path', Paths) then Exit;
-  Paths := ';' + Paths + ';';
-  P := Pos(';' + Uppercase(Dir) + ';', Uppercase(Paths));
-  if P = 0 then Exit;
-  Delete(Paths, P, Length(Dir) + 1);
-  Paths := Copy(Paths, 2, Length(Paths) - 2);
-  RegWriteExpandStringValue(EnvRoot(), EnvKey(), 'Path', Paths);
+      'Note: install the .NET {#DotNetChannel} Desktop Runtime (x64) before starting Mail Vault MCP: {#DotNetRuntimePage}';
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

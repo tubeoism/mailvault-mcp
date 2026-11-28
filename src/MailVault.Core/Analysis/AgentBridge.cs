@@ -29,7 +29,7 @@ public sealed class AgentBridge(Repository repo)
     public string Instructions => AnalysisPrompt.BuildSystemPrompt(_analysis.Threshold) + """
 
         Workflow: for EACH thread below, read its Prompt, then call submit_analysis (MCP) or
-        `mailvault submit --thread <ThreadId>` (CLI, JSON on stdin) with a JSON object:
+        `mailvault-mcp submit --thread <ThreadId>` (CLI, JSON on stdin) with a JSON object:
         {"ProblemContext": "...", "ProfessionalExchange": ["..."], "EmailAssessments":
           [{"EmailId": 123, "RetentionScore": 1-5, "Disposition": "KEEP|DELETE", "Rationale": "..."}]}
         Include every EmailId listed in the thread's EmailIds (for an INCREMENTAL UPDATE these are only the new emails;

@@ -6,7 +6,7 @@
 (https://github.com/Dijji/XstReader, commit `3b7856c8`), licensed under the Microsoft Public License (Ms-PL).
 The full license text is in `src/MailVault.Ingestion/Vendor/XstReader/LICENSE-MsPL.md`.
 
-Modifications made for Mail Vault CLI (each marked with a `(Mail Vault CLI)` comment):
+Modifications made for Mail Vault MCP, formerly Mail Vault CLI (each marked with a `(Mail Vault CLI)` comment):
 
 - Files compiled for .NET 10 with `#nullable disable`; removed the WPF-only `using System.Windows;`.
 - `NDB.GetReadStream`: explicit `FileAccess.Read` with `FileShare.ReadWrite | FileShare.Delete` (read-only access that

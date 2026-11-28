@@ -55,6 +55,6 @@ public sealed class UiDialogs(SnackbarMessageQueue snackbar) : IUiDialogs
     public void OpenPath(string path)
     {
         try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { Error("Mail Vault CLI", ex.Message); }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { Error("Mail Vault MCP", ex.Message); }
     }
 }

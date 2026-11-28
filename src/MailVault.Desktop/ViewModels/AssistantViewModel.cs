@@ -35,7 +35,7 @@ public sealed partial class SkillRow : ObservableObject
 }
 
 /// <summary>
-/// AI assistant page: connects the local "mailvault" MCP server to Claude Desktop, Claude Code and Antigravity, installs the
+/// AI assistant page: connects the local "mailvault-mcp" MCP server to Claude Desktop, Claude Code and Antigravity, installs the
 /// guided skills, and chooses between the full and the read-only (look-up only) server.
 /// </summary>
 public sealed partial class AssistantViewModel : ObservableObject
@@ -67,24 +67,53 @@ public sealed partial class AssistantViewModel : ObservableObject
 
     private string WorkspaceFolder => _state.Workspace.Root;
 
-    /// <summary>mailvault.exe next to the app (installed), or the CLI build output when running from source.</summary>
+    /// <summary>mailvault-mcp.exe next to the app (installed), or the CLI build output when running from source.</summary>
     public static string? McpExePath { get; } = FindMcpExe();
 
     private static string? FindMcpExe()
     {
-        var installed = Path.Combine(AppContext.BaseDirectory, "mailvault.exe");
+        var installed = Path.Combine(AppContext.BaseDirectory, McpExeName);
         if (File.Exists(installed)) return installed;
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {
             var cli = Path.Combine(dir.FullName, "src", "MailVault.Cli", "bin");
             if (!Directory.Exists(cli)) continue;
-            return Directory.GetFiles(cli, "mailvault.exe", SearchOption.AllDirectories)
+            return Directory.GetFiles(cli, McpExeName, SearchOption.AllDirectories)
                 .OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
         }
         return null;
     }
 
+    public const string McpExeName = "mailvault-mcp.exe";
+
     public bool HasMcpExe => McpExePath is not null;
+
+    /// <summary>
+    /// Re-points the AI tools that already have a Mail Vault entry (current or pre-rename) at this app's server and the open
+    /// workspace. Tools without an entry are left alone. With <paramref name="legacyOnly"/> only tools that still have the
+    /// pre-rename "mailvault" entry are migrated (done once at start-up). Returns the names of the tools that were changed.
+    /// </summary>
+    public IReadOnlyList<string> UpdateInstalledEntries(bool legacyOnly = false)
+    {
+        if (McpSpec is not { } spec) return [];
+        var changed = new List<string>();
+        foreach (var kind in Enum.GetValues<McpClientKind>())
+        {
+            var due = legacyOnly ? _mcp.HasLegacyEntry(kind, spec) : _mcp.Inspect(kind, spec).State == McpInstallState.Outdated;
+            if (!due) continue;
+            try
+            {
+                var r = _mcp.Install(kind, spec);
+                if (r.Changed && r.Error is null) changed.Add(McpClientInstaller.DisplayName(kind));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+            {
+                _state.Workspace.Log("mcp", $"update {kind}: {ex.Message}");
+            }
+        }
+        Refresh();
+        return changed;
+    }
 
     private McpServerSpec? McpSpec => McpExePath is null ? null : McpServerSpec.ForWorkspace(McpExePath, WorkspaceFolder, ReadOnly);
 

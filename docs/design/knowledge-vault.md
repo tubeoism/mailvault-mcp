@@ -148,7 +148,7 @@ skills/         Nguồn duy nhất của bộ skill (Markdown), nhúng vào Cli 
 ## 4. Thiết kế MCP
 
 ### 4.1 Toolsets & chế độ
-- Tool được gắn nhóm: `setup`, `curate` (36 tool hiện có), `knowledge`, `evidence`. `mailvault mcp --toolsets knowledge,evidence --read-only` — giảm số tool đưa vào ngữ cảnh AI và cho phép một cấu hình "chỉ tra cứu" an toàn. Cấu hình chọn trong Desktop, `McpClientInstaller` ghi `args` tương ứng (giữ nguyên các bảo đảm hiện tại của installer).
+- Tool được gắn nhóm: `setup`, `curate` (36 tool hiện có), `knowledge`, `evidence`. `mailvault-mcp mcp --toolsets knowledge,evidence --read-only` — giảm số tool đưa vào ngữ cảnh AI và cho phép một cấu hình "chỉ tra cứu" an toàn. Cấu hình chọn trong Desktop, `McpClientInstaller` ghi `args` tương ứng (giữ nguyên các bảo đảm hiện tại của installer).
 - Giữ tên tool cũ (tương thích); tool mới đặt tên rõ động từ.
 
 ### 4.2 Tool mới

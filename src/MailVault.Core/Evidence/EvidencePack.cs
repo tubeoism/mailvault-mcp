@@ -51,7 +51,7 @@ public sealed class EvidencePackService(Repository repo, Workspace workspace)
         "Each .eml was rebuilt by Mail Vault from the MAPI properties of the Outlook .pst item named in Sources (read-only); it is not the original MIME message as stored on the mail server. The original transport headers, when Outlook kept them, are preserved in the .eml.",
         "Sha256 is the SHA-256 of the exact bytes of the .eml in this pack. FingerprintRecordedUtc is when Mail Vault first recorded that fingerprint in its store; FingerprintCheck compares the store copy with it at export time.",
         "Duplicates were merged when the archive was built: Sources lists every .pst/folder in which the same email was found.",
-        "manifest.json.sha256 holds the SHA-256 of manifest.json. Re-check the whole pack with: mailvault verify-evidence <folder>.",
+        "manifest.json.sha256 holds the SHA-256 of manifest.json. Re-check the whole pack with: mailvault-mcp verify-evidence <folder>.",
     ];
 
     /// <summary>Builds a pack for the emails of a hold and/or the given emails, in a new folder under <paramref name="outputRoot"/>.</summary>

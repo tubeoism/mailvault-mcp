@@ -3,7 +3,7 @@
                     xmlns:sys="clr-namespace:System;assembly=System.Runtime">
     <!-- ======================= Tiếng Việt ======================= -->
     <!-- Shell -->
-    <sys:String x:Key="Shell.WindowTitle">Mail Vault CLI — Chắt lọc kho email Outlook</sys:String>
+    <sys:String x:Key="Shell.WindowTitle">Mail Vault MCP — Chắt lọc kho email Outlook</sys:String>
     <sys:String x:Key="Shell.Tagline">Trích xuất · Khử trùng lặp · Phân nhóm · AI chấm điểm · Đóng gói lưu trữ — file .pst gốc chỉ được đọc</sys:String>
     <sys:String x:Key="Shell.LanguageTooltip">Đổi ngôn ngữ (Tiếng Việt / English) — ứng dụng sẽ khởi động lại</sys:String>
     <sys:String x:Key="Shell.ThemeTooltip">Giao diện: {0} — bấm để đổi</sys:String>
@@ -16,9 +16,39 @@
     <sys:String x:Key="Theme.System">Theo Windows</sys:String>
     <sys:String x:Key="Theme.Light">Sáng</sys:String>
     <sys:String x:Key="Theme.Dark">Tối</sys:String>
-    <sys:String x:Key="App.ErrorTitle">Mail Vault CLI — Lỗi</sys:String>
+    <sys:String x:Key="App.ErrorTitle">Mail Vault MCP — Lỗi</sys:String>
     <sys:String x:Key="App.OpeningWorkspace">Đang mở thư mục làm việc {0}… Lần đầu sau khi cập nhật có thể mất một lúc với kho email lớn.</sys:String>
-    <sys:String x:Key="App.WorkspaceFallback">Không mở được thư mục làm việc '{0}': {1}&#10;Sẽ dùng thư mục mặc định trong %LOCALAPPDATA%.</sys:String>
+    <sys:String x:Key="App.WorkspaceFallback">Không mở được thư mục làm việc '{0}': {1}&#10;Sẽ dùng thư mục mặc định trong %LOCALAPPDATA%\mailvault-mcp.</sys:String>
+
+    <!-- First start and workspace folder -->
+    <sys:String x:Key="Welcome.Title">Chào mừng đến với Mail Vault MCP</sys:String>
+    <sys:String x:Key="Welcome.Body">Chọn nơi lưu dữ liệu của ứng dụng: email đã trích ra, cơ sở dữ liệu và kết quả xuất. Nên chọn ổ đĩa còn nhiều chỗ trống. File .pst gốc không bị thay đổi.</sys:String>
+    <sys:String x:Key="Welcome.Browse">Chọn thư mục khác…</sys:String>
+    <sys:String x:Key="Welcome.Existing">Thư mục này đã có dữ liệu Mail Vault — ứng dụng sẽ dùng tiếp dữ liệu đó.</sys:String>
+    <sys:String x:Key="Welcome.Later">Bạn có thể đổi thư mục này sau trong phần cài đặt.</sys:String>
+    <sys:String x:Key="Welcome.Start">Bắt đầu</sys:String>
+    <sys:String x:Key="Move.Title">Đổi thư mục làm việc</sys:String>
+    <sys:String x:Key="Move.From">Hiện tại</sys:String>
+    <sys:String x:Key="Move.To">Thư mục mới</sys:String>
+    <sys:String x:Key="Move.Move">Di chuyển dữ liệu sang thư mục mới</sys:String>
+    <sys:String x:Key="Move.MoveHelp">Sao chép toàn bộ, kiểm tra từng file, rồi xoá thư mục cũ. Thư mục mới phải trống.</sys:String>
+    <sys:String x:Key="Move.Copy">Sao chép sang thư mục mới (giữ bản cũ)</sys:String>
+    <sys:String x:Key="Move.CopyHelp">Như trên nhưng không xoá thư mục cũ. Cần gấp đôi dung lượng.</sys:String>
+    <sys:String x:Key="Move.Open">Chỉ mở thư mục mới</sys:String>
+    <sys:String x:Key="Move.OpenHelp">Không chuyển dữ liệu. Nếu thư mục trống, ứng dụng bắt đầu một kho mới ở đó.</sys:String>
+    <sys:String x:Key="Move.Run">Thực hiện</sys:String>
+    <sys:String x:Key="Move.Progress">Đã chép {0:N0}/{1:N0} file · {2:N2}/{3:N2} GB</sys:String>
+    <sys:String x:Key="Move.Cancelled">Đã dừng. Thư mục cũ giữ nguyên, phần đã chép ở thư mục mới đã được dọn.</sys:String>
+    <sys:String x:Key="Move.Failed">Không chuyển được dữ liệu: {0}&#10;Thư mục cũ giữ nguyên.</sys:String>
+    <sys:String x:Key="Move.SameFolder">Đây đã là thư mục làm việc hiện tại.</sys:String>
+    <sys:String x:Key="Move.Nested">Thư mục mới không được nằm trong (hoặc chứa) thư mục hiện tại.</sys:String>
+    <sys:String x:Key="Move.NotEmpty">Thư mục mới phải trống để di chuyển hoặc sao chép. Hãy chọn thư mục trống, hoặc chọn "Chỉ mở thư mục mới".</sys:String>
+    <sys:String x:Key="Move.InSource">Thư mục làm việc không được nằm trong thư mục chứa file .pst gốc.</sys:String>
+    <sys:String x:Key="Move.DoneMoved">Đã chuyển dữ liệu sang {0}.</sys:String>
+    <sys:String x:Key="Move.DoneCopied">Đã sao chép dữ liệu sang {0}. Thư mục cũ vẫn còn.</sys:String>
+    <sys:String x:Key="Move.DoneOldKept">Đã chuyển dữ liệu sang {0}, nhưng chưa xoá được thư mục cũ (có file đang được dùng — hãy đóng Claude rồi xoá thủ công).</sys:String>
+    <sys:String x:Key="Move.McpUpdated">Đã cập nhật kết nối AI: {0}. Hãy khởi động lại công cụ đó.</sys:String>
+    <sys:String x:Key="Mcp.Migrated">Đã chuyển kết nối AI sang Mail Vault MCP trong: {0}. Hãy khởi động lại công cụ đó.</sys:String>
 
     <!-- Navigation -->
     <sys:String x:Key="Nav.Step1">Nguồn &amp; Quy tắc</sys:String>
@@ -63,9 +93,9 @@
 
     <!-- AI -->
     <sys:String x:Key="Mcp.Title">Phân tích AI bằng Claude (MCP)</sys:String>
-    <sys:String x:Key="Mcp.Help">Ứng dụng không tự gọi AI: việc tóm tắt, chấm điểm và cả phân nhóm, gắn nhãn được thực hiện trong Claude Desktop, Claude Code hoặc Antigravity IDE qua máy chủ MCP cục bộ “mailvault” (dùng tài khoản/seat của bạn, không cần API key). Bấm Cài đặt để tự thêm cấu hình vào từng công cụ — cấu hình đã đúng thì giữ nguyên, khác thì thay (có sao lưu file cũ). Sau khi cài, khởi động lại công cụ.</sys:String>
+    <sys:String x:Key="Mcp.Help">Ứng dụng không tự gọi AI: việc tóm tắt, chấm điểm và cả phân nhóm, gắn nhãn được thực hiện trong Claude Desktop, Claude Code hoặc Antigravity IDE qua máy chủ MCP cục bộ “mailvault-mcp” (dùng tài khoản/seat của bạn, không cần API key). Bấm Cài đặt để tự thêm cấu hình vào từng công cụ — cấu hình đã đúng thì giữ nguyên, khác thì thay (có sao lưu file cũ). Sau khi cài, khởi động lại công cụ.</sys:String>
     <sys:String x:Key="Mcp.InstallAll">Cài cho tất cả công cụ</sys:String>
-    <sys:String x:Key="Mcp.InstallAllTooltip">Thêm/cập nhật máy chủ MCP “mailvault” trong mọi công cụ đã cài trên máy</sys:String>
+    <sys:String x:Key="Mcp.InstallAllTooltip">Thêm/cập nhật máy chủ MCP “mailvault-mcp” trong mọi công cụ đã cài trên máy</sys:String>
     <sys:String x:Key="Mcp.Install">Cài đặt</sys:String>
     <sys:String x:Key="Mcp.Update">Cập nhật</sys:String>
     <sys:String x:Key="Mcp.State.NotDetected">Chưa cài trên máy</sys:String>
@@ -73,13 +103,13 @@
     <sys:String x:Key="Mcp.State.Outdated">Cấu hình khác (đường dẫn/workspace cũ) — bấm Cập nhật</sys:String>
     <sys:String x:Key="Mcp.State.UpToDate">Đã cài đặt</sys:String>
     <sys:String x:Key="Mcp.State.Error">File cấu hình lỗi — không sửa tự động</sys:String>
-    <sys:String x:Key="Mcp.NoExe">Không tìm thấy mailvault.exe cạnh ứng dụng — hãy cài bằng bộ cài Mail Vault CLI.</sys:String>
+    <sys:String x:Key="Mcp.NoExe">Không tìm thấy mailvault-mcp.exe cạnh ứng dụng — hãy cài bằng bộ cài Mail Vault MCP.</sys:String>
     <sys:String x:Key="Mcp.NoClients">Không tìm thấy Claude Desktop, Claude Code hay Antigravity IDE trên máy.</sys:String>
     <sys:String x:Key="Mcp.Command">Máy chủ: {0} · workspace: {1}</sys:String>
-    <sys:String x:Key="Mcp.Installed">Đã cấu hình MCP cho: {0}. Hãy khởi động lại công cụ để nạp máy chủ “mailvault”.</sys:String>
+    <sys:String x:Key="Mcp.Installed">Đã cấu hình MCP cho: {0}. Hãy khởi động lại công cụ để nạp máy chủ “mailvault-mcp”.</sys:String>
     <sys:String x:Key="Mcp.AlreadyUpToDate">Cấu hình MCP đã đúng — không cần thay đổi.</sys:String>
     <sys:String x:Key="Ingest.AiHelp">AI (Claude qua MCP) tóm tắt từng luồng và chấm điểm lưu trữ 1–5 cho từng email; kết quả được ghi về đây ngay sau mỗi luồng. Luồng có thêm email chỉ gửi phần mới.</sys:String>
-    <sys:String x:Key="Ingest.McpHowTo">Việc phân tích diễn ra trong Claude Desktop / Claude Code / Antigravity: (1) bước 1 → “Cài cho tất cả công cụ” rồi khởi động lại công cụ; (2) trong Claude gõ “Dùng Mail Vault phân tích 10 luồng email nhóm CLIENT” (hoặc chọn prompt analyze_batch); (3) nếu MCP bị chặn, dùng lệnh “mailvault claim / submit” trong terminal. Bấm Làm mới để xem tiến độ.</sys:String>
+    <sys:String x:Key="Ingest.McpHowTo">Việc phân tích diễn ra trong Claude Desktop / Claude Code / Antigravity: (1) bước 1 → “Cài cho tất cả công cụ” rồi khởi động lại công cụ; (2) trong Claude gõ “Dùng Mail Vault phân tích 10 luồng email nhóm CLIENT” (hoặc chọn prompt analyze_batch); (3) nếu MCP bị chặn, dùng lệnh “mailvault-mcp claim / submit” trong terminal. Bấm Làm mới để xem tiến độ.</sys:String>
     <sys:String x:Key="Ai.Threshold">Ngưỡng GIỮ (điểm 1–5)</sys:String>
     <sys:String x:Key="Ai.ThresholdHelp">Email có điểm ≥ ngưỡng được GIỮ, thấp hơn được đánh dấu XÓA. Luôn có thể ghi đè thủ công ở bước 3.</sys:String>
     <sys:String x:Key="Ai.CopyMcp">Sao chép cấu hình MCP</sys:String>
