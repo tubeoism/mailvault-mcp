@@ -111,6 +111,9 @@ docs/design/              Thiết kế "Email Knowledge Vault" (lộ trình GĐ0
     trong XAML; `LocalizationTests`). Màu lấy từ `Palette.Light/Dark.xaml`, không viết mã màu trong view; mọi cặp chữ/nền đạt
     WCAG AA (`ContrastTests`). Mỗi chủ đề Help (`HelpViewModel.Topics`) có `Help.<id>.Title/Body` ở cả hai ngôn ngữ.
   - Thay đổi schema phải là một migration mới thêm vào cuối `StateDatabase.Migrations`; không sửa migration cũ. DB được tự sao lưu trước khi nâng cấp.
+    Server MCP trả lời `initialize` ngay và nâng cấp ở nền (`WorkspaceUpgrade`); mọi tool/resource/prompt đọc DB phải đi qua
+    `McpContext.Run`/`RunText` để chờ nâng cấp xong (quá hạn thì báo "đang nâng cấp, thử lại"). Mỗi bước migration kiểm tra lại
+    phiên bản trong giao dịch IMMEDIATE, nên hai tiến trình nâng cấp cùng lúc không chạy trùng.
 - Code vendored trong `src/MailVault.Ingestion/Vendor/XstReader` giữ header bản quyền Ms-PL; ghi chú thay đổi trong `THIRD-PARTY-NOTICES.md`.
 
 ## Lệnh

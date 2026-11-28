@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using ModelContextProtocol;
@@ -37,7 +37,12 @@ internal sealed record McpContext(AgentBridge Bridge, WorkspaceOperations Ops, J
     {
         using var perfScope = MailVault.Core.Diagnostics.Perf.Measure("mcp." + tool);
         using var cancel = MailVault.Core.Data.SqliteCancel.Scope(ct);
-        try { return body(); }
+        try
+        {
+            // Never touch a database whose upgrade is still running in the background ("retry later" instead).
+            Upgrade.EnsureReady(UpgradeWait);
+            return body();
+        }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException)
         {
             throw new McpException(ex.Message);
@@ -47,6 +52,12 @@ internal sealed record McpContext(AgentBridge Bridge, WorkspaceOperations Ops, J
             throw new McpException("Cancelled.");
         }
     }
+
+    /// <summary>Background upgrade of the workspace database started by the server (Program.cs); tools wait for it.</summary>
+    public static MailVault.Core.Data.WorkspaceUpgrade Upgrade { get; set; } = MailVault.Core.Data.WorkspaceUpgrade.Completed;
+
+    /// <summary>How long one tool call waits for a running upgrade before it answers "upgrading, retry later".</summary>
+    public static readonly TimeSpan UpgradeWait = TimeSpan.FromSeconds(15);
 
     public const string ServerInstructions =
         "Mail Vault — the user's Outlook email archive as a local, private workspace (PST → deduplicated store → threads → " +
@@ -297,10 +308,10 @@ internal sealed class MailVaultTools(McpContext ctx)
 internal sealed class MailVaultPrompts(McpContext ctx)
 {
     [McpServerPrompt(Name = "analyze_batch"), Description("Analyse a batch of MailVault threads with the retention rubric.")]
-    public string AnalyzeBatch([Description("How many threads to process in this batch.")] int count = 5) =>
+    public string AnalyzeBatch([Description("How many threads to process in this batch.")] int count = 5) => McpContext.RunText(() =>
         $"Use the MailVault tools to analyse {count} threads. Call claim_threads with count={count}, then for each thread " +
         "apply the rubric below to its Prompt and call submit_analysis. Report a one-line summary per thread at the end.\n\n" +
-        ctx.Bridge.Instructions;
+        ctx.Bridge.Instructions);
 }
 
 /// <summary>Guided setup: status checklist, workspace settings (two-phase), setup decisions and the skill texts.</summary>
@@ -415,12 +426,15 @@ internal sealed class KnowledgeTools(McpContext ctx)
      Description("Save the insight of one claimed thread: Issue, Approach, Outcome, ServiceLines (defined names only), Topics (3-8), Facts [{Kind, Text, Date yyyy-MM-dd|null, Actor, EmailId}] — every fact must cite an EmailId of that thread.")]
     public string SubmitInsights([Description("ThreadId from claim_insights.")] long threadId, ThreadInsight insight)
     {
-        try
+        return McpContext.RunText(() =>
         {
-            var w = Ops.Insights.Submit(threadId, insight, Ops.Channel());
-            return w.Count == 0 ? $"OK: insight of thread {threadId} saved." : $"OK with warnings: {string.Join(" ", w)}";
-        }
-        catch (InsightValidationException ex) { throw new McpException(ex.Message); }
+            try
+            {
+                var w = Ops.Insights.Submit(threadId, insight, Ops.Channel());
+                return w.Count == 0 ? $"OK: insight of thread {threadId} saved." : $"OK with warnings: {string.Join(" ", w)}";
+            }
+            catch (InsightValidationException ex) { throw new McpException(ex.Message); }
+        });
     }
 
     [McpServerTool(Name = "release_insights"), Description("Return claimed insight threads you could not finish to the queue.")]
