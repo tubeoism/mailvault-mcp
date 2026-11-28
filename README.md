@@ -149,7 +149,8 @@ Qua MCP, Claude thao tác được gần như toàn bộ quy trình. Các thao t
 | Tra cứu | `get_progress`, `list_sources`, `search_threads`, `get_thread`, `search_emails` (lọc theo thuộc tính), `get_audit_log` |
 | Quy tắc & gắn nhãn | `get_rules`, `list_domains`, `tag_participants`, `list_projects`, `upsert_project`, `remove_project`, `set_project_parties`, `suggest_projects`, `set_internal_topic`, `remove_internal_topic` |
 | Phân nhóm | `preview_classification`, `set_thread_classification`, `clear_thread_classification`, `start_reclassify` (có `dry_run`) |
-| AI | `claim_threads`, `submit_analysis`, `release_threads`, `retry_failed`, `reanalyze_threads`, `set_threshold` |
+| AI | `claim_threads` (lô vừa `maxChars`, mặc định 50 000 ký tự), `submit_analysis`, `release_threads`, `retry_failed`, `reanalyze_threads`, `set_threshold` |
+| Tổng quan & chạy tự động | `get_overview` (hiện trạng, hàng đợi, đề xuất), `record_autorun` (start/check/finish một lượt chạy theo lịch) |
 | Duyệt & xuất | `set_disposition`, `start_export`, `start_export_pst`, `start_verify`, `start_scan` |
 | Job | `get_job`, `list_jobs`, `cancel_job` |
 | Dọn | `purge_deleted` — mặc định chỉ xem trước (kể cả số email được giữ pháp lý); với `confirm=true` thì sao lưu DB rồi mới xoá |
@@ -158,6 +159,9 @@ Qua MCP, Claude thao tác được gần như toàn bộ quy trình. Các thao t
 chỉ khi gọi lại đúng các thay đổi đó kèm token (sau khi bạn đồng ý) thì mới ghi. Token dùng một lần, hết hạn sau 15 phút.
 
 **Bộ skill dẫn hướng** (nguồn duy nhất trong thư mục `skills/`, được nhúng vào app):
+- `mailvault-start`: điểm bắt đầu khi chưa biết làm gì — bảng hiện trạng kho (`get_overview`), việc nên làm theo thứ tự, và
+  (trong Claude Code / tab Code của app Claude desktop) lịch tự chấm điểm khi Claude còn hạn mức dư: mỗi lượt đọc hạn mức
+  5 giờ/tuần, hỏi `record_autorun` có được chạy không, dừng ở ngưỡng `autorun.*` và ghi lại chi phí để ước tính lượt sau.
 - `mailvault-onboarding`: hỏi đáp từng bước để thiết lập workspace (hoặc làm tiếp phần còn thiếu).
 - `mailvault-curate`: chấm điểm theo lô, rà soát KEEP/DELETE, sửa luồng xếp sai nhóm.
 - `mailvault-research`: trả lời câu hỏi chuyên môn từ các vụ việc cũ — tìm, đọc kỹ và trả lời có trích dẫn từng email.

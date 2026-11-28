@@ -5,7 +5,7 @@ namespace MailVault.Core.Setup;
 
 /// <summary>One workspace setting an agent or the desktop app may read and change (stored in the <c>settings</c> table).</summary>
 /// <param name="Key">Namespaced key, e.g. <c>firm.name</c>.</param>
-/// <param name="Kind">text, multiline, int, bool, choice or path.</param>
+/// <param name="Kind">text, multiline, int, bool, choice, list (comma-separated subset of the choices) or path.</param>
 /// <param name="Default">Value used while the key is not stored.</param>
 /// <param name="Choices">Allowed values of a choice setting.</param>
 public sealed record SettingDefinition(string Key, string Kind, string Default, string Description,
@@ -30,6 +30,17 @@ public static class WorkspaceSettings
     public const string SemanticModelDir = "semantic.model_dir";
     public const string RubricExtra = "ai.rubric.extra";
 
+    // Unattended runs (mailvault-start skill, a scheduled task in the AI tool): what they may do and when they stop.
+    public const string AutorunEnabled = "autorun.enabled";
+    public const string AutorunTasks = "autorun.tasks";
+    public const string AutorunMaxWindowPercent = "autorun.max_window_percent";
+    public const string AutorunWeeklyReservePercent = "autorun.weekly_reserve_percent";
+    public const string AutorunMaxMinutes = "autorun.max_minutes";
+    public const string AutorunMaxAgents = "autorun.max_agents";
+
+    /// <summary>Work an unattended run may do: AI scoring, the insight pass, attachment text and meaning vectors (local jobs).</summary>
+    public static readonly IReadOnlyList<string> AutorunTaskChoices = ["analysis", "insights", "attachments", "embed"];
+
     /// <summary>Custom meaning of score <paramref name="score"/> (1–5) for the AI; empty = built-in wording.</summary>
     public static string RubricLevel(int score) => $"ai.rubric.level{score}";
 
@@ -46,6 +57,13 @@ public static class WorkspaceSettings
         new(RubricExtra, "multiline", "",
             "Extra scoring criteria for the AI, in plain words (e.g. 'Emails with signed tax filings score 5'). Empty = none.", MaxLength: 1500),
         new(AttachmentMaxMb, "int", "25", "Attachments larger than this (MB) are not read for text (recorded as too_large).", Min: 1, Max: 500),
+        new(AutorunEnabled, "bool", "false", "Unattended runs (scheduled by the mailvault-start skill) may work on this workspace. false = a scheduled run stops at once."),
+        new(AutorunTasks, "list", "analysis,insights", "What an unattended run may do, in order: analysis (AI scoring), insights (knowledge pass), attachments (attachment text job), embed (meaning vectors job).",
+            Choices: AutorunTaskChoices),
+        new(AutorunMaxWindowPercent, "int", "70", "An unattended run starts and continues only while the AI tool's current usage window (e.g. 5-hour limit) is below this percent.", Min: 10, Max: 95),
+        new(AutorunWeeklyReservePercent, "int", "20", "Weekly usage an unattended run leaves for the user (it stops at 100 minus this percent); ignored in the last 12 hours before the weekly reset.", Min: 0, Max: 80),
+        new(AutorunMaxMinutes, "int", "60", "Longest unattended run, in minutes.", Min: 10, Max: 240),
+        new(AutorunMaxAgents, "int", "3", "Most subagents an unattended run uses at once (the workspace has one writer).", Min: 1, Max: 3),
     ];
 
     public static SettingDefinition Find(string key) =>
@@ -59,6 +77,12 @@ public static class WorkspaceSettings
     }
 
     public static bool GetBool(Repository repo, string key) => Get(repo, key) == "true";
+
+    public static int GetInt(Repository repo, string key) =>
+        int.TryParse(Get(repo, key), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : int.Parse(Find(key).Default, CultureInfo.InvariantCulture);
+
+    public static IReadOnlyList<string> GetList(Repository repo, string key) =>
+        Get(repo, key).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     public static IReadOnlyList<SettingValue> GetAll(Repository repo) => All.Select(d =>
     {
@@ -86,6 +110,17 @@ public static class WorkspaceSettings
             case "choice":
                 return def.Choices!.FirstOrDefault(c => string.Equals(c, v, StringComparison.OrdinalIgnoreCase))
                        ?? throw new ArgumentException($"{def.Key} must be one of: {string.Join(", ", def.Choices!)}.");
+            case "list":
+            {
+                var items = new List<string>();
+                foreach (var part in v.Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    var c = def.Choices!.FirstOrDefault(x => string.Equals(x, part, StringComparison.OrdinalIgnoreCase))
+                            ?? throw new ArgumentException($"{def.Key}: '{part}' is not one of {string.Join(", ", def.Choices!)}.");
+                    if (!items.Contains(c)) items.Add(c);
+                }
+                return string.Join(",", items);
+            }
             case "path":
                 if (v.Length == 0) return v;
                 if (v.Length > def.MaxLength) throw new ArgumentException($"{def.Key} is longer than {def.MaxLength} characters.");

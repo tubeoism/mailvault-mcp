@@ -333,8 +333,8 @@
     <sys:String x:Key="Assistant.ReadOnlyHelp">The AI can only look things up (search, read threads, see progress), not change rules, scores or data. After changing this, click Update for each tool.</sys:String>
     <sys:String x:Key="Assistant.ReadOnlyOn">read-only</sys:String>
     <sys:String x:Key="Assistant.HowTitle">How to start</sys:String>
-    <sys:String x:Key="Assistant.HowHelp">After installing, restart the AI tool. In Claude Desktop pick the "mailvault-onboarding" prompt (the + button) or paste the opening message below; Claude Code picks the skill up when you ask about setting up; Antigravity uses the MCP prompt of the same name.</sys:String>
-    <sys:String x:Key="Assistant.StarterText">Please help me set up my Mail Vault email archive: check get_setup_status, walk me through every missing step, and ask me before changing anything.</sys:String>
+    <sys:String x:Key="Assistant.HowHelp">After installing, restart the AI tool. In Claude Desktop pick the "mailvault-start" prompt (the + button) or paste the opening message below; Claude Code picks the skill up when you ask what to do next or about setting up; Antigravity uses the MCP prompt of the same name.</sys:String>
+    <sys:String x:Key="Assistant.StarterText">Please show me where my Mail Vault email archive stands (mailvault-start skill): summarise it, suggest what to do next and walk me through any missing setup step; ask me before changing anything.</sys:String>
     <sys:String x:Key="Assistant.CopyStarter">Copy opening message</sys:String>
     <sys:String x:Key="Assistant.StarterCopied">Opening message copied — paste it into Claude or Antigravity.</sys:String>
     <sys:String x:Key="Skill.Title">Guided skills</sys:String>

@@ -333,8 +333,8 @@
     <sys:String x:Key="Assistant.ReadOnlyHelp">AI chỉ được tra cứu (tìm kiếm, đọc luồng, xem tiến độ), không sửa quy tắc, điểm hay dữ liệu. Đổi lựa chọn này rồi bấm Cập nhật ở từng công cụ.</sys:String>
     <sys:String x:Key="Assistant.ReadOnlyOn">chỉ đọc</sys:String>
     <sys:String x:Key="Assistant.HowTitle">Bắt đầu thế nào</sys:String>
-    <sys:String x:Key="Assistant.HowHelp">Sau khi cài, khởi động lại công cụ AI. Trong Claude Desktop chọn prompt "mailvault-onboarding" (nút +) hoặc dán câu mở đầu dưới đây; Claude Code tự nhận skill khi bạn nhắc đến việc thiết lập; Antigravity dùng prompt cùng tên của máy chủ MCP.</sys:String>
-    <sys:String x:Key="Assistant.StarterText">Hãy giúp tôi thiết lập kho email Mail Vault: kiểm tra get_setup_status rồi dẫn tôi qua từng bước còn thiếu, hỏi tôi trước khi thay đổi bất cứ điều gì.</sys:String>
+    <sys:String x:Key="Assistant.HowHelp">Sau khi cài, khởi động lại công cụ AI. Trong Claude Desktop chọn prompt "mailvault-start" (nút +) hoặc dán câu mở đầu dưới đây; Claude Code tự nhận skill khi bạn hỏi nên làm gì hoặc nhắc đến việc thiết lập; Antigravity dùng prompt cùng tên của máy chủ MCP.</sys:String>
+    <sys:String x:Key="Assistant.StarterText">Hãy cho tôi xem tình hình kho email Mail Vault (skill mailvault-start): thống kê hiện trạng, đề xuất việc nên làm và dẫn tôi qua các bước thiết lập còn thiếu; hỏi tôi trước khi thay đổi bất cứ điều gì.</sys:String>
     <sys:String x:Key="Assistant.CopyStarter">Sao chép câu mở đầu</sys:String>
     <sys:String x:Key="Assistant.StarterCopied">Đã sao chép câu mở đầu — dán vào Claude hoặc Antigravity.</sys:String>
     <sys:String x:Key="Skill.Title">Bộ skill dẫn hướng</sys:String>
