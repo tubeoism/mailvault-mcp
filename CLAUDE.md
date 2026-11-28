@@ -65,6 +65,10 @@ docs/design/              Thiết kế "Email Knowledge Vault" (lộ trình GĐ0
     file trước khi xoá thư mục cũ; đích phải trống và nằm ngoài nguồn; không "di chuyển" khi có nguồn nằm trong workspace cũ hoặc DB đang bị chương trình khác mở.
   - Bộ cài (`installer/MailVault.iss`) gỡ sản phẩm cũ "Mail Vault CLI" (AppId `{7C4E2B8A-…}`) trước khi cài; không xoá dữ liệu người dùng.
   - Logic tool MCP nằm trong `Core/Agent` (có test trong `WorkspaceOperationsTests`). Thao tác chạy lâu đi qua `JobManager`, giữ `WorkspaceLock`. Thao tác ghi đều được audit.
+  - Chạy tự động (skill `mailvault-start`, scheduled task của công cụ AI): chỉ các việc `Recommendation.Unattended`
+    (chấm điểm, insight, job attachments/embed/reindex). Giới hạn nằm trong `WorkspaceSettings` (`autorun.*`, mặc định tắt);
+    quyết định chạy/dừng ở `AutorunPolicy.Decide` (app không thấy hạn mức của AI — agent truyền vào `record_autorun`);
+    mỗi lượt ghi một dòng `autorun_runs` (v18) và audit.
   - Mọi tool MCP đi qua `McpContext.Run`/`RunText` (đo `mcp.<tool>` vào perf log; tool tra cứu nhận `CancellationToken` →
     `SqliteCancel.Scope`, client huỷ thì truy vấn dừng). Kết quả claim phải vừa giới hạn tool-result của agent:
     `claim_threads`/`claim_insights` có ngân sách `maxChars` (mặc định 50 000; luồng đầu luôn trả, cắt đều mỗi email, ghi

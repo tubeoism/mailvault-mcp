@@ -52,6 +52,8 @@ internal sealed record McpContext(AgentBridge Bridge, WorkspaceOperations Ops, J
         "Mail Vault — the user's Outlook email archive as a local, private workspace (PST → deduplicated store → threads → " +
         "classification → AI scoring → review → export). START every session or large task with get_setup_status and follow its " +
         "Next/NextSteps. Guided skills (MCP prompts of the same name; full text via get_guide or resource mailvault://guide/<name>): " +
+        "mailvault-start (new or returning user who does not know what to do: get_overview dashboard, suggested tasks, and a schedule " +
+        "that scores mail unattended when the AI tool has spare usage, via record_autorun) and " +
         "mailvault-onboarding (first-time setup: firm, internal domains, scan, tagging, projects, threshold, retention) and " +
         "mailvault-curate (AI scoring with claim_threads/submit_analysis, review, fixing misclassified threads) and mailvault-research " +
         "(answer professional questions from past correspondence with search/get_thread/get_email, citing E<id>/T<id>), mailvault-evidence " +
@@ -197,6 +199,31 @@ internal sealed class MailVaultTools(McpContext ctx)
     [McpServerTool(Name = "release_threads"), Description("Return claimed threads you could not analyse to the queue.")]
     public string ReleaseThreads([Description("Thread ids to release.")] long[] threadIds) => McpContext.RunText(() => Bridge.Release(threadIds));
 
+    [McpServerTool(Name = "record_autorun"),
+     Description("Unattended (scheduled) runs: go/no-go and bookkeeping. action=start opens a run and returns RunId, Proceed, Reason and the limits (tasks in order, stop at window/weekly percent, minutes, agents) from the autorun.* settings and the usage you pass; Proceed=false means stop now (the run is closed). action=check decides again mid-run with fresh usage (call it after each batch). action=finish closes the run with what was done and why it stopped (done, budget, time, queue_empty, error). Usage = the AI tool's plan usage as you read it (e.g. get_usage in Claude Code): percent of the current window (5-hour limit), percent of the week, weekly reset time; omit what you do not know.")]
+    public string RecordAutorun(
+        [Description("start, check or finish.")] string action,
+        [Description("finish: the RunId returned by start.")] long? runId = null,
+        [Description("Percent used of the current usage window (e.g. 5-hour limit), 0-100.")] double? windowPercent = null,
+        [Description("Percent used of the weekly limit, 0-100.")] double? weeklyPercent = null,
+        [Description("When the weekly limit resets (ISO 8601 with offset).")] string? weeklyResetsAt = null,
+        [Description("When the current window resets (ISO 8601 with offset).")] string? windowResetsAt = null,
+        [Description("start: tasks this run will do, comma-separated (default: autorun.tasks).")] string? tasks = null,
+        [Description("finish: threads scored in this run.")] int threadsDone = 0,
+        [Description("finish: emails scored in this run.")] int emailsDone = 0,
+        [Description("finish: insights submitted in this run.")] int insightsDone = 0,
+        [Description("finish: done, budget, time, queue_empty or error.")] string? stopReason = null,
+        [Description("One short line for the run log (no email content).")] string? note = null)
+        => McpContext.Run(() =>
+        {
+            static DateTime? When(string? s) => DateTimeOffset.TryParse(s, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.AssumeUniversal, out var d) ? d.UtcDateTime : null;
+            var usage = windowPercent is null && weeklyPercent is null && weeklyResetsAt is null ? null
+                : new AutorunUsage(windowPercent, weeklyPercent, When(weeklyResetsAt), When(windowResetsAt));
+            var usageJson = usage is null ? null : JsonSerializer.Serialize(new { windowPercent, weeklyPercent, weeklyResetsAt, windowResetsAt });
+            return Ops.RecordAutorun(action, runId, usage, usageJson, tasks, threadsDone, emailsDone, insightsDone, stopReason, note);
+        });
+
     [McpServerTool(Name = "retry_failed"), Description("Put threads whose analysis failed back in the queue.")]
     public string RetryFailed() => McpContext.Run(() => Ops.RetryFailed());
 
@@ -285,6 +312,10 @@ internal sealed class SetupTools(McpContext ctx)
     [McpServerTool(Name = "get_setup_status", ReadOnly = true),
      Description("Where the workspace setup stands: every step (firm, internal_domains, scan, tag_domains, projects, threshold, retention, analysis) with state Done/Pending/Attention/Skipped, details, the guided skill and tools for it, the next step and the current settings. Call it first in every session.")]
     public string GetSetupStatus(CancellationToken ct = default) => McpContext.Run(() => Ops.SetupStatus(), ct);
+
+    [McpServerTool(Name = "get_overview", ReadOnly = true),
+     Description("The whole vault in one call, for a new or returning user (mailvault-start skill): volumes (emails, threads, sources, groups, KEEP/DELETE), setup progress, every work queue (AI scoring per group with estimated tokens, insights, attachment text, search index, meaning vectors, profiles, legal holds), the running job, ranked Recommendations (each with skill, tools, size, estimated tokens and whether it may run unattended) and the unattended-run settings (autorun.*) with recent runs and their measured cost.")]
+    public string GetOverview(CancellationToken ct = default) => McpContext.Run(() => Ops.Overview(ctx.Jobs.Running), ct);
 
     [McpServerTool(Name = "get_settings", ReadOnly = true),
      Description("Workspace path, prompt version, party period margins and every workspace setting (key, value, default, whether it is set, allowed values).")]

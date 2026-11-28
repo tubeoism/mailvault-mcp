@@ -646,5 +646,27 @@ public sealed class StateDatabase
         """
         CREATE INDEX ix_emails_people ON emails(purged, thread_id, sent_utc, sender_name, sender_address, to_list, cc_list, bcc_list, subject, normalized_subject);
         """,
+        // v18: unattended runs (a scheduled task of the AI tool following the mailvault-start skill). One row per run: what
+        // it did, the AI tool's usage before and after (as the tool reported it, JSON) and why it stopped, so later runs can
+        // estimate how much of the usage window a thread costs.
+        """
+        CREATE TABLE autorun_runs (
+            id INTEGER PRIMARY KEY,
+            started_utc TEXT NOT NULL,
+            finished_utc TEXT,
+            channel TEXT NOT NULL DEFAULT '',
+            tasks TEXT NOT NULL DEFAULT '',
+            threads_done INTEGER NOT NULL DEFAULT 0,
+            emails_done INTEGER NOT NULL DEFAULT 0,
+            insights_done INTEGER NOT NULL DEFAULT 0,
+            usage_before TEXT,
+            usage_after TEXT,
+            window_percent_before REAL,
+            window_percent_after REAL,
+            stop_reason TEXT,
+            note TEXT
+        );
+        CREATE INDEX ix_autorun_started ON autorun_runs(started_utc);
+        """,
     ];
 }
