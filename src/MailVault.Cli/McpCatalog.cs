@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Reflection;
 using ModelContextProtocol.Server;
 using MailVault.Core.Agent;
@@ -62,17 +62,17 @@ internal static class McpCatalog
     {
         var list = new List<McpServerResource>
         {
-            McpServerResource.Create(() => McpContext.Out(ctx.Ops.SetupStatus()), new McpServerResourceCreateOptions
+            McpServerResource.Create(() => McpContext.Run(() => ctx.Ops.SetupStatus(), tool: "resource.setup"), new McpServerResourceCreateOptions
             {
                 UriTemplate = "mailvault://setup", Name = "setup-status", Title = "Mail Vault setup status",
                 Description = "Setup checklist of the workspace and the recommended next step (JSON).", MimeType = "application/json",
             }),
-            McpServerResource.Create((long emailId) => McpContext.Out(ctx.Ops.GetEmail(emailId)), new McpServerResourceCreateOptions
+            McpServerResource.Create((long emailId) => McpContext.Run(() => ctx.Ops.GetEmail(emailId), tool: "resource.email"), new McpServerResourceCreateOptions
             {
                 UriTemplate = "mailvault://email/{emailId}", Name = "email", Title = "Mail Vault email",
                 Description = "One email in full with its source (.pst, folder) and classification (JSON).", MimeType = "application/json",
             }),
-            McpServerResource.Create((long threadId) => McpContext.Out(ctx.Ops.GetThread(threadId, 0, 100, 3000)), new McpServerResourceCreateOptions
+            McpServerResource.Create((long threadId) => McpContext.Run(() => ctx.Ops.GetThread(threadId, 0, 100, 3000), tool: "resource.thread"), new McpServerResourceCreateOptions
             {
                 UriTemplate = "mailvault://thread/{threadId}", Name = "thread", Title = "Mail Vault thread",
                 Description = "One conversation thread: classification, AI summary and its emails (JSON).", MimeType = "application/json",

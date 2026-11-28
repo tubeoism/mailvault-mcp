@@ -77,9 +77,24 @@ var workspace = new Workspace(workspacePath, sourceFolder is null ? [] : [source
 workspace.EnsureCreated();
 MailVault.Core.Diagnostics.Perf.Configure(workspace.LogsRoot, command == "mcp" ? "mcp" : "cli:" + command);
 var db = new StateDatabase(workspace.DatabasePath);
-db.Migrate();
 var repo = new Repository(db);
-WorkspaceGuard.EnsureOutsideSources(workspace.Root, SourceList.ProtectedRoots(repo, sourceFolder is null ? [] : [sourceFolder]));
+void PrepareWorkspace(IProgress<string>? progress)
+{
+    db.Migrate(progress);
+    WorkspaceGuard.EnsureOutsideSources(workspace.Root, SourceList.ProtectedRoots(repo, sourceFolder is null ? [] : [sourceFolder]));
+}
+// The MCP server answers initialize at once and upgrades the database in the background (backup first, as always): on a
+// large workspace that takes minutes, longer than AI tools wait for a server to start. Tools wait for it (McpContext.Run).
+var upgrade = WorkspaceUpgrade.Completed;
+var upgradeLog = Task.CompletedTask;
+if (command == "mcp")
+{
+    upgrade = WorkspaceUpgrade.Start(PrepareWorkspace);
+    upgradeLog = upgrade.Completion.ContinueWith(_ => Console.Error.WriteLine(upgrade.State == WorkspaceUpgrade.UpgradeState.Ready
+        ? $"mailvault-mcp: workspace ready ({upgrade.Elapsed.TotalSeconds:0.0} s)."
+        : $"mailvault-mcp: workspace not ready: {upgrade.Error?.Message}"), TaskScheduler.Default);
+}
+else PrepareWorkspace(null);
 // The AI tool behind an MCP session: --client (written by the installer), else the name the tool sends when it connects.
 ModelContextProtocol.Server.McpServer? mcpServer = null;
 var clientArg = opts.Get("client");
@@ -114,6 +129,7 @@ switch (command)
         var readOnly = opts.Get("read-only") == "true";
         var ctx = new McpContext(bridge, new MailVault.Core.Agent.WorkspaceOperations(repo, workspace) { Channel = Channel },
             new MailVault.Core.Agent.JobManager(workspace), new PstMailSourceFactory(), sourceFolder);
+        McpContext.Upgrade = upgrade;
         builder.Services.AddSingleton(ctx);
         builder.Services
             .AddMcpServer(o => o.ServerInstructions = McpContext.ServerInstructions + (readOnly ? McpContext.ReadOnlyNote : ""))
@@ -124,6 +140,14 @@ switch (command)
         var host = builder.Build();
         mcpServer = host.Services.GetService<ModelContextProtocol.Server.McpServer>();
         await host.RunAsync();
+        // The client went away mid-upgrade: finish it (migration steps are transactions) rather than redo the backup
+        // in the next session. Whatever stops the process here leaves at most a ".partial" copy, removed next time.
+        if (upgrade.State == WorkspaceUpgrade.UpgradeState.Running)
+        {
+            Console.Error.WriteLine($"mailvault-mcp: client disconnected; finishing the workspace upgrade ({upgrade.Phase}).");
+            await upgrade.Completion;
+        }
+        await upgradeLog;
         return 0;
     }
     case "progress":
