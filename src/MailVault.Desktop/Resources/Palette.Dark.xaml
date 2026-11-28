@@ -1,0 +1,42 @@
+<!-- Dark theme. Blue Material 3 palette; every text/background pair is checked for WCAG AA contrast (ContrastTests).
+     Merged last by ThemeService, so these brushes override the MaterialDesign theme. Keep both files' keys identical. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="MaterialDesign.Brush.Background" Color="#111318" />
+    <SolidColorBrush x:Key="MaterialDesign.Brush.Foreground" Color="#E2E2E9" />
+    <SolidColorBrush x:Key="MaterialDesign.Brush.ForegroundLight" Color="#C4C6D0" />
+    <SolidColorBrush x:Key="MaterialDesign.Brush.Card.Background" Color="#1D2024" />
+    <SolidColorBrush x:Key="MaterialDesign.Brush.Card.Border" Color="#44474E" />
+    <SolidColorBrush x:Key="MaterialDesign.Brush.Separator.Background" Color="#44474E" />
+    <SolidColorBrush x:Key="MaterialDesign.Brush.Primary" Color="#A8C7FA" />
+    <SolidColorBrush x:Key="MaterialDesign.Brush.Primary.Foreground" Color="#062E6F" />
+    <SolidColorBrush x:Key="MaterialDesign.Brush.Primary.Light" Color="#0842A0" />
+    <SolidColorBrush x:Key="MaterialDesign.Brush.Primary.Light.Foreground" Color="#D3E3FD" />
+    <SolidColorBrush x:Key="MaterialDesign.Brush.Primary.Dark" Color="#7CACF8" />
+    <SolidColorBrush x:Key="MaterialDesign.Brush.Primary.Dark.Foreground" Color="#062E6F" />
+    <SolidColorBrush x:Key="MaterialDesign.Brush.Secondary" Color="#93CCFF" />
+    <SolidColorBrush x:Key="MaterialDesign.Brush.Secondary.Foreground" Color="#003355" />
+    <SolidColorBrush x:Key="MaterialDesign.Brush.Secondary.Light" Color="#004A77" />
+    <SolidColorBrush x:Key="MaterialDesign.Brush.Secondary.Light.Foreground" Color="#CDE5FF" />
+    <SolidColorBrush x:Key="MaterialDesign.Brush.Secondary.Dark" Color="#6FB6F2" />
+    <SolidColorBrush x:Key="MaterialDesign.Brush.Secondary.Dark.Foreground" Color="#002640" />
+    <SolidColorBrush x:Key="App.Brush.Nav" Color="#191C20" />
+    <SolidColorBrush x:Key="App.Brush.NavSelected" Color="#0842A0" />
+    <SolidColorBrush x:Key="App.Brush.NavSelected.Foreground" Color="#D3E3FD" />
+    <SolidColorBrush x:Key="App.Brush.Success" Color="#6DD58C" />
+    <SolidColorBrush x:Key="App.Brush.Warning" Color="#FFB95C" />
+    <SolidColorBrush x:Key="App.Brush.Danger" Color="#F2B8B5" />
+    <SolidColorBrush x:Key="App.Brush.SuccessContainer" Color="#0F5223" />
+    <SolidColorBrush x:Key="App.Brush.SuccessContainer.Foreground" Color="#C4EED0" />
+    <SolidColorBrush x:Key="App.Brush.WarningContainer" Color="#693C00" />
+    <SolidColorBrush x:Key="App.Brush.WarningContainer.Foreground" Color="#FFDDB8" />
+    <SolidColorBrush x:Key="App.Brush.DangerContainer" Color="#8C1D18" />
+    <SolidColorBrush x:Key="App.Brush.DangerContainer.Foreground" Color="#F9DEDC" />
+    <SolidColorBrush x:Key="App.Brush.InfoContainer" Color="#0842A0" />
+    <SolidColorBrush x:Key="App.Brush.InfoContainer.Foreground" Color="#D3E3FD" />
+    <SolidColorBrush x:Key="App.Brush.Score.High" Color="#6DD58C" />
+    <SolidColorBrush x:Key="App.Brush.Score.Mid" Color="#FFB95C" />
+    <SolidColorBrush x:Key="App.Brush.Score.Low" Color="#F2B8B5" />
+    <SolidColorBrush x:Key="App.Brush.Score.None" Color="#C4C6D0" />
+    <SolidColorBrush x:Key="App.Brush.Score.Foreground" Color="#111318" />
+</ResourceDictionary>

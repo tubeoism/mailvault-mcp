@@ -1,7 +1,8 @@
 <UserControl x:Class="MailVault.Desktop.Views.IngestView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes">
+             xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+             xmlns:controls="clr-namespace:MailVault.Desktop.Controls">
     <DockPanel>
         <Border DockPanel.Dock="Top" Padding="24,16,24,8">
             <DockPanel>
@@ -20,7 +21,10 @@
                     </Button>
                 </StackPanel>
                 <StackPanel>
-                    <TextBlock Style="{StaticResource PageTitle}" Text="{DynamicResource Ingest.Title}" />
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource PageTitle}" Text="{DynamicResource Ingest.Title}" VerticalAlignment="Center" />
+                        <controls:HelpButton Topic="Sources" />
+                    </StackPanel>
                     <TextBlock Style="{StaticResource PageSubtitle}" Text="{DynamicResource Ingest.Subtitle}" />
                 </StackPanel>
             </DockPanel>
@@ -28,6 +32,59 @@
 
         <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="16,0,16,16">
             <StackPanel>
+                <!-- Sources: which .pst/.ost files to read (read-only) -->
+                <materialDesign:Card Style="{StaticResource Card}" DataContext="{Binding SourceList}">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <materialDesign:PackIcon Kind="Database" Width="22" Height="22" VerticalAlignment="Center" Margin="0,0,8,4"
+                                                     Foreground="{DynamicResource MaterialDesign.Brush.Primary}" />
+                            <TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Src.DataCard}" />
+                        </StackPanel>
+                        <DockPanel Margin="0,8,0,0">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource MaterialDesignIconButton}" Command="{Binding BrowseSourceCommand}"
+                                    ToolTip="{DynamicResource Src.PickSource}" VerticalAlignment="Center">
+                                <materialDesign:PackIcon Kind="FolderOpenOutline" />
+                            </Button>
+                            <TextBox Text="{Binding SourceFolder, UpdateSourceTrigger=LostFocus}"
+                                     materialDesign:HintAssist.Hint="{DynamicResource Src.SourceFolder}"
+                                     materialDesign:HintAssist.HelperText="{DynamicResource Src.SourceHelper}"
+                                     materialDesign:TextFieldAssist.LeadingIcon="ShieldLockOutline" materialDesign:TextFieldAssist.HasLeadingIcon="True" />
+                        </DockPanel>
+
+                        <Border Background="{DynamicResource MaterialDesign.Brush.Secondary.Light}" CornerRadius="8" Padding="12,8" Margin="0,16,0,8">
+                            <DockPanel>
+                                <materialDesign:PackIcon Kind="MicrosoftOutlook" Width="20" Height="20" VerticalAlignment="Top" Margin="0,0,8,0"
+                                                         Foreground="{DynamicResource MaterialDesign.Brush.Secondary.Light.Foreground}" />
+                                <TextBlock Text="{DynamicResource Src.OutlookWarning}" TextWrapping="Wrap" FontSize="13"
+                                           Foreground="{DynamicResource MaterialDesign.Brush.Secondary.Light.Foreground}" />
+                            </DockPanel>
+                        </Border>
+
+                        <DockPanel Margin="0,4,0,4">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Style="{StaticResource MaterialDesignFlatButton}" Content="{DynamicResource Src.SelectAll}" Command="{Binding SelectAllSourcesCommand}" CommandParameter="true" />
+                                <Button Style="{StaticResource MaterialDesignFlatButton}" Content="{DynamicResource Src.SelectNone}" Command="{Binding SelectAllSourcesCommand}" CommandParameter="false" />
+                                <Button Style="{StaticResource MaterialDesignIconButton}" Command="{Binding RefreshSourcesCommand}" ToolTip="{DynamicResource Common.Refresh}">
+                                    <materialDesign:PackIcon Kind="Refresh" />
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Text="{Binding SelectedSourcesText}" VerticalAlignment="Center" Style="{StaticResource MaterialDesignBodyMediumTextBlock}" />
+                        </DockPanel>
+                        <DataGrid ItemsSource="{Binding SourceFiles}" AutoGenerateColumns="False" CanUserAddRows="False" HeadersVisibility="Column"
+                                  MaxHeight="230" AutomationProperties.Name="{DynamicResource Src.Files}">
+                            <DataGrid.Columns>
+                                <DataGridCheckBoxColumn Binding="{Binding Include, UpdateSourceTrigger=PropertyChanged}" Width="48"
+                                                        ElementStyle="{StaticResource MaterialDesignDataGridCheckBoxColumnStyle}"
+                                                        EditingElementStyle="{StaticResource MaterialDesignDataGridCheckBoxColumnEditingStyle}" />
+                                <DataGridTextColumn Header="{DynamicResource Src.File}" Binding="{Binding Name}" IsReadOnly="True" Width="*" />
+                                <DataGridTextColumn Header="{DynamicResource Src.Size}" Binding="{Binding SizeText}" IsReadOnly="True" Width="100" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                    </StackPanel>
+                </materialDesign:Card>
+
+
                 <!-- Progress (always visible: shows Ready / running / last result) -->
                 <materialDesign:Card Style="{StaticResource Card}">
                     <DockPanel>
@@ -145,65 +202,6 @@
                     </StackPanel>
                 </materialDesign:Card>
 
-                <!-- AI analysis -->
-                <materialDesign:Card Style="{StaticResource Card}">
-                    <StackPanel>
-                        <StackPanel Orientation="Horizontal">
-                            <materialDesign:PackIcon Kind="CreationOutline" Width="22" Height="22" VerticalAlignment="Center" Margin="0,0,8,4"
-                                                     Foreground="{DynamicResource MaterialDesign.Brush.Primary}" />
-                            <TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Ingest.AiCard}" />
-                        </StackPanel>
-                        <TextBlock Style="{StaticResource Hint}" Text="{DynamicResource Ingest.AiHelp}" />
-                        <WrapPanel Margin="0,8,0,0">
-                            <ComboBox ItemsSource="{Binding Source={x:Static vm:IngestViewModel.GroupFilterOptions}}" xmlns:vm="clr-namespace:MailVault.Desktop.ViewModels"
-                                      DisplayMemberPath="Label" SelectedItem="{Binding SelectedGroupFilter}" Width="220" Margin="0,0,12,8"
-                                      materialDesign:HintAssist.Hint="{DynamicResource Ingest.GroupFilter}" />
-                        </WrapPanel>
-                        <Border Background="{DynamicResource MaterialDesign.Brush.Primary.Light}" CornerRadius="8" Padding="12,10" Margin="0,8,0,12">
-                            <DockPanel>
-                                <materialDesign:PackIcon Kind="Calculator" Width="20" Height="20" Margin="0,0,10,0" VerticalAlignment="Center"
-                                                         Foreground="{DynamicResource MaterialDesign.Brush.Primary.Light.Foreground}" />
-                                <TextBlock Text="{Binding EstimateText}" TextWrapping="Wrap" Foreground="{DynamicResource MaterialDesign.Brush.Primary.Light.Foreground}" />
-                            </DockPanel>
-                        </Border>
-                        <WrapPanel Margin="0,0,0,8">
-                            <materialDesign:Chip Margin="0,0,8,0">
-                                <materialDesign:Chip.Icon><materialDesign:PackIcon Kind="CheckCircleOutline" /></materialDesign:Chip.Icon>
-                                <TextBlock><Run Text="{DynamicResource Ingest.Analysed}" /><Run Text=": " /><Run Text="{Binding Stats.ThreadsAnalyzed, Mode=OneWay, StringFormat={}{0:N0}}" /></TextBlock>
-                            </materialDesign:Chip>
-                            <materialDesign:Chip Margin="0,0,8,0">
-                                <materialDesign:Chip.Icon><materialDesign:PackIcon Kind="ClockOutline" /></materialDesign:Chip.Icon>
-                                <TextBlock><Run Text="{DynamicResource Ingest.Pending}" /><Run Text=": " /><Run Text="{Binding Stats.ThreadsPending, Mode=OneWay, StringFormat={}{0:N0}}" /></TextBlock>
-                            </materialDesign:Chip>
-                            <materialDesign:Chip>
-                                <materialDesign:Chip.Icon><materialDesign:PackIcon Kind="AlertCircleOutline" /></materialDesign:Chip.Icon>
-                                <TextBlock><Run Text="{DynamicResource Ingest.Failed}" /><Run Text=": " /><Run Text="{Binding Stats.ThreadsFailed, Mode=OneWay, StringFormat={}{0:N0}}" /></TextBlock>
-                            </materialDesign:Chip>
-                        </WrapPanel>
-                        <WrapPanel>
-                            <Button Style="{StaticResource SecondaryButton}" Command="{Binding RetryFailedCommand}">
-                                <StackPanel Orientation="Horizontal">
-                                    <materialDesign:PackIcon Kind="Restore" Margin="0,0,8,0" />
-                                    <TextBlock Text="{DynamicResource Ingest.RetryFailed}" />
-                                </StackPanel>
-                            </Button>
-                            <Button Style="{StaticResource TextButton}" Command="{Binding RefreshCommand}">
-                                <StackPanel Orientation="Horizontal">
-                                    <materialDesign:PackIcon Kind="Refresh" Margin="0,0,8,0" />
-                                    <TextBlock Text="{DynamicResource Common.Refresh}" />
-                                </StackPanel>
-                            </Button>
-                        </WrapPanel>
-                        <Border BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,8,0,0"
-                                BorderBrush="{DynamicResource MaterialDesign.Brush.Primary}">
-                            <DockPanel>
-                                <materialDesign:PackIcon Kind="RobotOutline" Width="24" Height="24" Margin="0,0,10,0" VerticalAlignment="Top"
-                                                         Foreground="{DynamicResource MaterialDesign.Brush.Primary}" />
-                                <TextBlock Text="{DynamicResource Ingest.McpHowTo}" TextWrapping="Wrap" />
-                            </DockPanel>
-                        </Border>
-                    </StackPanel>
-                </materialDesign:Card>
             </StackPanel>
         </ScrollViewer>
     </DockPanel>

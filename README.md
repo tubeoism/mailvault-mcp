@@ -18,26 +18,25 @@ nút VI/EN đổi ngôn ngữ Tiếng Việt / English (ứng dụng tự khởi
 `src/MailVault.Desktop/Resources/Strings.vi.xaml` và `Strings.en.xaml`.
 
 ## Quy trình sử dụng
-Trang **Tổng quan** (mở đầu tiên) hiện danh sách các bước thiết lập — tên công ty, domain nội bộ, quét, gắn nhãn,
-dự án, ngưỡng giữ, chính sách lưu trữ, phân tích AI — tính trực tiếp từ dữ liệu workspace; đây cũng chính là danh sách
-trợ lý AI đọc qua `get_setup_status`, nên làm trên app hay qua AI đều cập nhật cùng một chỗ. Thẻ *Hồ sơ workspace* lưu tên
-công ty, ngôn ngữ tóm tắt và chính sách cho email XÓA: **giữ ở tầng lạnh** (khuyến nghị khi dùng kho làm tri thức/bằng
-chứng — chức năng dọn bị tắt) hoặc cho phép dọn sau khi xác nhận.
+Lần chạy đầu, app hỏi nơi đặt **thư mục làm việc** (mặc định `Documents\mailvault-mcp`). Trang **Tổng quan** cho biết kho
+đang ở chặng nào (Thiết lập → Quét email → Phân nhóm → AI phân tích) và **một việc cần làm tiếp theo**; danh sách đầy đủ
+các bước (cùng danh sách trợ lý AI đọc qua `get_setup_status`) được gập lại ở cuối trang. Mọi trang có nút **?** mở phần
+giải thích; nút **Trợ giúp** trên thanh tiêu đề mở mục lục.
 
-1. **Nguồn dữ liệu & Quy tắc** — chọn thư mục `.pst`, workspace (hỏi ở lần chạy đầu; mặc định `Documents\mailvault-mcp`), khai báo
-   tên miền nội bộ, khách hàng (tên miền **hoặc địa chỉ cụ thể**, vd. Gmail của khách), dự án (từ khóa/regex),
-   bên **Trung lập** (kiểm toán, nhà cung cấp, máy scan…), chủ đề nội bộ (có nhập/xuất Excel). Mục **Phát hiện tên miền**
-   liệt kê mọi tên miền/địa chỉ đã gặp kèm gợi ý mã khách hàng từ tiêu đề để gắn nhãn nhanh.
-   Đặt ngưỡng GIỮ. Bấm **Lưu**.
-2. **Quét & Phân nhóm** — một nút chạy toàn bộ trích xuất, khử trùng lặp (SHA-256), dựng luồng, phân nhóm.
-   Có Tạm dừng/Tiếp tục/Hủy; tiến độ lưu liên tục nên tắt máy giữa chừng vẫn chạy tiếp được. Phân tích AI diễn ra
-   trong Claude (qua MCP); thẻ AI ở bước này hiện số luồng/email/token còn chờ và tiến độ.
-3. **Kiểm duyệt & Ghi đè** — danh sách luồng theo nhóm/đối tượng; tóm tắt AI, điểm, nút GIỮ ⇄ XÓA cho từng email;
-   nội dung gốc và tệp đính kèm.
-4. **Xuất dữ liệu** — **đóng gói email GIỮ vào PST mới** (mỗi nhóm một file `…_KhachHang.pst`, `…_DuAn.pst`,
+1. **Nguồn & Quét** — chọn file `.pst`, bấm **Quét**: trích xuất, khử trùng lặp (SHA-256), dựng cuộc hội thoại, phân nhóm.
+   Có Tạm dừng/Tiếp tục/Hủy; tiến độ lưu liên tục. **Phân nhóm lại** áp dụng quy tắc mới không cần quét lại;
+   **Kiểm tra dữ liệu** đối chiếu file `.pst` với kho.
+2. **Phân nhóm** — tên miền nội bộ, khách hàng (tên miền **hoặc địa chỉ cụ thể**), dự án (từ khóa/regex, các bên liên quan),
+   bên **Trung lập**, chủ đề nội bộ (nhập/xuất Excel). **Phát hiện tên miền** liệt kê mọi tên miền/địa chỉ đã gặp để gắn nhãn nhanh.
+3. **Duyệt thủ công** — danh sách cuộc hội thoại theo nhóm; tóm tắt AI, điểm, nút GIỮ ⇄ XÓA cho từng email; nội dung gốc.
+4. **Xuất & Dọn** — **đóng gói email GIỮ vào PST mới** (mỗi nhóm một file `…_KhachHang.pst`, `…_DuAn.pst`,
    `…_NoiBo.pst`; mỗi khách hàng/dự án/chủ đề một thư mục con; file > ~3,4 GB tự tách phần), hoặc
    `Output/<NHÓM>/<Tên>/<YYYY-MM-DD>_<Tiêu đề>/` (Thread_Digest.md + .eml + đính kèm), `Email_Catalog.xlsx`,
-   `Disposition_Audit_Log.xlsx`; tùy chọn dọn email XÓA khỏi workspace (khi chính sách lưu trữ cho phép).
+   `Disposition_Audit_Log.xlsx`; tùy chọn dọn email XÓA khỏi workspace (khi chính sách cho phép).
+
+**Cài đặt** gom mọi thiết lập: *Chung* (thư mục làm việc — đổi có tùy chọn di chuyển/sao chép dữ liệu, tên công ty, ngôn ngữ,
+sáng/tối), *Giữ email* (mức giữ 1–5 kèm mô tả từng mức; email XÓA ẩn ở tầng lạnh hay cho phép dọn), *Kết nối AI* (MCP, skill)
+và *Nâng cao* (chỉ mục tìm kiếm, tệp đính kèm, tìm theo ý nghĩa).
 
 Trang **Tra cứu** tìm toàn văn (SQLite FTS5, xếp hạng BM25) trong tiêu đề, nội dung (bỏ phần trích dẫn thư cũ), người
 gửi/nhận, tên tệp đính kèm và tóm tắt AI; gõ không dấu vẫn ra kết quả có dấu (kể cả "d" ↔ "đ"). Cú pháp: các từ đều phải
@@ -49,7 +48,7 @@ email đầy đủ kèm nguồn `.pst`/thư mục, hoặc cả luồng. Nút *Sa
 đính kèm — ngay trong file `.eml` của kho, không ghi file nào ra ngoài. Mỗi tệp khác nhau (theo SHA-256 nội dung) chỉ đọc một
 lần dù được gửi nhiều lần; tệp quá `attachments.max_mb` (mặc định 25 MB), ảnh, `.doc/.xls` cũ được ghi nhận trạng thái chứ
 không bỏ qua im lặng. Chạy tiếp được nếu dừng giữa chừng; email mới được đọc ở lần chạy sau. Phạm vi *Tệp đính kèm* trên
-trang Tra cứu tìm bên trong tệp (trích dẫn `E<id>/T<id>#A<n>`); tìm theo luồng cũng tính cả tệp đính kèm, và lượt tri thức
+trang Tìm kiếm tìm bên trong tệp (trích dẫn `E<id>/T<id>#A<n>`); tìm theo luồng cũng tính cả tệp đính kèm, và lượt tri thức
 đưa đoạn đầu nội dung tệp của email GIỮ cho AI. Dọn email sẽ xoá luôn nội dung tệp đã trích (trừ khi email khác còn dùng).
 **Tìm theo ý nghĩa (tuỳ chọn, chạy hoàn toàn trên máy):** với một mô hình nhúng cục bộ, phạm vi *Luồng* xếp hạng theo cả
 từ khoá lẫn ý nghĩa (gộp bằng Reciprocal Rank Fusion), nên tìm được cách diễn đạt khác và tiếng Anh ↔ tiếng Việt
@@ -78,7 +77,7 @@ Trang **Hồ sơ** gom tri thức theo **khách hàng**, **dự án** và **mả
   xử lý, kết quả và sự kiện có trích dẫn; `get_timeline` cho dòng sự kiện của một khách hàng/dự án/mảng.
 
 Trang **Bằng chứng** phục vụ tranh chấp, khiếu nại, thanh tra:
-- **Giữ pháp lý (legal hold):** tạo hồ sơ cho một vụ việc rồi thêm email hoặc cả luồng (từ khung đọc trang Tra cứu, hoặc
+- **Giữ pháp lý (legal hold):** tạo hồ sơ cho một vụ việc rồi thêm email hoặc cả luồng (từ khung đọc trang Tìm kiếm, hoặc
   qua trợ lý AI). Email trong hồ sơ đang mở **không bao giờ bị dọn**, kể cả khi bị đánh giá XÓA; giữ cả luồng thì email về
   sau của luồng cũng được giữ. Ngừng giữ cần lý do; mọi thao tác đều vào nhật ký, hồ sơ không bị xoá.
 - **Gói bằng chứng:** thư mục `Output\Evidence\Evidence_<tên>_<thời gian>\` gồm `emails\*.eml` (bản sao nguyên byte),
@@ -90,7 +89,7 @@ Trang **Bằng chứng** phục vụ tranh chấp, khiếu nại, thanh tra:
 - Lưu ý trung thực (cũng ghi trong manifest): `.eml` được dựng lại từ dữ liệu MAPI của mục trong file `.pst` (chỉ đọc), không
   phải bản MIME gốc trên máy chủ thư; header gốc được giữ nếu Outlook có lưu.
 
-Trang **Trợ lý AI** kết nối Claude Desktop / Claude Code / Antigravity IDE (xem bên dưới) và cài bộ skill dẫn hướng.
+**Cài đặt → Kết nối AI** kết nối Claude Desktop / Claude Code / Antigravity IDE (xem bên dưới) và cài bộ skill dẫn hướng.
 
 **Hết hạn mức Claude giữa chừng?** Mỗi luồng được lưu ngay khi Claude gửi kết quả. Luồng đã nhận nhưng chưa gửi được tự
 trả về hàng chờ sau 30 phút (hoặc ngay khi gọi `release_threads`) — lần sau chạy tiếp, không làm lại.
@@ -100,7 +99,7 @@ trả về hàng chờ sau 30 phút (hoặc ngay khi gọi `release_threads`) �
 máy chủ MCP cục bộ `mailvault-mcp` (`mailvault-mcp.exe mcp`, chạy qua stdio), bằng tài khoản hoặc seat của bạn. Đây không phải
 "custom connector", nên vẫn dùng được khi admin chặn thêm connector trên claude.ai (trừ khi tổ chức chặn cả MCP cục bộ).
 
-**Cài một chạm:** ở trang *Trợ lý AI*, có thể bấm **Cài đặt** cho từng công cụ hoặc
+**Cài một chạm:** ở **Cài đặt → Kết nối AI**, có thể bấm **Cài đặt** cho từng công cụ hoặc
 **Cài cho tất cả công cụ**. Cách tương đương trên dòng lệnh:
 ```bash
 mailvault-mcp.exe mcp-install --check
@@ -123,7 +122,7 @@ Cách cài:
 
 Sau khi cài, khởi động lại công cụ để nạp máy chủ mới.
 
-**Chế độ chỉ đọc:** đánh dấu *Chế độ chỉ đọc* ở trang Trợ lý AI (hoặc `mcp-install --read-only`) rồi bấm Cập nhật —
+**Chế độ chỉ đọc:** đánh dấu *Chế độ chỉ đọc* ở Cài đặt → Kết nối AI (hoặc `mcp-install --read-only`) rồi bấm Cập nhật —
 máy chủ chỉ đưa cho AI các tool tra cứu (tìm kiếm, đọc luồng, tiến độ), không có tool nào ghi dữ liệu. `--toolsets setup,curate`
 chọn nhóm tool cần dùng (mặc định: tất cả).
 
@@ -168,7 +167,7 @@ chỉ khi gọi lại đúng các thay đổi đó kèm token (sau khi bạn đ�
 
 | Công cụ | Cách nhận skill |
 |---|---|
-| Claude Code | Trang Trợ lý AI → **Cài cho Claude Code** (hoặc `mailvault-mcp.exe skills-install`): ghi vào `~/.claude/skills/mailvault-*`; bản khác được sao lưu vào `~/.claude/skills/.mailvault-backups/` trước |
+| Claude Code | Cài đặt → Kết nối AI → **Cài cho Claude Code** (hoặc `mailvault-mcp.exe skills-install`): ghi vào `~/.claude/skills/mailvault-*`; bản khác được sao lưu vào `~/.claude/skills/.mailvault-backups/` trước |
 | Claude Desktop | **Xuất gói cho Claude Desktop** (hoặc `mailvault-mcp.exe skills-install --zip <thư mục>`) rồi tải từng `.zip` lên *Settings → Capabilities → Skills*; hoặc chọn prompt cùng tên |
 | Antigravity / công cụ khác | Prompt MCP cùng tên, tool `get_guide`, resource `mailvault://guide/<tên>` |
 

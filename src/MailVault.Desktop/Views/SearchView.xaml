@@ -6,7 +6,10 @@
     <DockPanel>
         <Border DockPanel.Dock="Top" Padding="24,16,24,8">
             <StackPanel>
-                <TextBlock Style="{StaticResource PageTitle}" Text="{DynamicResource Search.Title}" />
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource PageTitle}" Text="{DynamicResource Search.Title}" VerticalAlignment="Center" />
+                    <controls:HelpButton Topic="Search" />
+                </StackPanel>
                 <TextBlock Style="{StaticResource PageSubtitle}" Text="{DynamicResource Search.Subtitle}" TextWrapping="Wrap" />
             </StackPanel>
         </Border>
@@ -164,7 +167,7 @@
                                 <Run Text="{DynamicResource Search.FromLabel}" /><Run Text=" " /><Run Text="{Binding Email.From, Mode=OneWay}" />
                                 <LineBreak /><Run Text="{DynamicResource Search.ToLabel}" /><Run Text=" " /><Run Text="{Binding Email.To, Mode=OneWay}" />
                                 <LineBreak /><Run Text="{DynamicResource Search.CcLabel}" /><Run Text=" " /><Run Text="{Binding Email.Cc, Mode=OneWay}" />
-                                <LineBreak /><Run Text="{DynamicResource Search.DateLabel}" /><Run Text=" " /><Run Text="{Binding Email.Sent, Mode=OneWay, StringFormat={}{0:dd/MM/yyyy HH:mm} UTC}" />
+                                <LineBreak /><Run Text="{DynamicResource Search.DateLabel}" /><Run Text=" " /><Run Text="{Binding Email.Sent, Mode=OneWay, StringFormat={}{0:g} UTC}" />
                             </TextBlock>
                             <ItemsControl ItemsSource="{Binding Email.Attachments}" Margin="0,6,0,0">
                                 <ItemsControl.ItemsPanel>
@@ -214,7 +217,7 @@
                         <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                             <TextBlock Text="{Binding Thread.Thread.Subject}" FontSize="18" FontWeight="Medium" TextWrapping="Wrap" />
                             <TextBlock Style="{StaticResource Hint}" Margin="0,4,0,0">
-                                <Run Text="{Binding Thread.Thread.Group, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding Thread.Thread.Client, Mode=OneWay}" /><Run Text=" " /><Run Text="{Binding Thread.Thread.Project, Mode=OneWay}" />
+                                <Run Text="{Binding ThreadGroupText, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding Thread.Thread.Client, Mode=OneWay}" /><Run Text=" " /><Run Text="{Binding Thread.Thread.Project, Mode=OneWay}" />
                             </TextBlock>
                             <Border Margin="0,8,0,0" Padding="12" CornerRadius="8" Background="{DynamicResource MaterialDesign.Brush.Primary.Light}"
                                     Visibility="{Binding ThreadSummary, Converter={StaticResource EmptyToVis}, ConverterParameter=Invert}">

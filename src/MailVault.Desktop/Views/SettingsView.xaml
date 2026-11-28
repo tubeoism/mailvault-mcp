@@ -1,0 +1,221 @@
+<UserControl x:Class="MailVault.Desktop.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+             xmlns:controls="clr-namespace:MailVault.Desktop.Controls"
+             xmlns:views="clr-namespace:MailVault.Desktop.Views">
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Padding="24,16,24,0">
+            <StackPanel>
+                <TextBlock Style="{StaticResource PageTitle}" Text="{DynamicResource Settings.Title}" />
+                <TextBlock Style="{StaticResource PageSubtitle}" Text="{DynamicResource Settings.Subtitle}" />
+            </StackPanel>
+        </Border>
+
+        <TabControl Style="{StaticResource MaterialDesignTabControl}" SelectedIndex="{Binding SelectedSection}" Margin="16,0,16,0"
+                    materialDesign:ColorZoneAssist.Mode="Standard" HorizontalContentAlignment="Left">
+
+            <!-- 1. General -->
+            <TabItem Header="{DynamicResource Settings.Tab.General}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,8,0,16">
+                    <StackPanel MaxWidth="820" HorizontalAlignment="Left">
+                        <materialDesign:Card Style="{StaticResource Card}">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Src.Workspace}" VerticalAlignment="Center" />
+                                    <controls:HelpButton Topic="Workspace" />
+                                </StackPanel>
+                                <TextBlock Style="{StaticResource Hint}" Text="{DynamicResource Src.WorkspaceHelper}" />
+                                <DockPanel Margin="0,8,0,0">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                                        <Button Style="{StaticResource TextButton}" Command="{Binding OpenWorkspaceCommand}" Content="{DynamicResource Settings.OpenFolder}" />
+                                        <Button Style="{StaticResource SecondaryButton}" Command="{Binding ChangeWorkspaceCommand}" Content="{DynamicResource Settings.ChangeFolder}" />
+                                    </StackPanel>
+                                    <TextBox Text="{Binding WorkspaceFolder, Mode=OneWay}" IsReadOnly="True"
+                                             materialDesign:TextFieldAssist.HasLeadingIcon="True" materialDesign:TextFieldAssist.LeadingIcon="FolderHomeOutline"
+                                             AutomationProperties.Name="{DynamicResource Src.Workspace}" />
+                                </DockPanel>
+                            </StackPanel>
+                        </materialDesign:Card>
+
+                        <materialDesign:Card Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Settings.Firm}" />
+                                <TextBox Text="{Binding FirmName, UpdateSourceTrigger=PropertyChanged}" Margin="0,8,0,8"
+                                         materialDesign:HintAssist.Hint="{DynamicResource Settings.FirmName}"
+                                         materialDesign:HintAssist.HelperText="{DynamicResource Settings.FirmNameHelp}" />
+                                <ComboBox ItemsSource="{Binding Languages}" SelectedItem="{Binding AiLanguage}" DisplayMemberPath="Label" Width="320"
+                                          HorizontalAlignment="Left" Margin="0,16,0,8"
+                                          materialDesign:HintAssist.Hint="{DynamicResource Settings.AiLanguage}"
+                                          materialDesign:HintAssist.HelperText="{DynamicResource Settings.AiLanguageHelp}" />
+                                <Button Style="{StaticResource PrimaryButton}" Command="{Binding SaveGeneralCommand}" HorizontalAlignment="Left" Margin="0,20,0,0"
+                                        Content="{DynamicResource Common.Save}" />
+                            </StackPanel>
+                        </materialDesign:Card>
+
+                        <materialDesign:Card Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Settings.Display}" />
+                                <WrapPanel Margin="0,8,0,0">
+                                    <ComboBox ItemsSource="{Binding Languages}" SelectedItem="{Binding UiLanguage}" DisplayMemberPath="Label" Width="240" Margin="0,0,16,8"
+                                              materialDesign:HintAssist.Hint="{DynamicResource Settings.UiLanguage}"
+                                              materialDesign:HintAssist.HelperText="{DynamicResource Settings.UiLanguageHelp}" />
+                                    <ComboBox ItemsSource="{Binding Themes}" SelectedItem="{Binding Theme}" DisplayMemberPath="Label" Width="240" Margin="0,0,0,8"
+                                              materialDesign:HintAssist.Hint="{DynamicResource Settings.Theme}" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </materialDesign:Card>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- 2. Keeping emails -->
+            <TabItem Header="{DynamicResource Settings.Tab.Keep}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,8,0,16">
+                    <StackPanel MaxWidth="920" HorizontalAlignment="Left">
+                        <materialDesign:Card Style="{StaticResource Card}">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Keep.Title}" VerticalAlignment="Center" />
+                                    <controls:HelpButton Topic="Keep" />
+                                </StackPanel>
+                                <TextBlock Style="{StaticResource Hint}" Text="{DynamicResource Keep.Help}" />
+
+                                <DockPanel Margin="0,12,0,4">
+                                    <Border DockPanel.Dock="Right" Width="40" Height="40" CornerRadius="20" Margin="16,0,0,0"
+                                            Background="{Binding Threshold, Converter={StaticResource ScoreBrush}}">
+                                        <TextBlock Text="{Binding Threshold}" Foreground="{StaticResource ScoreForeground}" FontWeight="Bold" FontSize="16"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <Slider Minimum="1" Maximum="5" TickFrequency="1" IsSnapToTickEnabled="True" TickPlacement="BottomRight"
+                                            Value="{Binding Threshold}" VerticalAlignment="Center" AutomationProperties.Name="{DynamicResource Keep.Title}" />
+                                </DockPanel>
+                                <TextBlock Text="{Binding ThresholdSummary}" FontWeight="Medium" TextWrapping="Wrap" Margin="0,4,0,12" />
+
+                                <!-- What each level means, and whether it is kept at the chosen level -->
+                                <ItemsControl ItemsSource="{Binding Levels}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource MaterialDesign.Brush.Separator.Background}" Padding="0,10">
+                                                <DockPanel>
+                                                    <Border DockPanel.Dock="Left" Width="32" Height="32" CornerRadius="16" Margin="0,0,14,0" VerticalAlignment="Top"
+                                                            Background="{Binding Score, Converter={StaticResource ScoreBrush}}">
+                                                        <TextBlock Text="{Binding Score}" Foreground="{StaticResource ScoreForeground}" FontWeight="Bold"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    </Border>
+                                                    <Border DockPanel.Dock="Right" CornerRadius="12" Padding="10,3" Margin="12,2,0,0" VerticalAlignment="Top">
+                                                        <Border.Style>
+                                                            <Style TargetType="Border">
+                                                                <Setter Property="Background" Value="{DynamicResource App.Brush.DangerContainer}" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsKept}" Value="True">
+                                                                        <Setter Property="Background" Value="{DynamicResource App.Brush.SuccessContainer}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Border.Style>
+                                                        <TextBlock Text="{Binding OutcomeText}" FontSize="12" FontWeight="Medium">
+                                                            <TextBlock.Style>
+                                                                <Style TargetType="TextBlock">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.DangerContainer.Foreground}" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsKept}" Value="True">
+                                                                            <Setter Property="Foreground" Value="{DynamicResource App.Brush.SuccessContainer.Foreground}" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </TextBlock.Style>
+                                                        </TextBlock>
+                                                    </Border>
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding Title}" FontWeight="Medium" />
+                                                        <TextBlock Text="{Binding Description}" Style="{StaticResource Hint}" Margin="0,2,0,0" />
+                                                    </StackPanel>
+                                                </DockPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </materialDesign:Card>
+
+                        <materialDesign:Card Style="{StaticResource Card}">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Retention.Title}" VerticalAlignment="Center" />
+                                    <controls:HelpButton Topic="Retention" />
+                                </StackPanel>
+                                <RadioButton IsChecked="{Binding KeepColdTier}" Margin="0,8,0,8" GroupName="retention">
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource Retention.Cold}" FontWeight="Medium" />
+                                        <TextBlock Text="{DynamicResource Retention.ColdHelp}" Style="{StaticResource Hint}" Margin="0" />
+                                    </StackPanel>
+                                </RadioButton>
+                                <RadioButton IsChecked="{Binding KeepColdTier, Converter={StaticResource InvBool}}" GroupName="retention">
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource Retention.Purge}" FontWeight="Medium" />
+                                        <TextBlock Text="{DynamicResource Retention.PurgeHelp}" Style="{StaticResource Hint}" Margin="0" />
+                                    </StackPanel>
+                                </RadioButton>
+                            </StackPanel>
+                        </materialDesign:Card>
+
+                        <DockPanel Margin="8,8,8,0">
+                            <materialDesign:Chip DockPanel.Dock="Left" Content="{DynamicResource Src.Unsaved}" Margin="0,0,12,0"
+                                                 Visibility="{Binding KeepDirty, Converter={StaticResource BoolToVis}}">
+                                <materialDesign:Chip.Icon><materialDesign:PackIcon Kind="PencilOutline" /></materialDesign:Chip.Icon>
+                            </materialDesign:Chip>
+                            <Button Style="{StaticResource PrimaryButton}" Command="{Binding SaveKeepCommand}" HorizontalAlignment="Left"
+                                    Content="{DynamicResource Common.Save}" />
+                        </DockPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- 3. Connect the AI tools -->
+            <TabItem Header="{DynamicResource Settings.Tab.Ai}">
+                <views:AssistantView DataContext="{Binding Assistant}" />
+            </TabItem>
+
+            <!-- 4. Advanced -->
+            <TabItem Header="{DynamicResource Settings.Tab.Advanced}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,8,0,16">
+                    <StackPanel MaxWidth="820" HorizontalAlignment="Left" DataContext="{Binding Search}">
+                        <materialDesign:Card Style="{StaticResource Card}">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Advanced.Index}" VerticalAlignment="Center" />
+                                    <controls:HelpButton Topic="Advanced" />
+                                </StackPanel>
+                                <TextBlock Style="{StaticResource Hint}" Text="{DynamicResource Advanced.IndexHelp}" />
+                                <Button Style="{StaticResource SecondaryButton}" Command="{Binding BuildIndexCommand}" HorizontalAlignment="Left" Margin="0,8,0,0"
+                                        IsEnabled="{Binding IsBusy, Converter={StaticResource InvBool}}" Content="{DynamicResource Search.BuildIndex}" />
+                            </StackPanel>
+                        </materialDesign:Card>
+                        <materialDesign:Card Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Advanced.Attachments}" />
+                                <TextBlock Style="{StaticResource Hint}" Text="{DynamicResource Advanced.AttachmentsHelp}" />
+                                <TextBlock Text="{Binding AttachmentsPendingText}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                <Button Style="{StaticResource SecondaryButton}" Command="{Binding ReadAttachmentsCommand}" HorizontalAlignment="Left" Margin="0,8,0,0"
+                                        IsEnabled="{Binding IsBusy, Converter={StaticResource InvBool}}" Content="{DynamicResource Search.ReadAttachments}" />
+                            </StackPanel>
+                        </materialDesign:Card>
+                        <materialDesign:Card Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Advanced.Semantic}" />
+                                <TextBlock Style="{StaticResource Hint}" Text="{DynamicResource Advanced.SemanticHelp}" />
+                                <TextBlock Text="{Binding SemanticText}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                <WrapPanel Margin="0,8,0,0">
+                                    <Button Style="{StaticResource SecondaryButton}" Command="{Binding PickModelCommand}" Content="{DynamicResource Advanced.PickModel}" />
+                                    <Button Style="{StaticResource TextButton}" Command="{Binding EmbedCommand}" Content="{DynamicResource Search.Embed}"
+                                            IsEnabled="{Binding IsBusy, Converter={StaticResource InvBool}}" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </materialDesign:Card>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</UserControl>
