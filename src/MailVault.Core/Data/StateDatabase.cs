@@ -70,8 +70,25 @@ public sealed class StateDatabase
 
     public void Migrate() => Migrate(Migrations.Length);
 
+    /// <summary>
+    /// Migrates to the current schema, reporting each phase (backup, migration vN) to <paramref name="progress"/> — the MCP
+    /// server runs this in the background after it has answered <c>initialize</c> (<see cref="WorkspaceUpgrade"/>).
+    /// </summary>
+    public void Migrate(IProgress<string>? progress) => Migrate(Migrations.Length, progress);
+
+    /// <summary>Schema version of the database (0 = new or empty); never changes the schema.</summary>
+    public int SchemaVersion()
+    {
+        using var c = Open();
+        var exists = c.ExecuteScalar<long>("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='schema_version'") > 0;
+        return exists ? (int)(c.ExecuteScalar<long?>("SELECT MAX(version) FROM schema_version") ?? 0) : 0;
+    }
+
+    /// <summary>Number of migrations the database still needs (0 = up to date).</summary>
+    public int PendingMigrations() => Math.Max(0, Migrations.Length - SchemaVersion());
+
     /// <summary>Migrates up to <paramref name="target"/> (tests build databases of an older version this way).</summary>
-    internal void Migrate(int target)
+    internal void Migrate(int target, IProgress<string>? progress = null)
     {
         using var perfScope = Diagnostics.Perf.Measure("StateDatabase.Migrate");
         target = Math.Min(target, Migrations.Length);
@@ -81,10 +98,19 @@ public sealed class StateDatabase
         c.Execute("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)");
         var current = c.ExecuteScalar<long?>("SELECT MAX(version) FROM schema_version") ?? 0;
         // An existing database is copied before its schema changes, so a failed or unwanted upgrade can be undone.
-        if (current > 0 && current < target) Backup(c, $"before-v{target}");
+        if (current > 0 && current < target)
+        {
+            progress?.Report($"backing up the database before the upgrade v{current} → v{target}");
+            Backup(c, $"before-v{target}");
+        }
         for (int v = (int)current; v < target; v++)
         {
-            using var tx = c.BeginTransaction();
+            // IMMEDIATE transaction + re-read: another process (a second MCP server, the desktop app) may have applied
+            // this step while we were backing up; never run a migration twice.
+            using var tx = c.BeginTransaction(deferred: false);
+            var done = c.ExecuteScalar<long?>("SELECT MAX(version) FROM schema_version", transaction: tx) ?? 0;
+            if (done > v) { tx.Commit(); continue; }
+            progress?.Report($"applying schema migration v{v + 1} of {target}");
             c.Execute(Migrations[v], transaction: tx);
             c.Execute("INSERT INTO schema_version(version) VALUES (@v)", new { v = v + 1 }, tx);
             tx.Commit();
@@ -111,13 +137,58 @@ public sealed class StateDatabase
         var dir = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(Path))!, BackupFolder);
         Directory.CreateDirectory(dir);
         var safe = string.Concat(reason.Select(ch => char.IsLetterOrDigit(ch) || ch is '-' or '_' ? ch : '-'));
-        var target = System.IO.Path.Combine(dir, $"mailvault_state_{safe}_{DateTime.Now:yyyyMMdd_HHmmss}.db");
-        c.Execute("VACUUM INTO @target", new { target });
+        RemoveUnfinishedBackups(dir);
+        // Written under a ".partial" name and renamed once complete: a copy cut short (the process was stopped mid-way)
+        // never looks like a backup, so it can never push a complete one out of the newest BackupsKept.
+        var (partial, target) = ReserveBackupFile(dir, $"mailvault_state_{safe}_{DateTime.Now:yyyyMMdd_HHmmss}");
+        try
+        {
+            c.Execute("VACUUM INTO @partial", new { partial });
+            File.Move(partial, target);
+        }
+        catch
+        {
+            TryDelete(partial);
+            throw;
+        }
         foreach (var old in new DirectoryInfo(dir).GetFiles("mailvault_state_*.db").OrderByDescending(f => f.CreationTimeUtc).Skip(BackupsKept))
         {
             try { old.Delete(); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
         return target;
+    }
+
+    public const string PartialSuffix = ".partial";
+
+    /// <summary>
+    /// Reserves a backup name not used yet: creates the empty <c>.partial</c> file (VACUUM INTO accepts an empty file), so two
+    /// processes upgrading the same workspace in the same second never write into one file.
+    /// </summary>
+    private static (string Partial, string Target) ReserveBackupFile(string dir, string name)
+    {
+        for (var i = 1; ; i++)
+        {
+            var target = System.IO.Path.Combine(dir, i == 1 ? name + ".db" : $"{name}_{i}.db");
+            var partial = target + PartialSuffix;
+            if (File.Exists(target)) continue;
+            try
+            {
+                using (new FileStream(partial, FileMode.CreateNew, FileAccess.Write)) { }
+                return (partial, target);
+            }
+            catch (IOException) when (File.Exists(partial) && i < 100) { }
+        }
+    }
+
+    /// <summary>Deletes copies left by a process stopped mid-backup (one still being written is open and stays).</summary>
+    private static void RemoveUnfinishedBackups(string dir)
+    {
+        foreach (var f in Directory.GetFiles(dir, "mailvault_state_*" + PartialSuffix + "*")) TryDelete(f);
+    }
+
+    private static void TryDelete(string file)
+    {
+        try { File.Delete(file); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
     /// <summary>Copies the WAL into the database and truncates it (best effort: skipped while other sessions read).</summary>
