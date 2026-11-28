@@ -213,6 +213,7 @@ public sealed class IngestionPipeline(Repository repo, Workspace workspace, IMai
     {
         ClassifyThreads(repo, null, progress, ct);
         new Knowledge.ServiceLineService(repo).ApplyRules();   // keyword membership of the service lines follows the threads
+        Analysis.RetentionRules.Apply(repo);                   // group/client/project rules follow the new classification
         repo.Db.Checkpoint();   // threading/classification rewrite many rows; keep the WAL small for the next open
     }
 
@@ -246,6 +247,9 @@ public sealed class IngestionPipeline(Repository repo, Workspace workspace, IMai
             if (++n % 500 == 0) progress?.Report(new PipelineProgress("classify", "Đang phân nhóm…", n, ids.Count));
         }
         repo.UpdateClassifications(results);
+        // Some threads only (e.g. a manual group cleared): their group/client/project rules follow at once.
+        // A full run (threadIds null) goes through Classify, which re-applies every rule afterwards.
+        if (threadIds is not null) Analysis.RetentionRules.Apply(repo, [.. threadIds]);
         progress?.Report(new PipelineProgress("classify", "Hoàn tất phân nhóm", ids.Count, ids.Count));
         return ids.Count;
     }

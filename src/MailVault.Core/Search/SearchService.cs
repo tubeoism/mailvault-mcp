@@ -91,7 +91,7 @@ public sealed class SearchService(Repository repo)
         var rows = c.Query<EmailRow>($"""
             SELECT e.id, e.thread_id, e.sent_utc AS sent, e.sender_name, e.sender_address, e.subject, e.attachment_count,
                    snippet(email_fts, -1, {Hl}) AS snippet, t."group" AS grp, t.client_name AS client, t.project_name AS project,
-                   t.internal_topic AS topic, a.retention_score AS score, COALESCE(a.override_disposition, a.ai_disposition) AS disp
+                   t.internal_topic AS topic, a.retention_score AS score, COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition) AS disp
             {from} WHERE email_fts MATCH @q AND e.id IN @ids
             """, new { q = fts, ids = page }).ToDictionary(r => r.Id);
         var items = page.Where(rows.ContainsKey).Select(id => rows[id].ToHit()).ToList();
@@ -222,7 +222,7 @@ public sealed class SearchService(Repository repo)
     {
         var p = new DynamicParameters();
         var w = new List<string> { "e.purged = 0" };
-        if (!f.IncludeCold) w.Add("(a.email_id IS NULL OR COALESCE(a.override_disposition, a.ai_disposition) <> 1)");
+        if (!f.IncludeCold) w.Add("(a.email_id IS NULL OR COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition) <> 1)");
         if (f.Group is { } g) { w.Add("t.\"group\" = @g"); p.Add("g", (int)g); }
         if (!string.IsNullOrWhiteSpace(f.Client)) { w.Add("t.client_name LIKE @client"); p.Add("client", Like(f.Client)); }
         if (!string.IsNullOrWhiteSpace(f.Project)) { w.Add("t.project_name LIKE @project"); p.Add("project", Like(f.Project)); }
@@ -267,7 +267,7 @@ public sealed class SearchService(Repository repo)
         if (!f.IncludeCold)
             w.Add("""
                 NOT (EXISTS (SELECT 1 FROM assessments x WHERE x.thread_id = t.id)
-                     AND NOT EXISTS (SELECT 1 FROM assessments x WHERE x.thread_id = t.id AND COALESCE(x.override_disposition, x.ai_disposition) = 0))
+                     AND NOT EXISTS (SELECT 1 FROM assessments x WHERE x.thread_id = t.id AND COALESCE(x.override_disposition, x.rule_disposition, x.ai_disposition) = 0))
                 """);
         return string.Join(" AND ", w);
     }

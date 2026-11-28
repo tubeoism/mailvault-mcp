@@ -66,7 +66,7 @@ public sealed partial class WorkspaceOperations
     {
         try
         {
-            var p = Profiles.Submit(kind, name, sections, InsightService.ModelLabel);
+            var p = Profiles.Submit(kind, name, sections, Channel());
             return new ToolResult(new { p.Kind, p.Name, p.Version, p.Status, Sections = p.Sections.Select(s => s.Key) },
                 NextSteps: ["Offer export_profile (Markdown file) or to turn it into a Word document."]);
         }

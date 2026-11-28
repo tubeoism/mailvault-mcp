@@ -50,6 +50,7 @@ public partial class App : Application
             state = await Task.Run(() => new AppState(settings));
         }
 
+        SourceListViewModel.MigrateLegacy(state);
         var services = new ServiceCollection();
         services.AddSingleton(settings);
         services.AddSingleton(state);
@@ -62,6 +63,7 @@ public partial class App : Application
         services.AddSingleton<EvidenceViewModel>();
         services.AddSingleton<ProfilesViewModel>();
         services.AddSingleton<SourceRulesViewModel>();
+        services.AddSingleton<SourceListViewModel>();
         services.AddSingleton<IngestViewModel>();
         services.AddSingleton<ReviewViewModel>();
         services.AddSingleton<ExportViewModel>();

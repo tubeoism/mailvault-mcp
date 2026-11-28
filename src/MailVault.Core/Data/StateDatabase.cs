@@ -553,5 +553,20 @@ public sealed class StateDatabase
             UNIQUE (kind, ref_id, model)
         );
         """,
+        // v13: retention rules set by the archive owner ("always keep" / "always delete" by group, client, project, sender,
+        // subject or attachments). The rule decision sits between the manual override and the AI score:
+        // final = COALESCE(override_disposition, rule_disposition, ai_disposition).
+        """
+        CREATE TABLE retention_rules (
+            id INTEGER PRIMARY KEY,
+            action INTEGER NOT NULL CHECK (action IN (0, 1)),
+            kind TEXT NOT NULL CHECK (kind IN ('group','client','project','sender','subject','attachment')),
+            value TEXT NOT NULL DEFAULT '',
+            note TEXT,
+            created_utc TEXT NOT NULL
+        );
+        ALTER TABLE assessments ADD COLUMN rule_disposition INTEGER;
+        ALTER TABLE assessments ADD COLUMN rule_id INTEGER;
+        """,
     ];
 }

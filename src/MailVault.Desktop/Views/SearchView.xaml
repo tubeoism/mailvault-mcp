@@ -226,6 +226,14 @@
                                     <TextBlock Text="{Binding ThreadSummary}" TextWrapping="Wrap" Foreground="{DynamicResource MaterialDesign.Brush.Primary.Light.Foreground}" />
                                 </StackPanel>
                             </Border>
+                            <Border CornerRadius="8" Padding="12,10" Margin="0,8,0,0" BorderThickness="1"
+                                    BorderBrush="{DynamicResource MaterialDesign.Brush.Separator.Background}"
+                                    Visibility="{Binding ThreadInsight, Converter={StaticResource EmptyToVis}, ConverterParameter=Invert}">
+                                <StackPanel>
+                                    <TextBlock Text="{DynamicResource Review.TabInsight}" FontWeight="Medium" />
+                                    <TextBlock Text="{Binding ThreadInsight}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
                             <Button Style="{StaticResource TextButton}" Command="{Binding CopyCitationCommand}" HorizontalAlignment="Left" Margin="0,4,0,0">
                                 <StackPanel Orientation="Horizontal">
                                     <materialDesign:PackIcon Kind="FormatQuoteClose" Margin="0,0,6,0" />

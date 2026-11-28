@@ -90,8 +90,8 @@ public sealed partial class AssistantViewModel : ObservableObject
 
     /// <summary>
     /// Re-points the AI tools that already have a Mail Vault entry (current or pre-rename) at this app's server and the open
-    /// workspace. Tools without an entry are left alone. With <paramref name="legacyOnly"/> only tools that still have the
-    /// pre-rename "mailvault" entry are migrated (done once at start-up). Returns the names of the tools that were changed.
+    /// workspace. Tools without an entry are left alone. With <paramref name="legacyOnly"/> (start-up) only tools that still
+    /// have the pre-rename "mailvault" entry, or an entry without its --client label, are updated. Returns the tools changed.
     /// </summary>
     public IReadOnlyList<string> UpdateInstalledEntries(bool legacyOnly = false)
     {
@@ -99,7 +99,7 @@ public sealed partial class AssistantViewModel : ObservableObject
         var changed = new List<string>();
         foreach (var kind in Enum.GetValues<McpClientKind>())
         {
-            var due = legacyOnly ? _mcp.HasLegacyEntry(kind, spec) : _mcp.Inspect(kind, spec).State == McpInstallState.Outdated;
+            var due = legacyOnly ? _mcp.HasLegacyEntry(kind, spec) || _mcp.NeedsClientLabel(kind, spec) : _mcp.Inspect(kind, spec).State == McpInstallState.Outdated;
             if (!due) continue;
             try
             {

@@ -103,7 +103,12 @@ public sealed class Repository
 
     // ------------------------------------------------------------------ audit
     /// <summary>Who made a change: the running program (desktop app, CLI, MCP server) and the Windows account.</summary>
-    public static string Actor { get; set; } = $"{System.Diagnostics.Process.GetCurrentProcess().ProcessName}/{Environment.UserName}";
+    private static Func<string> _actor = () => $"{System.Diagnostics.Process.GetCurrentProcess().ProcessName}/{Environment.UserName}";
+
+    /// <summary>Who is writing (audit log, holds): a fixed value, or one that changes (the MCP client is known only once it connects).</summary>
+    public static string Actor { get => _actor(); set => _actor = () => value; }
+
+    public static void SetActor(Func<string> actor) => _actor = actor;
 
     public sealed class AuditEntry
     {
@@ -735,6 +740,14 @@ public sealed class Repository
     public int SetThreadClassification(IReadOnlyCollection<long> threadIds, ThreadGroup group, string? client, string? project,
         string? topic, string? note)
     {
+        var n = SetThreadClassificationCore(threadIds, group, client, project, topic, note);
+        Analysis.RetentionRules.Apply(this, [.. threadIds]);   // group/client/project rules follow the new group
+        return n;
+    }
+
+    private int SetThreadClassificationCore(IReadOnlyCollection<long> threadIds, ThreadGroup group, string? client, string? project,
+        string? topic, string? note)
+    {
         client = string.IsNullOrWhiteSpace(client) ? null : client.Trim();
         project = string.IsNullOrWhiteSpace(project) ? null : project.Trim();
         topic = string.IsNullOrWhiteSpace(topic) ? null : topic.Trim();
@@ -914,7 +927,10 @@ public sealed class Repository
             UPDATE threads SET analysis_status=@status, problem_context=@problemContext, professional_exchange_json=@professionalExchangeJson,
               analysis_model=@model, analysis_error=NULL, lease_until_utc=NULL, lease_owner=NULL,
               input_tokens=COALESCE(input_tokens,0)+COALESCE(@inputTokens,0), output_tokens=COALESCE(output_tokens,0)+COALESCE(@outputTokens,0),
-              analyzed_utc=@now, prompt_version=@promptVersion,
+              analyzed_utc=@now,
+              -- an incremental update scores only the new emails: a thread scored under other criteria keeps that
+              -- version, so it is still found for re-scoring
+              prompt_version=CASE WHEN @incremental AND prompt_version IS NOT NULL THEN prompt_version ELSE @promptVersion END,
               truncated=CASE WHEN @incremental THEN MAX(truncated,@truncated) ELSE @truncated END,
               analyzed_email_count=(SELECT COUNT(*) FROM emails e WHERE e.thread_id=@threadId AND e.purged=0)
             WHERE id=@threadId
@@ -975,8 +991,8 @@ public sealed class Repository
                                   ELSE COALESCE(t.internal_topic,'General Internal') END AS entity_name,
                    t.first_sent_utc, t.last_sent_utc, t.email_count, t.analysis_status,
                    (SELECT MAX(retention_score) FROM assessments a WHERE a.thread_id=t.id) AS max_score,
-                   (SELECT COUNT(*) FROM assessments a WHERE a.thread_id=t.id AND COALESCE(a.override_disposition,a.ai_disposition)=0) AS keep_count,
-                   (SELECT COUNT(*) FROM assessments a WHERE a.thread_id=t.id AND COALESCE(a.override_disposition,a.ai_disposition)=1) AS delete_count
+                   (SELECT COUNT(*) FROM assessments a WHERE a.thread_id=t.id AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition)=0) AS keep_count,
+                   (SELECT COUNT(*) FROM assessments a WHERE a.thread_id=t.id AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition)=1) AS delete_count
             FROM threads t
             WHERE (@g IS NULL OR t."group"=@g)
               AND (@like IS NULL OR t.subject LIKE @like OR t.client_name LIKE @like OR t.project_name LIKE @like
@@ -1050,8 +1066,8 @@ public sealed class Repository
               (SELECT COUNT(*) FROM threads WHERE analysis_status IN (0,1,5)) AS threads_pending,
               (SELECT COUNT(*) FROM threads WHERE analysis_status=5) AS threads_needing_update,
               (SELECT COUNT(*) FROM threads WHERE analysis_status=3) AS threads_failed,
-              (SELECT COUNT(*) FROM assessments WHERE COALESCE(override_disposition,ai_disposition)=0) AS keep,
-              (SELECT COUNT(*) FROM assessments WHERE COALESCE(override_disposition,ai_disposition)=1) AS "delete",
+              (SELECT COUNT(*) FROM assessments WHERE COALESCE(override_disposition, rule_disposition, ai_disposition)=0) AS keep,
+              (SELECT COUNT(*) FROM assessments WHERE COALESCE(override_disposition, rule_disposition, ai_disposition)=1) AS "delete",
               (SELECT COUNT(*) FROM threads WHERE "group"=1) AS client,
               (SELECT COUNT(*) FROM threads WHERE "group"=2) AS project,
               (SELECT COUNT(*) FROM threads WHERE "group"=3) AS internal
@@ -1090,7 +1106,7 @@ public sealed class Repository
         using var c = Db.Open();
         return c.Query<EmailRecord>($"""
             SELECT e.id, e.eml_path FROM emails e JOIN assessments a ON a.email_id=e.id JOIN threads t ON t.id=e.thread_id
-            WHERE e.purged=0 AND COALESCE(a.override_disposition,a.ai_disposition)=1
+            WHERE e.purged=0 AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition)=1
               AND (a.override_disposition=1 OR t.analysis_status=2)
               AND NOT {HeldSql}
             """).Select(x => (x.Id, x.EmlPath)).ToList();
@@ -1108,7 +1124,7 @@ public sealed class Repository
         using var c = Db.Open();
         return c.ExecuteScalar<int>($"""
             SELECT COUNT(*) FROM emails e JOIN assessments a ON a.email_id=e.id JOIN threads t ON t.id=e.thread_id
-            WHERE e.purged=0 AND COALESCE(a.override_disposition,a.ai_disposition)=1
+            WHERE e.purged=0 AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition)=1
               AND (a.override_disposition=1 OR t.analysis_status=2)
               AND {HeldSql}
             """);

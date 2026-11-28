@@ -75,7 +75,7 @@ public sealed partial class WorkspaceOperations
         if (holdId is { } h) Holds.Require(h);
         if (holdId is null && (emailIds?.Count ?? 0) == 0) throw new ArgumentException("Give hold_id and/or email_ids.");
         var root = string.IsNullOrWhiteSpace(outputFolder) ? Path.Combine(workspace.OutputRoot, "Evidence") : Path.GetFullPath(outputFolder);
-        WorkspaceGuard.EnsureOutsideSource(root, Workspace.DefaultSourceFolder);
+        WorkspaceGuard.EnsureOutsideSources(root, Sources.SourceList.ProtectedRoots(repo));
         return jobs.Start("evidence-export", (progress, ct) =>
         {
             var r = new EvidencePackService(repo, workspace).Export(root, label ?? "", holdId, emailIds, progress, ct);

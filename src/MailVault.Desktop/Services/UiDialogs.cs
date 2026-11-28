@@ -9,6 +9,8 @@ public interface IUiDialogs
 {
     string? PickFolder(string title, string? initial);
     string? OpenFile(string title, string filter);
+    /// <summary>Several files at once (empty when cancelled).</summary>
+    IReadOnlyList<string> OpenFiles(string title, string filter);
     string? SaveFile(string title, string filter, string defaultName);
     bool Confirm(string title, string message);
     /// <summary>Non-blocking notification (snackbar).</summary>
@@ -33,6 +35,12 @@ public sealed class UiDialogs(SnackbarMessageQueue snackbar) : IUiDialogs
     {
         var d = new OpenFileDialog { Title = title, Filter = filter };
         return d.ShowDialog() == true ? d.FileName : null;
+    }
+
+    public IReadOnlyList<string> OpenFiles(string title, string filter)
+    {
+        var d = new OpenFileDialog { Title = title, Filter = filter, Multiselect = true };
+        return d.ShowDialog() == true ? d.FileNames : [];
     }
 
     public string? SaveFile(string title, string filter, string defaultName)

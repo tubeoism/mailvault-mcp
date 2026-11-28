@@ -125,7 +125,7 @@ public sealed class McpClientInstallerTests : IDisposable
 
         // Already registered with the same command/args: nothing to run.
         File.WriteAllText(Path.Combine(Home, ".claude.json"),
-            new JsonObject { ["mcpServers"] = new JsonObject { ["mailvault-mcp"] = Spec.ToJson(withType: true) } }.ToJsonString());
+            new JsonObject { ["mcpServers"] = new JsonObject { ["mailvault-mcp"] = Spec.ForClient(McpClientKind.ClaudeCode).ToJson(withType: true) } }.ToJsonString());
         calls.Clear();
         Assert.False(Installer(cli, Run).Install(McpClientKind.ClaudeCode, Spec).Changed);
         Assert.Empty(calls);
@@ -190,4 +190,35 @@ public sealed class McpClientInstallerTests : IDisposable
         Installer(cli, Run).Install(McpClientKind.ClaudeCode, Spec);
         Assert.Equal(["mcp remove mailvault", "mcp add-json mailvault-mcp"], calls);
     }
+
+    [Fact]
+    public void Each_tool_gets_its_own_client_label_and_old_unlabelled_entries_are_relabelled()
+    {
+        var file = Path.Combine(Home, ".gemini", "config", "mcp_config.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        // Entry written before channels were recorded: same server and workspace, no --client.
+        File.WriteAllText(file, new JsonObject { ["mcpServers"] = new JsonObject { ["mailvault-mcp"] = Spec.ToJson() } }.ToJsonString());
+
+        var installer = Installer();
+        Assert.True(installer.NeedsClientLabel(McpClientKind.Antigravity, Spec));
+        Assert.True(installer.Install(McpClientKind.Antigravity, Spec).Changed);
+        var args = JsonNode.Parse(File.ReadAllText(file))!["mcpServers"]!["mailvault-mcp"]!["args"]!.AsArray().Select(a => a!.GetValue<string>()).ToList();
+        Assert.Equal(["mcp", "--workspace", @"D:\Work\mail", "--client", "antigravity"], args);
+        Assert.False(installer.NeedsClientLabel(McpClientKind.Antigravity, Spec));
+        Assert.Equal(McpInstallState.UpToDate, installer.Inspect(McpClientKind.Antigravity, Spec).State);
+
+        // An entry for another workspace is not "just a label": it is left for the user to update.
+        var other = McpServerSpec.ForWorkspace(@"C:\Tools\Mail Vault\mailvault-mcp.exe", @"E:\Other");
+        Assert.False(installer.NeedsClientLabel(McpClientKind.Antigravity, other));
+    }
+
+    [Theory]
+    [InlineData("claude-code", "claude-code")]
+    [InlineData("claude-ai", "claude-desktop")]
+    [InlineData("Claude Desktop", "claude-desktop")]
+    [InlineData("antigravity-ide", "antigravity")]
+    [InlineData("Antigravity", "antigravity")]
+    [InlineData("My Tool 2.0", "my-tool-2-0")]
+    [InlineData(null, "mcp")]
+    public void Client_names_map_to_channels(string? name, string channel) => Assert.Equal(channel, AgentChannel.Normalize(name));
 }

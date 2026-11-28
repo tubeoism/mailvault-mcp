@@ -153,7 +153,7 @@ public sealed class IntegrityService(Repository repo, Workspace workspace, IMail
             Query(c, "thread_truncated", "SELECT id AS ref, subject AS detail FROM threads WHERE truncated=1"));
         Add("thread_old_prompt", CheckSeverity.Info,
             "Luồng được chấm bằng phiên bản rubric cũ / Analysed with an older prompt version",
-            Query(c, "thread_old_prompt", $"SELECT id AS ref, COALESCE(prompt_version,'(none)') AS detail FROM threads WHERE analysis_status=2 AND COALESCE(prompt_version,'') <> '{Analysis.AnalysisPrompt.Version}'"));
+            Query(c, "thread_old_prompt", $"SELECT id AS ref, COALESCE(prompt_version,'(none)') AS detail FROM threads WHERE analysis_status=2 AND COALESCE(prompt_version,'') <> '{Analysis.AnalysisPrompt.EffectiveVersion(Analysis.AnalysisRubric.Load(repo))}'"));
         Add("assessment_thread_mismatch", CheckSeverity.Warning,
             "Đánh giá gắn với luồng khác luồng hiện tại của email / Assessment points at another thread",
             Query(c, "assessment_thread_mismatch", """

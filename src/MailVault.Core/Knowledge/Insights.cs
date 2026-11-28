@@ -47,7 +47,6 @@ public sealed class InsightService(Repository repo)
 {
     public const string Version = "2026.11-k2";   // k2: attachment text excerpts in the prompt
     public const int AttachmentExcerptChars = 2_500, MaxAttachmentsPerEmail = 4;
-    public const string ModelLabel = "claude-for-teams";
     public static readonly TimeSpan Lease = TimeSpan.FromMinutes(30);
     public const int MaxPromptChars = 150_000;
     public static readonly IReadOnlyList<string> FactKinds =
@@ -55,13 +54,13 @@ public sealed class InsightService(Repository repo)
 
     private const string NeedsInsight = """
         t.analysis_status = 2
-        AND EXISTS (SELECT 1 FROM assessments a WHERE a.thread_id = t.id AND COALESCE(a.override_disposition, a.ai_disposition) = 0)
+        AND EXISTS (SELECT 1 FROM assessments a WHERE a.thread_id = t.id AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition) = 0)
         AND NOT EXISTS (SELECT 1 FROM thread_insights i WHERE i.thread_id = t.id AND i.version = @version AND i.insight_utc >= COALESCE(t.analyzed_utc, ''))
         """;
 
     private const string Eligible = """
         t.analysis_status = 2
-        AND EXISTS (SELECT 1 FROM assessments a WHERE a.thread_id = t.id AND COALESCE(a.override_disposition, a.ai_disposition) = 0)
+        AND EXISTS (SELECT 1 FROM assessments a WHERE a.thread_id = t.id AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition) = 0)
         """;
 
     public InsightProgress Progress()
@@ -134,7 +133,7 @@ public sealed class InsightService(Repository repo)
         Dictionary<long, (int? Score, int? Disp)> scores;
         using (var c = repo.Db.Open())
             scores = c.Query<(long Id, int? Score, int? Disp)>(
-                "SELECT email_id, retention_score, COALESCE(override_disposition, ai_disposition) FROM assessments WHERE thread_id=@threadId", new { threadId })
+                "SELECT email_id, retention_score, COALESCE(override_disposition, rule_disposition, ai_disposition) FROM assessments WHERE thread_id=@threadId", new { threadId })
                 .ToDictionary(x => x.Id, x => (x.Score, x.Disp));
         List<(long EmailId, string FileName, string Text)> excerpts;
         using (var c = repo.Db.Open())
@@ -170,7 +169,7 @@ public sealed class InsightService(Repository repo)
     }
 
     /// <summary>Validates and stores one insight; returns warnings (e.g. unknown service lines that were ignored).</summary>
-    public IReadOnlyList<string> Submit(long threadId, ThreadInsight insight, string model = ModelLabel)
+    public IReadOnlyList<string> Submit(long threadId, ThreadInsight insight, string model = "cli")
     {
         var emailIds = repo.GetThreadEmails(threadId).Select(e => e.Id).ToHashSet();
         if (emailIds.Count == 0) throw new InsightValidationException($"Thread {threadId} not found or empty.");

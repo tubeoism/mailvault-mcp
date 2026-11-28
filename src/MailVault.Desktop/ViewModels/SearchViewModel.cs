@@ -92,6 +92,19 @@ public sealed partial class SearchViewModel : ObservableObject
     public bool ShowEmail => Email is not null;
     public bool ShowThread => Thread is not null;
     public string ThreadSummary => Thread?.ProblemContext ?? "";
+
+    /// <summary>Insight of the thread in the reader (issue → approach → outcome), when the AI has made one.</summary>
+    public string ThreadInsight
+    {
+        get
+        {
+            if (Thread is null) return "";
+            var i = new Core.Knowledge.InsightService(_state.Repo).Get(Thread.Thread.Id);
+            if (i is null) return "";
+            var parts = new[] { (Loc.T("Insight.Issue"), i.Issue), (Loc.T("Insight.Approach"), i.Approach), (Loc.T("Insight.Outcome"), i.Outcome) };
+            return string.Join("\n", parts.Where(p => !string.IsNullOrWhiteSpace(p.Item2)).Select(p => $"{p.Item1}: {p.Item2}"));
+        }
+    }
     public string EmailSources => Email is null ? "" : string.Join("\n", Email.Sources.Select(s => $"{s.Pst} › {s.Folder}"));
 
     public SearchViewModel(AppState state, IUiDialogs ui)
@@ -284,6 +297,7 @@ public sealed partial class SearchViewModel : ObservableObject
         OnPropertyChanged(nameof(HasAttachmentHeader));
         OnPropertyChanged(nameof(ShowThread));
         OnPropertyChanged(nameof(ThreadSummary));
+        OnPropertyChanged(nameof(ThreadInsight));
         OnPropertyChanged(nameof(EmailSources));
     }
 

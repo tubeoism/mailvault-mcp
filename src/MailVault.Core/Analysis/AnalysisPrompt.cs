@@ -23,22 +23,45 @@ public static class AnalysisPrompt
            emotional remarks and social pleasantries.
         3. EmailAssessments — exactly one entry per EmailId in the input, with:
            RetentionScore:
-             5 = Critical artifact: final deliverables, formal approvals/sign-offs, financial or contractual commitments,
-                 audit/legal evidence, filings submitted to authorities.
-             4 = High value: substantive technical/tax/accounting analysis, key business or architectural decisions, scope changes.
-             3 = Moderate value: useful operational context or working progress not superseded by later messages.
-             2 = Low value: routine status pings, minor clarifications, drafts superseded later in the thread.
-             1 = Noise/redundant: "OK", "Noted", "Thanks", scheduling logistics, out-of-office auto-replies,
-                 newsletters/notifications with no thread-specific content, or content 100% superseded.
+        {levels}
            Disposition: "KEEP" if RetentionScore >= {threshold}, otherwise "DELETE".
            Rationale: one objective sentence.
 
         Judge each email by its own content and by whether later emails supersede it. An email carrying an attachment
         that is a deliverable, signed document, invoice, contract or filing should score at least 4 unless clearly superseded.
-        Respond only with the JSON object required by the schema.
+        {extra}Respond only with the JSON object required by the schema.
         """;
 
-    public static string BuildSystemPrompt(int threshold) => SystemPrompt.Replace("{threshold}", threshold.ToString(CultureInfo.InvariantCulture));
+    /// <summary>Built-in meaning of each score (index 0 = score 1 … index 4 = score 5).</summary>
+    public static readonly IReadOnlyList<string> DefaultLevels =
+    [
+        "Noise/redundant: \"OK\", \"Noted\", \"Thanks\", scheduling logistics, out-of-office auto-replies, newsletters/notifications with no thread-specific content, or content 100% superseded.",
+        "Low value: routine status pings, minor clarifications, drafts superseded later in the thread.",
+        "Moderate value: useful operational context or working progress not superseded by later messages.",
+        "High value: substantive technical/tax/accounting analysis, key business or architectural decisions, scope changes.",
+        "Critical artifact: final deliverables, formal approvals/sign-offs, financial or contractual commitments, audit/legal evidence, filings submitted to authorities.",
+    ];
+
+    public static string BuildSystemPrompt(int threshold) => BuildSystemPrompt(threshold, AnalysisRubric.Default);
+
+    /// <summary>The system prompt with the workspace's own wording of the five levels and its extra criteria, if any.</summary>
+    public static string BuildSystemPrompt(int threshold, AnalysisRubric rubric)
+    {
+        var levels = string.Join("\n", Enumerable.Range(1, 5).Reverse().Select(score => $"     {score} = {rubric.Level(score)}"));
+        var extra = string.IsNullOrWhiteSpace(rubric.Extra)
+            ? ""
+            : "Additional criteria set by the archive owner (apply them when scoring):\n" + rubric.Extra.Trim() + "\n";
+        return SystemPrompt
+            .Replace("{threshold}", threshold.ToString(CultureInfo.InvariantCulture))
+            .Replace("{levels}", levels)
+            .Replace("{extra}", extra);
+    }
+
+    /// <summary>
+    /// Version stored with an analysis: <see cref="Version"/>, plus a short hash of the custom criteria when the workspace
+    /// has changed the rubric, so threads scored under other criteria can be found (and re-scored on request).
+    /// </summary>
+    public static string EffectiveVersion(AnalysisRubric rubric) => rubric.IsDefault ? Version : $"{Version}+r{rubric.Hash}";
 
     /// <summary>
     /// Version of the rubric/prompt. Stored with every analysis so threads scored under an older rubric can be found.

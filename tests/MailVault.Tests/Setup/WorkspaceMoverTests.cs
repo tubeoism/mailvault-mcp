@@ -97,4 +97,46 @@ public sealed class WorkspaceMoverTests : IDisposable
     {
         public void Report(WorkspaceMoveProgress value) => report(value);
     }
+
+    [Fact]
+    public void Move_is_refused_when_a_source_lies_inside_the_workspace_but_copy_is_allowed()
+    {
+        var pst = Path.Combine(_ws.Root, "import", "old.pst");
+        Directory.CreateDirectory(Path.GetDirectoryName(pst)!);
+        File.WriteAllText(pst, "x");
+        Assert.Equal(WorkspaceMoveError.SourcesInside, Assert.Throws<WorkspaceMoveException>(() =>
+            WorkspaceMover.Transfer(_ws.Root, Path.Combine(_root, "m"), WorkspaceMoveMode.Move, [], sourcePaths: [pst])).Reason);
+        Assert.True(File.Exists(pst));
+        WorkspaceMover.Transfer(_ws.Root, Path.Combine(_root, "c"), WorkspaceMoveMode.Copy, [], sourcePaths: [pst]);
+        Assert.True(File.Exists(pst));
+    }
+
+    [Fact]
+    public void Nothing_is_copied_or_deleted_while_another_program_has_the_database_open()
+    {
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        var db = Path.Combine(_ws.Root, StateDatabase.FileName);
+        using (new FileStream(db, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))   // e.g. an MCP server
+        {
+            var to = Path.Combine(_root, "busy");
+            Assert.Equal(WorkspaceMoveError.InUse, Assert.Throws<WorkspaceMoveException>(() =>
+                WorkspaceMover.Transfer(_ws.Root, to, WorkspaceMoveMode.Move, [])).Reason);
+            Assert.False(Directory.Exists(to));
+        }
+        Assert.True(File.Exists(Path.Combine(_ws.Root, "store", "2024", "a.eml")));
+    }
+
+    [Fact]
+    public void Move_while_the_workspace_lock_is_held_empties_the_old_folder_and_the_lock_file_goes_afterwards()
+    {
+        var to = Path.Combine(_root, "locked");
+        WorkspaceMoveResult r;
+        using (WorkspaceLock.Acquire(_ws.Workspace, "move workspace"))
+            r = WorkspaceMover.Transfer(_ws.Root, to, WorkspaceMoveMode.Move, []);
+        Assert.False(r.OldFolderKept);
+        Assert.Equal([WorkspaceLock.FileName], Directory.EnumerateFileSystemEntries(_ws.Root).Select(Path.GetFileName));
+        WorkspaceMover.RemoveLeftover(_ws.Root);
+        Assert.False(Directory.Exists(_ws.Root));
+        Assert.False(File.Exists(Path.Combine(to, WorkspaceLock.FileName)));
+    }
 }

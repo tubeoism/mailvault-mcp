@@ -142,7 +142,11 @@ public sealed class EmailAssessment
     public string? Model { get; set; }
     public string? PromptVersion { get; set; }
     public DateTime? AssessedUtc { get; set; }
-    public Disposition EffectiveDisposition => OverrideDisposition ?? AiDisposition;
+    /// <summary>Decision of a retention rule (always keep / always delete), when one matches; see <see cref="RuleId"/>.</summary>
+    public Disposition? RuleDisposition { get; set; }
+    public long? RuleId { get; set; }
+    /// <summary>Manual override, else a retention rule, else the AI score against the threshold.</summary>
+    public Disposition EffectiveDisposition => OverrideDisposition ?? RuleDisposition ?? AiDisposition;
     public bool IsDefaultKeep => Source == SourceDefaultMissing;
 
     public const string SourceAi = "ai";

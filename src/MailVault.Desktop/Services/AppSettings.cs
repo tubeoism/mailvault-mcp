@@ -11,9 +11,12 @@ namespace MailVault.Desktop.Services;
 /// </summary>
 public sealed class AppSettings
 {
-    public string SourceFolder { get; set; } = Workspace.DefaultSourceFolder;
+    /// <summary>Earlier versions: one source folder. Moved into the workspace's source list on start, then cleared.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? SourceFolder { get; set; }
     public string WorkspaceFolder { get; set; } = Workspace.DefaultRoot;
-    public List<string> ExcludedSources { get; set; } = ["Calendar Items.pst"];
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? ExcludedSources { get; set; }
     public string Language { get; set; } = "vi";
     public ThemeMode Theme { get; set; } = ThemeMode.System;
     /// <summary>Register the MCP server in read-only mode (the AI can look things up but not change anything).</summary>

@@ -41,7 +41,8 @@ public sealed class AnalysisService(Repository repo)
         if (built.EmailIds.Count == 0) { repo.MarkAnalysisDone(threadId); return []; }
         var v = AnalysisValidator.Validate(analysis, built.EmailIds, Threshold, allowMissing: true);
         repo.SaveAnalysis(threadId, v.ProblemContext, v.ProfessionalExchangeJson, v.Assessments,
-            new Repository.AnalysisMeta(modelLabel, AnalysisPrompt.Version, built.Prompt.Truncated, built.Prompt.Incremental, inTok, outTok));
+            new Repository.AnalysisMeta(modelLabel, AnalysisPrompt.EffectiveVersion(AnalysisRubric.Load(repo)), built.Prompt.Truncated, built.Prompt.Incremental, inTok, outTok));
+        RetentionRules.Apply(repo, threadId);
         return v.MissingEmailIds;
     }
 

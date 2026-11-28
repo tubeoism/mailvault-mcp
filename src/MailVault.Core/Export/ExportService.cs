@@ -40,6 +40,7 @@ public sealed partial class ExportService(Repository repo, Workspace workspace)
         public int? RetentionScore { get; set; }
         public int? AiDisposition { get; set; }
         public int? OverrideDisposition { get; set; }
+        public int? RuleDisposition { get; set; }
         public string? Rationale { get; set; }
         public string? ProblemContext { get; set; }
 
@@ -52,7 +53,7 @@ public sealed partial class ExportService(Repository repo, Workspace workspace)
             ThreadGroup.Internal => InternalTopic ?? Classification.ThreadClassifier.DefaultInternalTopic,
             _ => "",
         };
-        public string Disposition => (OverrideDisposition ?? AiDisposition) switch
+        public string Disposition => (OverrideDisposition ?? RuleDisposition ?? AiDisposition) switch
         {
             0 => "KEEP",
             1 => "DELETE",
@@ -62,7 +63,7 @@ public sealed partial class ExportService(Repository repo, Workspace workspace)
 
     public ExportSummary Export(ExportOptions options, IProgress<PipelineProgress>? progress, CancellationToken ct)
     {
-        WorkspaceGuard.EnsureOutsideSource(options.OutputRoot, Workspace.DefaultSourceFolder);
+        WorkspaceGuard.EnsureOutsideSources(options.OutputRoot, Sources.SourceList.ProtectedRoots(repo));
         Directory.CreateDirectory(options.OutputRoot);
 
         int threads = 0, kept = 0, deleted = 0, pending = 0;
@@ -88,7 +89,7 @@ public sealed partial class ExportService(Repository repo, Workspace workspace)
         var rows = c.Query<CatalogRow>("""
             SELECT e.thread_id, e.id AS email_id, e.sent_utc, t."group", t.client_name, t.project_name, t.internal_topic, t.project_kind,
                    e.subject, e.sender_name, e.sender_address, e.to_list, e.cc_list, e.attachment_count,
-                   a.retention_score, a.ai_disposition, a.override_disposition, a.rationale, t.problem_context
+                   a.retention_score, a.ai_disposition, a.rule_disposition, a.override_disposition, a.rationale, t.problem_context
             FROM emails e JOIN threads t ON t.id=e.thread_id LEFT JOIN assessments a ON a.email_id=e.id
             WHERE e.purged=0
             ORDER BY t."group", t.id, e.sent_utc, e.id

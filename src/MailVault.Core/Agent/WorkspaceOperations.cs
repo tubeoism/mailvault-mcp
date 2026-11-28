@@ -97,6 +97,9 @@ public sealed record PurgePreview(int Emails, long Bytes, int BlockedByPendingTh
 /// </summary>
 public sealed partial class WorkspaceOperations(Repository repo, Workspace workspace)
 {
+    /// <summary>The AI tool calling (claude-code, claude-desktop, antigravity…), recorded on insights and profiles.</summary>
+    public Func<string> Channel { get; set; } = () => "cli";
+
     public const int MaxPage = 200;
 
     // ================================================================================== look-ups
@@ -145,8 +148,8 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
                    t.internal_topic AS topic, (t.class_override_group IS NOT NULL) AS manual, t.first_sent_utc AS first,
                    t.last_sent_utc AS last, t.email_count AS emails, t.analysis_status AS st,
                    (SELECT MAX(retention_score) FROM assessments a WHERE a.thread_id=t.id) AS max_score,
-                   (SELECT COUNT(*) FROM assessments a WHERE a.thread_id=t.id AND COALESCE(a.override_disposition,a.ai_disposition)=0) AS keep,
-                   (SELECT COUNT(*) FROM assessments a WHERE a.thread_id=t.id AND COALESCE(a.override_disposition,a.ai_disposition)=1) AS "delete"
+                   (SELECT COUNT(*) FROM assessments a WHERE a.thread_id=t.id AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition)=0) AS keep,
+                   (SELECT COUNT(*) FROM assessments a WHERE a.thread_id=t.id AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition)=1) AS "delete"
             FROM threads t {filter}
             ORDER BY t.last_sent_utc DESC, t.id DESC LIMIT @limit OFFSET @offset
             """, p).Select(r => r.ToRow()).ToList();
@@ -222,7 +225,8 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
     {
         Workspace = workspace.Root,
         Threshold = new AnalysisService(repo).Threshold,
-        PromptVersion = AnalysisPrompt.Version,
+        PromptVersion = AnalysisPrompt.EffectiveVersion(AnalysisRubric.Load(repo)),
+        RetentionRules = Analysis.RetentionRules.List(repo),
         PartyLeadDays = ProjectRule.LeadDays,
         PartyTailDays = ProjectRule.TailDays,
         Settings = Setup.WorkspaceSettings.GetAll(repo),
@@ -580,7 +584,7 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
         using (var c = repo.Db.Open())
             blocked = c.ExecuteScalar<int>("""
                 SELECT COUNT(*) FROM emails e JOIN assessments a ON a.email_id=e.id JOIN threads t ON t.id=e.thread_id
-                WHERE e.purged=0 AND COALESCE(a.override_disposition,a.ai_disposition)=1
+                WHERE e.purged=0 AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition)=1
                   AND NOT (a.override_disposition=1 OR t.analysis_status=2)
                 """);
         var held = repo.CountHeldDeletedEmails();
@@ -595,15 +599,23 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
     }
 
     // ================================================================================== jobs
-    public JobInfo StartScan(JobManager jobs, IMailSourceFactory factory, string sourceFolder, IReadOnlyList<string>? paths, string? exclude)
+    /// <summary>
+    /// Scans <paramref name="paths"/> (files, or folders searched with their sub-folders) or, when none are given, the
+    /// workspace's source list (<see cref="Sources.SourceList"/>), falling back to <paramref name="sourceFolder"/>.
+    /// </summary>
+    public JobInfo StartScan(JobManager jobs, IMailSourceFactory factory, string? sourceFolder, IReadOnlyList<string>? paths, string? exclude)
     {
-        var files = (paths is { Count: > 0 } ? paths : [sourceFolder])
-            .SelectMany(s => Directory.Exists(s) ? Directory.GetFiles(s, "*.pst").Order(StringComparer.OrdinalIgnoreCase).ToArray() : [s])
+        IEnumerable<string> candidates = paths is { Count: > 0 }
+            ? paths.SelectMany(p => Directory.Exists(p) ? Sources.SourceList.FilesOf(p) : [p])
+            : Sources.SourceList.Load(repo).Count > 0
+                ? Sources.SourceList.FilesToScan(Sources.SourceList.Load(repo))
+                : string.IsNullOrWhiteSpace(sourceFolder) ? [] : Sources.SourceList.FilesOf(sourceFolder);
+        var files = candidates
             .Where(f => string.IsNullOrWhiteSpace(exclude) || !Path.GetFileName(f).Contains(exclude, StringComparison.OrdinalIgnoreCase))
             .ToList();
         var missing = files.Where(f => !File.Exists(f)).ToList();
         if (missing.Count > 0) throw new ArgumentException("Not found: " + string.Join(", ", missing));
-        if (files.Count == 0) throw new ArgumentException("No .pst files to scan.");
+        if (files.Count == 0) throw new ArgumentException("No .pst files to scan: add files or folders to the source list (desktop app, Sources & scan) or pass paths.");
         return jobs.Start("scan", (progress, ct) =>
         {
             var p = new IngestionPipeline(repo, workspace, factory);
@@ -640,7 +652,7 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
     public JobInfo StartExport(JobManager jobs, string? outputFolder, bool includePending, bool extractAttachments)
     {
         var root = string.IsNullOrWhiteSpace(outputFolder) ? workspace.OutputRoot : Path.GetFullPath(outputFolder);
-        WorkspaceGuard.EnsureOutsideSource(root, Workspace.DefaultSourceFolder);
+        WorkspaceGuard.EnsureOutsideSources(root, Sources.SourceList.ProtectedRoots(repo));
         return jobs.Start("export", (progress, ct) =>
             new ExportService(repo, workspace).Export(new ExportOptions(root, extractAttachments, includePending), progress, ct));
     }
@@ -650,7 +662,7 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
         var target = string.IsNullOrWhiteSpace(path)
             ? Path.Combine(workspace.OutputRoot, $"MailVault_Keep_{DateTime.Now:yyyyMMdd_HHmm}.pst")
             : Path.GetFullPath(path);
-        WorkspaceGuard.EnsureOutsideSource(target, Workspace.DefaultSourceFolder);
+        WorkspaceGuard.EnsureOutsideSources(target, Sources.SourceList.ProtectedRoots(repo));
         return jobs.Start("export-pst", (progress, ct) =>
             new PstExportService(repo, workspace).Export(new PstExportOptions(target, includePending), progress, ct));
     }

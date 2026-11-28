@@ -10,8 +10,11 @@ using MailVault.Core.Ingestion;
 using MailVault.Core.Knowledge;
 
 /// <summary>Services shared by the MCP tools of one server process.</summary>
-internal sealed record McpContext(AgentBridge Bridge, WorkspaceOperations Ops, JobManager Jobs, IMailSourceFactory Sources, string SourceFolder)
+internal sealed record McpContext(AgentBridge Bridge, WorkspaceOperations Ops, JobManager Jobs, IMailSourceFactory Sources, string? SourceFolder)
 {
+    /// <summary>Lease owner of claimed threads: "mcp:&lt;channel&gt;".</summary>
+    public string Owner => "mcp:" + Bridge.Channel;
+
     /// <summary>Compact JSON (tokens matter to the agent), enums as names, nulls omitted.</summary>
     public static readonly JsonSerializerOptions Json = new(AgentBridge.Json)
     {
@@ -42,7 +45,7 @@ internal sealed record McpContext(AgentBridge Bridge, WorkspaceOperations Ops, J
         "the insight pass: claim_insights/submit_insights, claim_profile/submit_profile) and mailvault-cleanup (controlled purge of DELETE " +
         "emails). For 'how did we handle X before' questions use find_precedents, then read the threads. Ask the user at most " +
         "1-3 questions per turn and offer a recommended default. Group model: CLIENT/<client>/<recurring project | Chung>, " +
-        "PROJECT/<one-off engagement (KH: client)> or internal project, INTERNAL/<topic>. Long operations return a job id: poll get_job. " +
+        "PROJECT/<one-off engagement (KH: client)> or internal project, INTERNAL/<topic>. KEEP/DELETE per email = manual choice, else a retention rule (list_retention_rules / set_retention_rule; KEEP wins), else the AI score vs the threshold. Long operations return a job id: poll get_job. " +
         "Safety: update_settings is two-phase (first call previews and returns confirm_token; apply only after the user approves). " +
         "Before changing many rules, tagging in bulk, classifying threads by hand or purging, show the user what you intend and wait " +
         "for confirmation. Never call purge_deleted with confirm=true unless the user explicitly approved that purge. release_hold and remove_from_hold are two-phase like update_settings; never release a hold unless the user says the matter is closed. Source .pst files " +
@@ -60,7 +63,7 @@ internal sealed class MailVaultTools(McpContext ctx)
 
     // ------------------------------------------------------------------ overview & look-ups
     [McpServerTool(Name = "get_progress", ReadOnly = true), Description("Counts of emails/threads, groups, analysis progress, KEEP/DELETE, open ingest issues and the running job.")]
-    public string GetProgress() => McpContext.Run(() => new { Progress = Bridge.Progress(), Running = ctx.Jobs.Running });
+    public string GetProgress() => McpContext.Run(() => new { Progress = Bridge.Progress(), Running = ctx.Jobs.Running, Agent = Bridge.Channel });
 
     [McpServerTool(Name = "list_sources", ReadOnly = true), Description("Every scanned .pst: status (pending/running/done/partial/failed), item counts, duplicates, errors and the last error.")]
     public string ListSources() => McpContext.Run(() => Ops.ListSources());
@@ -163,7 +166,7 @@ internal sealed class MailVaultTools(McpContext ctx)
     public string ClaimThreads(
         [Description("Number of threads to claim (1-20).")] int count = 3,
         [Description("Optional group filter: CLIENT, PROJECT or INTERNAL.")] string? group = null)
-        => JsonSerializer.Serialize(Bridge.Claim(count, group, "mcp"), AgentBridge.Json);
+        => JsonSerializer.Serialize(Bridge.Claim(count, group, ctx.Owner), AgentBridge.Json);
 
     [McpServerTool(Name = "submit_analysis"),
      Description("Save the analysis of one claimed thread. Disposition is recomputed from RetentionScore and the configured threshold.")]
@@ -181,6 +184,18 @@ internal sealed class MailVaultTools(McpContext ctx)
     [McpServerTool(Name = "reanalyze_threads"), Description("Analyse whole threads again (e.g. after a rubric change): the summary is dropped and every email is sent at the next claim. Manual KEEP/DELETE decisions are kept.")]
     public string ReanalyzeThreads(long[] threadIds) => McpContext.Run(() => Ops.ReanalyzeThreads(threadIds));
 
+    [McpServerTool(Name = "list_retention_rules", ReadOnly = true),
+     Description("Retention rules (always KEEP / always DELETE by group, client, project, sender, subject or attachment), the KEEP threshold and the scoring criteria the AI uses (meaning of each score, extra criteria, prompt version). Decision order: manual > rule > AI score.")]
+    public string ListRetentionRules() => McpContext.Run(() => Ops.ListRetentionRules());
+
+    [McpServerTool(Name = "set_retention_rule"),
+     Description("Add a rule the app applies without the AI: action KEEP or DELETE; kind group (value CLIENT|PROJECT|INTERNAL), client (client name), project (project name), sender (address or domain, sub-domains included), subject (words, accents ignored) or attachment (value = extensions like 'pdf, docx', empty = any attachment). Re-applied to every scored email; manual decisions still win; KEEP wins over DELETE. Show the user the rule and wait for approval first.")]
+    public string SetRetentionRule(string action, string kind, string? value = null, string? note = null)
+        => McpContext.Run(() => Ops.SetRetentionRule(action, kind, value, note));
+
+    [McpServerTool(Name = "remove_retention_rule", Destructive = true), Description("Delete a retention rule by id; the emails it decided fall back to the AI score (manual decisions untouched).")]
+    public string RemoveRetentionRule(long id) => McpContext.Run(() => Ops.RemoveRetentionRule(id));
+
     [McpServerTool(Name = "set_threshold", Idempotent = true), Description("KEEP threshold 1-5 (score >= threshold → KEEP); recomputes every AI disposition, manual decisions untouched.")]
     public string SetThreshold(int threshold) => McpContext.Run(() => Ops.SetThreshold(threshold));
 
@@ -192,8 +207,8 @@ internal sealed class MailVaultTools(McpContext ctx)
 
     // ------------------------------------------------------------------ jobs
     [McpServerTool(Name = "start_scan"),
-     Description("Background job: read .pst files (read-only) into the workspace store, then rebuild threads and classify. Default: every .pst of the source folder. Only new mail is read on a rescan. Returns a job id for get_job.")]
-    public string StartScan([Description("Specific .pst files or folders (default: the source folder).")] string[]? paths = null,
+     Description("Background job: read .pst files (read-only) into the workspace store, then rebuild threads and classify. Default: the workspace source list (folders searched with sub-folders, single files; unticked entries skipped), set in the desktop app (Sources & scan). Only new mail is read on a rescan. Returns a job id for get_job.")]
+    public string StartScan([Description("Specific .pst/.ost files or folders, searched with sub-folders (default: the source list).")] string[]? paths = null,
         [Description("Skip files whose name contains this (e.g. Calendar).")] string? exclude = null)
         => McpContext.Run(() => Ops.StartScan(ctx.Jobs, ctx.Sources, ctx.SourceFolder, paths, exclude));
 
@@ -257,7 +272,7 @@ internal sealed class SetupTools(McpContext ctx)
     public string GetSettings() => McpContext.Run(() => Ops.Settings());
 
     [McpServerTool(Name = "update_settings", Idempotent = true),
-     Description("Change workspace settings in two phases. First call WITHOUT confirm_token: validates and returns a preview (from → to) plus a confirm_token; nothing changes. Show the preview to the user; only after explicit approval call again with the SAME changes and the confirm_token. Keys: firm.name (text), firm.language (vi|en), ai.threshold (1-5, recomputes AI dispositions), retention.purge_enabled (true|false), attachments.max_mb (1-500), semantic.model_dir (folder with model .onnx + tokenizer.json; empty = keyword search only).")]
+     Description("Change workspace settings in two phases. First call WITHOUT confirm_token: validates and returns a preview (from → to) plus a confirm_token; nothing changes. Show the preview to the user; only after explicit approval call again with the SAME changes and the confirm_token. Keys: firm.name (text), firm.language (vi|en), ai.threshold (1-5, recomputes AI dispositions), retention.purge_enabled (true|false), attachments.max_mb (1-500), semantic.model_dir (folder with model .onnx + tokenizer.json; empty = keyword search only), ai.rubric.level1 … ai.rubric.level5 (custom meaning of each score for the AI, max 400 chars; empty = built-in), ai.rubric.extra (extra scoring criteria, several lines, max 1500 chars). Changing the rubric changes the prompt version; offer reanalyze_threads afterwards.")]
     public string UpdateSettings(
         [Description("Settings to change: key → new value, e.g. {\"ai.threshold\": \"3\"}.")] Dictionary<string, string?> changes,
         [Description("Token from the preview call; omit to preview.")] string? confirmToken = null)
@@ -343,7 +358,7 @@ internal sealed class KnowledgeTools(McpContext ctx)
      Description("Lease up to `count` (1-10) analysed threads that keep at least one email and need a knowledge insight (none yet, older prompt, or re-analysed). Returns the Instructions (JSON shape and rules) and each thread's Prompt with its EmailIds. Optional filters: group, client.")]
     public string ClaimInsights([Description("Threads to claim (1-10).")] int count = 3,
         [Description("CLIENT, PROJECT or INTERNAL.")] string? group = null, [Description("Client name contains.")] string? client = null)
-        => McpContext.Run(() => Ops.ClaimInsights(count, group, client, "mcp"));
+        => McpContext.Run(() => Ops.ClaimInsights(count, group, client, ctx.Owner));
 
     [McpServerTool(Name = "submit_insights"),
      Description("Save the insight of one claimed thread: Issue, Approach, Outcome, ServiceLines (defined names only), Topics (3-8), Facts [{Kind, Text, Date yyyy-MM-dd|null, Actor, EmailId}] — every fact must cite an EmailId of that thread.")]
@@ -351,7 +366,7 @@ internal sealed class KnowledgeTools(McpContext ctx)
     {
         try
         {
-            var w = Ops.Insights.Submit(threadId, insight);
+            var w = Ops.Insights.Submit(threadId, insight, Ops.Channel());
             return w.Count == 0 ? $"OK: insight of thread {threadId} saved." : $"OK with warnings: {string.Join(" ", w)}";
         }
         catch (InsightValidationException ex) { throw new McpException(ex.Message); }

@@ -64,7 +64,7 @@ public sealed class PstExportService(Data.Repository repo, Workspace workspace)
     public PstExportSummary Export(PstExportOptions options, IProgress<PipelineProgress>? progress, CancellationToken ct)
     {
         var full = Path.GetFullPath(options.OutputPath);
-        WorkspaceGuard.EnsureOutsideSource(full, Workspace.DefaultSourceFolder);
+        WorkspaceGuard.EnsureOutsideSources(full, Sources.SourceList.ProtectedRoots(repo));
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
 
         List<(Row Row, ThreadRecord Thread)> items;
@@ -72,8 +72,8 @@ public sealed class PstExportService(Data.Repository repo, Workspace workspace)
         {
             var threads = c.Query<ThreadRecord>("SELECT * FROM threads").ToDictionary(t => t.Id);
             var keepFilter = options.IncludePending
-                ? "COALESCE(a.override_disposition, a.ai_disposition, 0) = 0"
-                : "a.email_id IS NOT NULL AND COALESCE(a.override_disposition, a.ai_disposition) = 0";
+                ? "COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition, 0) = 0"
+                : "a.email_id IS NOT NULL AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition) = 0";
             items = c.Query<Row>($"""
                     SELECT e.id, e.thread_id, e.eml_path, e.sent_utc
                     FROM emails e LEFT JOIN assessments a ON a.email_id = e.id

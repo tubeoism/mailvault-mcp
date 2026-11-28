@@ -84,6 +84,12 @@ Mảng dịch vụ (thuế TNDN, GTGT, chuyển giá, kiểm toán, M&A…) giú
 Giải thích thang điểm AI 1–5 (5 = tài liệu then chốt, 1 = rác/thông báo) và ngưỡng: điểm ≥ ngưỡng → KEEP.
 Đề xuất mặc định **3**; ngưỡng 2 nếu muốn giữ nhiều để làm kho tri thức/bằng chứng.
 → nếu đổi: `update_settings` (`ai.threshold`) hai pha. Sau đó `mark_setup_step` (`threshold`, `done`).
+Tuỳ chọn, hỏi thêm:
+- Công ty có tiêu chí riêng không (vd. "email có tờ khai thuế đã nộp luôn 5 điểm")? → `update_settings`
+  (`ai.rubric.extra`, hoặc `ai.rubric.level1`…`level5` để viết lại ý nghĩa một mức) hai pha.
+- Có loại email nào luôn giữ / luôn xoá không cần AI (khách hàng X, bản tin từ tên miền Y, email có tệp PDF…)?
+  → `list_retention_rules`, rồi `set_retention_rule` (action KEEP/DELETE, kind group|client|project|sender|subject|attachment)
+  sau khi người dùng đồng ý. Thứ tự quyết định: chọn tay → quy tắc → điểm AI; "luôn giữ" thắng "luôn xoá".
 
 ### 7. `retention` — Chính sách lưu trữ email DELETE
 Hỏi: "Email bị đánh giá DELETE nên (a) giữ lại ở tầng lạnh — ẩn khỏi kết quả nhưng vẫn còn để đối chứng khi cần, hay

@@ -26,6 +26,9 @@ public sealed partial class EmailItemViewModel : ObservableObject
         IsOverridden = x.Assessment?.OverrideDisposition is not null;
     }
 
+    /// <summary>Decided by one of the owner's retention rules (and not changed by hand).</summary>
+    public bool IsByRule => !IsOverridden && Assessment?.RuleDisposition is not null;
+
     public string Sender => Email.SenderName ?? Email.SenderAddress ?? "?";
     public string SentText => Email.SentUtc?.ToLocalTime().ToString("g") ?? "";
     public string Score => Assessment?.RetentionScore.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "–";
@@ -40,7 +43,7 @@ public sealed partial class EmailItemViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(DispositionText), nameof(IsKeep), nameof(DispositionIcon))]
     public partial Disposition? Disposition { get; set; }
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(DispositionText))] public partial bool IsOverridden { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(DispositionText), nameof(IsByRule))] public partial bool IsOverridden { get; set; }
 
     public bool IsKeep => Disposition == Core.Domain.Disposition.Keep;
     public PackIconKind DispositionIcon => Disposition switch
@@ -51,25 +54,35 @@ public sealed partial class EmailItemViewModel : ObservableObject
     };
     public string DispositionText => Disposition switch
     {
-        Core.Domain.Disposition.Keep => Loc.T(IsOverridden ? "Disp.KeepManual" : "Disp.Keep"),
-        Core.Domain.Disposition.Delete => Loc.T(IsOverridden ? "Disp.DeleteManual" : "Disp.Delete"),
+        Core.Domain.Disposition.Keep => Loc.T(IsOverridden ? "Disp.KeepManual" : IsByRule ? "Disp.KeepRule" : "Disp.Keep"),
+        Core.Domain.Disposition.Delete => Loc.T(IsOverridden ? "Disp.DeleteManual" : IsByRule ? "Disp.DeleteRule" : "Disp.Delete"),
         _ => Loc.T("Disp.Pending"),
     };
 
     public bool CanToggle => Assessment is not null;
 
-    /// <summary>One-click KEEP ⇄ DELETE override; toggling back to the AI decision clears the override.</summary>
+    /// <summary>One-click KEEP ⇄ DELETE override; toggling back to the automatic decision (rule, else AI) clears the override.</summary>
     [RelayCommand]
     private void Toggle()
     {
         if (Assessment is null) return;
         var next = Disposition == Core.Domain.Disposition.Keep ? Core.Domain.Disposition.Delete : Core.Domain.Disposition.Keep;
-        Disposition? stored = next == Assessment.AiDisposition ? null : next;
+        Disposition? stored = next == (Assessment.RuleDisposition ?? Assessment.AiDisposition) ? null : next;
         _repo.SetOverride(Email.Id, stored);
         Assessment.OverrideDisposition = stored;
         IsOverridden = stored is not null;
         Disposition = next;
     }
+}
+
+/// <summary>One cited fact of a thread insight (decision, commitment, deadline, fee…).</summary>
+public sealed record FactItem(Core.Knowledge.FactView Fact)
+{
+    public string KindText => Loc.T("Fact.Kind." + Fact.Kind);
+    public string Text => Fact.Text;
+    public string Meta => string.Join(" · ", new[] { Fact.Date, Fact.Actor }.Where(x => !string.IsNullOrWhiteSpace(x)));
+    public string Citation => Fact.Citation;
+    public long EmailId => Fact.EmailId;
 }
 
 /// <summary>Step 3 — 3-pane review workspace.</summary>
@@ -92,6 +105,52 @@ public sealed partial class ReviewViewModel : ObservableObject
     [ObservableProperty] public partial string ListStatus { get; set; } = "";
 
     public bool HasSelection => SelectedThread is not null;
+
+    // ------------------------------------------------------------------ insight (second AI pass)
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasInsight), nameof(InsightTopics))] public partial Core.Knowledge.InsightView? Insight { get; set; }
+    public ObservableCollection<FactItem> Facts { get; } = [];
+    public bool HasInsight => Insight is not null;
+    public string InsightTopics => Insight is null ? "" : string.Join(" · ", Insight.Topics.Concat(Insight.ServiceLines));
+
+    /// <summary>Selects the email a fact cites.</summary>
+    [RelayCommand]
+    private void OpenFact(FactItem? fact)
+    {
+        if (fact is not null && Emails.FirstOrDefault(e => e.Email.Id == fact.EmailId) is { } email) SelectedEmail = email;
+    }
+
+    /// <summary>Puts the thread in another group by hand; rules never change a manual group afterwards.</summary>
+    [RelayCommand]
+    private void ChangeGroup()
+    {
+        if (Detail is null) return;
+        var rules = _state.Repo.LoadRules();
+        var dialog = new Views.ManualGroupWindow(Detail,
+            rules.ClientDomains.Select(c => c.ClientName),
+            rules.Projects.Select(p => p.ProjectName),
+            rules.InternalTopics.Select(t => t.Topic))
+        {
+            Owner = System.Windows.Application.Current?.MainWindow,
+        };
+        if (dialog.ShowDialog() != true) return;
+        try
+        {
+            var (group, name, note) = (dialog.Group, dialog.EntityName, dialog.Note);
+            _state.Repo.SetThreadClassification([Detail.Id], group,
+                group == Core.Domain.ThreadGroup.Client ? name : null,
+                group == Core.Domain.ThreadGroup.Project ? name : null,
+                group == Core.Domain.ThreadGroup.Internal ? name : null, note);
+        }
+        catch (ArgumentException ex)
+        {
+            _ui.Error(Loc.T("ManualGroup.Title"), ex.Message);
+            return;
+        }
+        var id = Detail.Id;
+        Reload();
+        SelectedThread = Threads.FirstOrDefault(t => t.Id == id);
+        _ui.Info("", Loc.T("ManualGroup.Done"));
+    }
     public bool IsManual => Detail?.IsManuallyClassified == true;
     public string? ClientProject => Detail is { Group: Core.Domain.ThreadGroup.Client, ProjectName: { Length: > 0 } p } ? p : null;
 
@@ -137,12 +196,17 @@ public sealed partial class ReviewViewModel : ObservableObject
     {
         Emails.Clear();
         Exchange.Clear();
+        Facts.Clear();
+        Insight = null;
         Detail = null;
         SelectedEmail = null;
         if (value is null) return;
         Detail = _state.Repo.GetThread(value.Id);
         foreach (var b in AnalysisValidator.ParseExchange(Detail?.ProfessionalExchangeJson)) Exchange.Add(b);
         foreach (var e in _state.Repo.GetThreadEmailsWithAssessments(value.Id)) Emails.Add(new EmailItemViewModel(_state.Repo, e));
+        Insight = new Core.Knowledge.InsightService(_state.Repo).Get(value.Id);
+        Facts.Clear();
+        foreach (var f in Insight?.Facts ?? []) Facts.Add(new FactItem(f));
         SelectedEmail = Emails.FirstOrDefault();
     }
 
