@@ -5,6 +5,8 @@
     <UseWPF>true</UseWPF>
     <RootNamespace>MailVault.Desktop</RootNamespace>
     <AssemblyName>mailvault</AssemblyName>
+    <!-- Rendered from assets\icon\mailvault.svg by installer\Build-Icon.ps1 -->
+    <ApplicationIcon>..\..\assets\icon\MailVault.ico</ApplicationIcon>
     <!-- WPF ThemeMode is marked experimental -->
     <NoWarn>$(NoWarn);WPF0001</NoWarn>
   </PropertyGroup>

@@ -263,6 +263,8 @@ build.bat --no-installer     # chỉ publish
   nếu thiếu, tải bản mới nhất từ Microsoft và cài (bước này hỏi quyền admin). `/SKIPRUNTIME=1` bỏ qua kiểm tra (máy offline).
 - Bộ cài (`installer\MailVault.iss`): cài cho người dùng hiện tại (không cần admin) hoặc mọi người dùng; shortcut Start Menu,
   tùy chọn icon Desktop và thêm `mailvault` vào PATH. Gỡ cài đặt **không** xóa cài đặt, workspace hay dữ liệu đã trích xuất.
+- Icon: nguồn duy nhất `assets\icon\mailvault.svg`; `MailVault.ico` (nhúng vào cả hai exe và Setup.exe) và ảnh wizard
+  `installer\wizard\*.bmp` được sinh bằng `powershell -NoProfile -STA -File installer\Build-Icon.ps1` (chỉ cần chạy lại khi sửa SVG).
 - Test tích hợp với PST thật: đặt biến môi trường `MAILVAULT_SAMPLE_PST` trỏ tới một file `.pst` (chỉ đọc 50 email).
 
 ## Phiên bản (SemVer, tự động)
