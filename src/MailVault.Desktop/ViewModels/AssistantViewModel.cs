@@ -212,6 +212,20 @@ public sealed partial class AssistantViewModel : ObservableObject
         }
     }
 
+    /// <summary>One plugin (every skill + the MCP server for this workspace) in Output\Plugin; the install commands are copied.</summary>
+    [RelayCommand]
+    private void ExportPlugin()
+    {
+        var folder = Path.Combine(_state.Workspace.OutputRoot, "Plugin");
+        var r = _skills.ExportPlugin(folder, McpSpec);
+        if (r.Error is not null) { _ui.Error(Loc.T("Skill.Title"), r.Error); return; }
+        var commands = string.Join("\n", r.InstallCommands);
+        try { System.Windows.Clipboard.SetText(commands); }
+        catch (System.Runtime.InteropServices.COMException) { }
+        _ui.Info("", Loc.F("Skill.PluginExported", r.PluginFolder, commands) + (McpSpec is null ? "\n\n" + Loc.T("Skill.PluginNoMcp") : ""));
+        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{r.MarketplaceRoot}\"") { UseShellExecute = true });
+    }
+
     [RelayCommand]
     private void CopyStarter()
     {

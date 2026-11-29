@@ -172,7 +172,8 @@ chỉ khi gọi lại đúng các thay đổi đó kèm token (sau khi bạn đ�
 | Công cụ | Cách nhận skill |
 |---|---|
 | Claude Code | Cài đặt → Kết nối AI → **Cài cho Claude Code** (hoặc `mailvault-mcp.exe skills-install`): ghi vào `~/.claude/skills/mailvault-*`; bản khác được sao lưu vào `~/.claude/skills/.mailvault-backups/` trước |
-| Claude Desktop | **Xuất gói cho Claude Desktop** (hoặc `mailvault-mcp.exe skills-install --zip <thư mục>`) rồi tải từng `.zip` lên *Settings → Capabilities → Skills*; hoặc chọn prompt cùng tên |
+| Claude Code (plugin) | **Xuất plugin** (hoặc `mailvault-mcp.exe skills-plugin [--out <thư mục>]`): một plugin `mailvault` gồm đủ 7 skill và máy chủ `mailvault-mcp` của workspace, kèm marketplace cục bộ `mailvault-local` trong `Output\Plugin`. Cài: `claude plugin marketplace add "<thư mục>"` rồi `claude plugin install mailvault@mailvault-local`. Plugin đã có máy chủ MCP nên có thể gỡ mục `mailvault-mcp` cài riêng để khỏi trùng tool |
+| Claude Desktop (chat) | **Xuất gói cho Claude Desktop** (hoặc `mailvault-mcp.exe skills-install --zip <thư mục>`) rồi tải từng `.zip` lên *Settings → Capabilities → Skills*; hoặc chọn prompt cùng tên |
 | Antigravity / công cụ khác | Prompt MCP cùng tên, tool `get_guide`, resource `mailvault://guide/<tên>` |
 
 Prompt khác: `analyze_batch` (phân tích một lô luồng). Resource: `mailvault://setup` (trạng thái thiết lập),
@@ -224,6 +225,7 @@ mailvault-mcp.exe verify-evidence "D:\MailVault\Output\Evidence\Evidence_..."   
 mailvault-mcp.exe perf --repeat 3           # đo thời gian các truy vấn của các trang (mở DB chỉ đọc, không nâng cấp);
                                              # --copy-to <file.db>: chụp bản sao nhất quán để thử nâng cấp trên bản sao
 mailvault-mcp.exe skills-install             # cài bộ skill vào Claude Code (--check: chỉ xem; --zip <thư mục>: gói cho Claude Desktop)
+mailvault-mcp.exe skills-plugin             # một plugin (skill + máy chủ MCP) + marketplace cục bộ cho Claude Code (--no-mcp, --read-only, --out)
 mailvault-mcp.exe mcp-install --read-only    # đăng ký máy chủ MCP chỉ đọc cho các công cụ AI
 ```
 

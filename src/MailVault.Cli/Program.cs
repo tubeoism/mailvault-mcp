@@ -36,6 +36,9 @@ using MailVault.Ingestion;
 //   mailvault-mcp skills-install [--check] [--zip <folder>]
 //                                             → guided skills into Claude Code (~/.claude/skills); --zip writes one .zip per
 //                                               skill for upload in Claude Desktop (Settings → Capabilities → Skills)
+//   mailvault-mcp skills-plugin [--out <folder>] [--no-mcp] [--read-only] [--toolsets …]
+//                                             → one plugin "mailvault" (every skill + the mailvault-mcp server for this
+//                                               workspace) in a local marketplace; default <workspace>\Output\Plugin
 //   mailvault-mcp setup-status                    → setup checklist and the next step (JSON)
 //   mailvault-mcp reindex                         → (re)build the full-text search index (once after upgrading)
 //   mailvault-mcp extract-attachments [--max N]   → read the text of attachments not read yet (PDF, Office, text; no OCR)
@@ -63,7 +66,7 @@ if (args.Length > 0 && args[0] is "--help" or "-h" or "/?" or "help")
 {
     Console.WriteLine($"Mail Vault MCP {appVersion}");
     Console.WriteLine("Usage: mailvault-mcp <command> [--workspace <folder>] [options]   (no command = MCP server over stdio)");
-    Console.WriteLine("Commands: mcp, mcp-install, skills-install, setup-status, reindex, extract-attachments, embed, fingerprint, verify-evidence, progress, claim, submit, release, ingest, classify, domains, tag, set-group, export, export-pst, verify, perf");
+    Console.WriteLine("Commands: mcp, mcp-install, skills-install, skills-plugin, setup-status, reindex, extract-attachments, embed, fingerprint, verify-evidence, progress, claim, submit, release, ingest, classify, domains, tag, set-group, export, export-pst, verify, perf");
     return 0;
 }
 var opts = Cli.Parse(args);
@@ -301,6 +304,21 @@ switch (command)
         if (!r.Changed) Console.WriteLine("Claude Code skills already up to date.");
         return 0;
     }
+    case "skills-plugin":
+    {
+        try { McpCatalog.ParseToolsets(opts.Get("toolsets")); }
+        catch (ArgumentException ex) { Console.Error.WriteLine(ex.Message); return 2; }
+        var server = opts.Get("no-mcp") == "true" ? null
+            : MailVault.Core.Agent.McpServerSpec.ForWorkspace(Environment.ProcessPath!, workspace.Root,
+                readOnly: opts.Get("read-only") == "true", toolsets: opts.Get("toolsets"));
+        var outFolder = opts.Get("out") is { } o && o != "true" ? Path.GetFullPath(o) : Path.Combine(workspace.OutputRoot, "Plugin");
+        var r = MailVault.Core.Agent.SkillInstaller.Current().ExportPlugin(outFolder, server);
+        if (r.Error is not null) { Console.Error.WriteLine("ERROR " + r.Error); return 1; }
+        Console.WriteLine(r.Changed ? $"plugin: {r.PluginFolder} ({r.Written.Count} file(s) written)" : $"plugin: {r.PluginFolder} (already up to date)");
+        Console.WriteLine("Install in Claude Code:");
+        foreach (var c in r.InstallCommands) Console.WriteLine("  " + c);
+        return 0;
+    }
     case "reindex":
     {
         Console.WriteLine("Building the search index…");
@@ -367,7 +385,7 @@ switch (command)
         return report.IsClean ? 0 : 4;
     }
     default:
-        Console.Error.WriteLine($"Unknown command '{command}'. Commands: mcp, mcp-install, skills-install, setup-status, reindex, extract-attachments, embed, fingerprint, verify-evidence, progress, claim, submit, release, ingest, classify, domains, tag, set-group, export, export-pst, verify");
+        Console.Error.WriteLine($"Unknown command '{command}'. Commands: mcp, mcp-install, skills-install, skills-plugin, setup-status, reindex, extract-attachments, embed, fingerprint, verify-evidence, progress, claim, submit, release, ingest, classify, domains, tag, set-group, export, export-pst, verify");
         return 2;
 }
 

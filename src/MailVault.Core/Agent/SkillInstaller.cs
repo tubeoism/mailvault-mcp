@@ -15,7 +15,10 @@ public sealed record SkillInstallResult(IReadOnlyList<string> Written, IReadOnly
 /// <list type="bullet">
 /// <item>Claude Code: <c>~/.claude/skills/&lt;name&gt;/</c> (only the <c>mailvault-*</c> folders are ever touched; a folder
 /// that is already identical is not rewritten; a differing one is copied to <c>~/.claude/skills/.mailvault-backups/</c> first).</item>
-/// <item>Claude Desktop: one <c>&lt;name&gt;.zip</c> per skill for Settings → Capabilities → Skills (uploaded by the user).</item>
+/// <item>Claude Code / Claude Desktop (Code tab): one plugin <c>mailvault</c> holding every skill and the MCP server, in a
+/// local marketplace (<see cref="ExportPlugin"/>, <see cref="SkillPlugin"/>).</item>
+/// <item>Claude Desktop chat: one <c>&lt;name&gt;.zip</c> per skill for Settings → Capabilities → Skills (uploaded by the user);
+/// the chat does not take plugins, so these packages are still produced.</item>
 /// </list>
 /// Antigravity has no skill folder: it gets the same text as MCP prompts and <c>mailvault://guide/…</c> resources.
 /// </summary>
@@ -114,6 +117,13 @@ public sealed class SkillInstaller(string userProfile, IReadOnlyList<SkillDoc>? 
         }
         return paths;
     }
+
+    /// <summary>
+    /// The <c>mailvault</c> plugin (all skills + <paramref name="server"/> as <c>.mcp.json</c>) in a local marketplace under
+    /// <paramref name="folder"/>; <paramref name="server"/> null = skills only.
+    /// </summary>
+    public PluginExportResult ExportPlugin(string folder, McpServerSpec? server, string? version = null) =>
+        SkillPlugin.Export(folder, _skills, server, version);
 
     private static bool Same(string folder, SkillDoc s)
     {

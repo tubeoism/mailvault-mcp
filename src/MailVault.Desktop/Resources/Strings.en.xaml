@@ -338,7 +338,7 @@
     <sys:String x:Key="Assistant.CopyStarter">Copy opening message</sys:String>
     <sys:String x:Key="Assistant.StarterCopied">Opening message copied — paste it into Claude or Antigravity.</sys:String>
     <sys:String x:Key="Skill.Title">Guided skills</sys:String>
-    <sys:String x:Key="Skill.Help">Step-by-step question-and-answer playbooks so the AI sets up and works on the archive accurately. Claude Code: install directly. Claude Desktop: export the .zip packages and upload them in Settings → Capabilities → Skills. Antigravity and other tools get the same text as MCP prompts.</sys:String>
+    <sys:String x:Key="Skill.Help">Step-by-step question-and-answer playbooks so the AI sets up and works on the archive accurately. Claude Code: install directly, or export one plugin holding every skill and the MCP server. Claude Desktop chat: export the .zip packages and upload them in Settings → Capabilities → Skills. Antigravity and other tools get the same text as MCP prompts.</sys:String>
     <sys:String x:Key="Skill.Install">Install for Claude Code</sys:String>
     <sys:String x:Key="Skill.InstallTooltip">Writes the mailvault-* skills into ~/.claude/skills (a differing copy is backed up first)</sys:String>
     <sys:String x:Key="Skill.Export">Export for Claude Desktop</sys:String>
@@ -352,6 +352,10 @@
     <sys:String x:Key="Skill.Installed">Installed/updated {0} skill(s) for Claude Code. Restart Claude Code to load them.</sys:String>
     <sys:String x:Key="Skill.UpToDate">The Claude Code skills are already up to date.</sys:String>
     <sys:String x:Key="Skill.Exported">Created {0} skill package(s) in {1}. Upload each .zip in Claude Desktop: Settings → Capabilities → Skills.</sys:String>
+    <sys:String x:Key="Skill.Plugin">Export plugin</sys:String>
+    <sys:String x:Key="Skill.PluginTooltip">Creates one "mailvault" plugin (every skill + the mailvault-mcp server for this workspace) with a local marketplace in Output\Plugin, for Claude Code</sys:String>
+    <sys:String x:Key="Skill.PluginExported" xml:space="preserve">Created the plugin in {0}.&#10;&#10;Install it in Claude Code with these commands (copied to the clipboard):&#10;{1}&#10;&#10;The plugin includes the mailvault-mcp server: if Claude Code already has a mailvault-mcp entry installed from this page, you can remove that entry to avoid duplicate tools.</sys:String>
+    <sys:String x:Key="Skill.PluginNoMcp">mailvault-mcp.exe was not found, so the plugin holds the skills only, without the MCP server.</sys:String>
     <sys:String x:Key="Export.PurgeDisabled">You chose to hide DELETE emails instead of deleting them, so clean-up is off. Change it in Settings → Keeping email.</sys:String>
 
     <!-- Search -->
