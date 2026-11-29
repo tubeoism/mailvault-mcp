@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using MailVault.Core.Analysis;
 using MailVault.Core.Domain;
 using MailVault.Core.Export;
@@ -85,16 +85,46 @@ public class AnalysisTests
     }
 
     [Fact]
-    public async Task Emails_the_agent_skips_are_kept_and_reported()
+    public async Task An_email_id_outside_the_thread_saves_nothing_and_keeps_the_lease()
     {
         using var ws = await SeedAsync();
         var bridge = new AgentBridge(ws.Repo);
         var t = bridge.Claim(5, null, "test").Threads.Single();
         var reply = bridge.Submit(t.ThreadId, FakeAgent.Analysis(t.Prompt, _ => 1).Replace("\"EmailId\":2", "\"EmailId\":999"));
-        Assert.StartsWith("OK with warnings", reply);
-        var e = ws.Repo.GetThreadEmailsWithAssessments(ws.Repo.QueryThreads().Single().Id);
-        Assert.Equal(Disposition.Keep, e.Single(x => x.Email.Id == 2).Assessment!.EffectiveDisposition);
-        Assert.Equal(AnalysisValidator.NotAssessedRationale, e.Single(x => x.Email.Id == 2).Assessment!.Rationale);
+        Assert.StartsWith("ERROR", reply);
+        Assert.Contains("999", reply);
+        Assert.Empty(ws.Repo.GetAssessedEmailIds(t.ThreadId));
+        Assert.Equal(AnalysisStatus.Leased, ws.Repo.GetThread(t.ThreadId)!.AnalysisStatus);
+        Assert.StartsWith("OK", bridge.Submit(t.ThreadId, FakeAgent.Analysis(t.Prompt, _ => 1)));   // the corrected submission is accepted
+    }
+
+    [Fact]
+    public async Task Emails_the_agent_skips_are_not_invented_and_the_next_claim_asks_only_for_them()
+    {
+        using var ws = await SeedAsync();
+        var bridge = new AgentBridge(ws.Repo);
+        var t = bridge.Claim(5, null, "test").Threads.Single();
+        var json = FakeAgent.Analysis(t.Prompt, _ => 4);
+        var partial = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+        var list = partial["EmailAssessments"]!.AsArray();
+        list.RemoveAt(list.Count - 1);                                       // skip email 2
+        var reply = bridge.Submit(t.ThreadId, partial.ToJsonString());
+        Assert.StartsWith("PARTIAL", reply);
+        Assert.Contains("2", reply);
+        Assert.Equal([1L], ws.Repo.GetAssessedEmailIds(t.ThreadId).Order());
+        Assert.Equal(AnalysisStatus.NeedsUpdate, ws.Repo.GetThread(t.ThreadId)!.AnalysisStatus);
+
+        var again = bridge.Claim(5, null, "test").Threads.Single();
+        Assert.Equal([2L], again.EmailIds);
+        Assert.StartsWith("OK", bridge.Submit(again.ThreadId, FakeAgent.Analysis(again.Prompt, _ => 4)));
+        Assert.Equal(AnalysisStatus.Done, ws.Repo.GetThread(t.ThreadId)!.AnalysisStatus);
+    }
+
+    [Fact]
+    public void A_submission_with_no_assessment_is_refused()
+    {
+        var a = new ThreadAnalysis { ProblemContext = "x", EmailAssessments = [] };
+        Assert.Throws<AnalysisValidationException>(() => AnalysisValidator.Validate(a, [1L, 2L], 3, allowMissing: true));
     }
 
     [Fact]

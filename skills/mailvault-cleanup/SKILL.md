@@ -20,7 +20,13 @@ lưu trước khi dọn). Mục tiêu là chỉ xoá những gì người dùng 
   số chưa xoá được vì luồng chưa phân tích xong.
 - Lấy mẫu 5–10 luồng có email XÓA (`search_threads`, `get_thread`), cho người dùng xem tiêu đề/tóm tắt/lý do. Email nào cần
   giữ → `set_disposition` (`KEEP`, kèm `reason`). Nếu thấy cả một nhóm bị chấm thấp sai, đề nghị chỉnh ngưỡng hoặc phân tích lại.
-- Khuyên xuất báo cáo trước (`start_export` tạo `Disposition_Audit_Log.xlsx`) để có hồ sơ những gì đã xoá.
+- Khuyên xuất báo cáo trước (`start_export` tạo `Disposition_Audit_Log.xlsx`) để có hồ sơ những gì đã xoá; nếu người dùng
+  muốn mở lại email GIỮ trong Outlook, `start_export_pst` đóng gói chúng thành file `.pst` mới. Chờ job bằng `get_job`
+  (`waitSeconds: 45`).
+- Kiểm tra toàn vẹn trước khi xoá: `start_verify` (đối chiếu từng thư mục PST với kho, file `.eml`, luồng, độ phủ AI; tạo
+  `Reconciliation_Report_*.xlsx`) — có lỗi mở thì xử lý trước, đừng dọn.
+- Email do quy tắc "luôn xoá" quyết định (thông báo tự động…) cũng thuộc diện dọn; xem lại danh sách quy tắc
+  (`list_retention_rules`) cùng người dùng trước khi dọn.
 
 ## 3. Dọn (chỉ khi người dùng đồng ý hai lần)
 1. Trình bày con số cuối cùng và hỏi: "Xoá vĩnh viễn N bản .eml khỏi workspace? Không hoàn tác được." — chờ "đồng ý".

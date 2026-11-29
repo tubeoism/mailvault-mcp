@@ -88,14 +88,17 @@ public static class AnalysisPrompt
     /// <summary>
     /// Builds the user prompt. With <paramref name="targetIds"/> covering only part of the thread (the thread was analysed
     /// before and gained emails), the prompt carries the previous summary, a little context and the new emails only;
-    /// the model is asked to assess exactly those and to update the summary for the whole thread.
+    /// the model is asked to assess exactly those and to update the summary for the whole thread. A thread not summarised
+    /// yet gets a subset too when it is longer than one part or when retention rules decided some of its emails
+    /// (<paramref name="omittedByRule"/>, never shown to the model).
     /// </summary>
     public static PromptBuild Build(ThreadRecord thread, IReadOnlyList<EmailRecord> emails, IReadOnlyCollection<long>? targetIds,
-        int maxChars = DefaultMaxChars)
+        int maxChars = DefaultMaxChars, int omittedByRule = 0)
     {
         var targets = targetIds is null ? null : targetIds.ToHashSet();
-        bool incremental = targets is not null && targets.Count < emails.Count && thread.ProblemContext is not null;
-        var toAssess = incremental ? emails.Where(e => targets!.Contains(e.Id)).ToList() : emails.ToList();
+        bool subset = targets is not null && targets.Count < emails.Count;
+        bool incremental = subset && thread.ProblemContext is not null;
+        var toAssess = subset ? emails.Where(e => targets!.Contains(e.Id)).ToList() : emails.ToList();
 
         var bodies = toAssess.Select(e => BodyFor(e, e.Id == emails[0].Id)).ToList();
         int total = bodies.Sum(b => b.Length);
@@ -149,6 +152,25 @@ public static class AnalysisPrompt
                 }
             }
             sb.AppendLine("--- New emails to assess ---");
+            sb.AppendLine();
+        }
+        else if (subset)
+        {
+            var rest = emails.Count - toAssess.Count - omittedByRule;
+            if (rest > 0)
+                sb.Append("LONG THREAD, PART 1: only the first ").Append(toAssess.Count).Append(" emails to assess are below; ")
+                  .Append(rest).AppendLine(" later email(s) come in the next part, which will update your summary.");
+            sb.Append("Assess ONLY these EmailIds (exactly one entry each): ")
+              .AppendLine(string.Join(", ", toAssess.Select(e => e.Id.ToString(CultureInfo.InvariantCulture))));
+            sb.AppendLine(rest > 0
+                ? "Write ProblemContext and ProfessionalExchange for what these emails show."
+                : "Write ProblemContext and ProfessionalExchange for the whole thread.");
+            sb.AppendLine();
+        }
+        if (omittedByRule > 0)
+        {
+            sb.Append("Note: ").Append(omittedByRule).AppendLine(" email(s) of this thread were decided by the owner's retention rules " +
+                "(e.g. automatic notifications) and are not shown; do not assess them.");
             sb.AppendLine();
         }
 

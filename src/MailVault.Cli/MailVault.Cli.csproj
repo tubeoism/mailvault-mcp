@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <RootNamespace>MailVault.Cli</RootNamespace>
@@ -9,6 +9,9 @@
   <ItemGroup>
     <ProjectReference Include="..\MailVault.Core\MailVault.Core.csproj" />
     <ProjectReference Include="..\MailVault.Ingestion\MailVault.Ingestion.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="MailVault.Tests" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="ModelContextProtocol" />

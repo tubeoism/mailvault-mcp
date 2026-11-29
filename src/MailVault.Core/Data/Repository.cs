@@ -710,6 +710,39 @@ public sealed class Repository
             new { g = (int?)group });
     }
 
+    /// <summary>
+    /// The scoring queue for a claim filter: threads a claim can hand out now, threads handed back and waiting
+    /// (<c>release_threads</c>), and threads leased to someone else.
+    /// </summary>
+    public (int Claimable, int Deferred, int Leased) CountClaimQueue(Analysis.ClaimFilter filter)
+    {
+        using var c = Db.Open();
+        var (where, p) = ClaimFilterSql(filter);
+        p.Add("now", DateTime.UtcNow);
+        using var r = c.ExecuteReader($"""
+            SELECT COALESCE(SUM(CASE WHEN (analysis_status IN (0,5) OR (analysis_status=1 AND lease_until_utc < @now))
+                                      AND (claim_deferred_until_utc IS NULL OR claim_deferred_until_utc <= @now) THEN 1 ELSE 0 END),0),
+                   COALESCE(SUM(CASE WHEN (analysis_status IN (0,5) OR (analysis_status=1 AND lease_until_utc < @now))
+                                      AND claim_deferred_until_utc > @now THEN 1 ELSE 0 END),0),
+                   COALESCE(SUM(CASE WHEN analysis_status=1 AND lease_until_utc >= @now THEN 1 ELSE 0 END),0)
+            FROM threads t WHERE "group" <> 0 {where}
+            """, p);
+        r.Read();
+        return (r.GetInt32(0), r.GetInt32(1), r.GetInt32(2));
+    }
+
+    /// <summary>Extra WHERE terms (each starting with AND) for a claim filter on threads aliased <c>t</c>.</summary>
+    private static (string Where, DynamicParameters P) ClaimFilterSql(Analysis.ClaimFilter f)
+    {
+        var p = new DynamicParameters();
+        var sb = new System.Text.StringBuilder();
+        if (f.Group is { } g) { sb.Append(" AND t.\"group\"=@g"); p.Add("g", (int)g); }
+        if (!string.IsNullOrWhiteSpace(f.Client)) { sb.Append(" AND t.client_name LIKE @client"); p.Add("client", "%" + f.Client.Trim() + "%"); }
+        if (!string.IsNullOrWhiteSpace(f.Project)) { sb.Append(" AND t.project_name LIKE @project"); p.Add("project", "%" + f.Project.Trim() + "%"); }
+        if (f.ThreadIds is { Count: > 0 } ids) { sb.Append(" AND t.id IN @ids"); p.Add("ids", ids.ToArray()); }
+        return (sb.ToString(), p);
+    }
+
     public void UpdateClassifications(IEnumerable<(long ThreadId, Classification.ClassificationResult R)> results) =>
         UpdateClassificationsRetry(results.ToList());
 
@@ -848,6 +881,18 @@ public sealed class Repository
         finally { if (conn is null) c.Dispose(); }
     }
 
+    /// <summary>Emails of a thread decided by a retention rule without the AI (assessments with source 'rule').</summary>
+    public HashSet<long> GetRuleDecidedEmailIds(long threadId, IDbConnection? conn = null)
+    {
+        var c = conn ?? Db.Open();
+        try
+        {
+            return c.Query<long>("SELECT email_id FROM assessments WHERE thread_id=@threadId AND source=@src",
+                new { threadId, src = EmailAssessment.SourceRule }).ToHashSet();
+        }
+        finally { if (conn is null) c.Dispose(); }
+    }
+
     public HashSet<long> GetAssessedEmailIds(long threadId, IDbConnection? conn = null)
     {
         var c = conn ?? Db.Open();
@@ -863,31 +908,35 @@ public sealed class Repository
     /// <summary>Status a thread returns to when its lease is released: NeedsUpdate if it already has a summary.</summary>
     private const string IdleStatusSql = "CASE WHEN problem_context IS NOT NULL THEN 5 ELSE 0 END";
 
-    /// <summary>Atomically leases up to <paramref name="count"/> threads to analyse (expired leases are reclaimed).</summary>
-    public IReadOnlyList<long> ClaimThreads(int count, string owner, TimeSpan lease, ThreadGroup? group = null, int maxEmails = int.MaxValue) =>
-        SqliteBusy.Retry(() => ClaimThreadsCore(count, owner, lease, group, maxEmails));
+    /// <summary>
+    /// Atomically leases up to <paramref name="count"/> threads to analyse (expired leases are reclaimed). Threads handed back
+    /// with <see cref="DeferThreads"/> come last while their wait lasts. Newest threads first within a group. A thread of any
+    /// length can be leased: a long one is scored in parts (<see cref="Analysis.AnalysisService.MaxEmailsPerPart"/>).
+    /// </summary>
+    public IReadOnlyList<long> ClaimThreads(int count, string owner, TimeSpan lease, Analysis.ClaimFilter? filter = null) =>
+        SqliteBusy.Retry(() => ClaimThreadsCore(count, owner, lease, filter ?? new Analysis.ClaimFilter()));
 
-    private IReadOnlyList<long> ClaimThreadsCore(int count, string owner, TimeSpan lease, ThreadGroup? group, int maxEmails)
+    private IReadOnlyList<long> ClaimThreadsCore(int count, string owner, TimeSpan lease, Analysis.ClaimFilter filter)
     {
         using var c = Db.Open();
         using var tx = c.BeginTransaction(deferred: false);
         var now = DateTime.UtcNow;
-        // A thread that only needs an update sends its new emails, so the size limit applies to those.
-        var ids = c.Query<long>("""
+        var (where, p) = ClaimFilterSql(filter);
+        p.Add("now", now);
+        p.Add("count", count);
+        var ids = c.Query<long>($"""
             SELECT id FROM threads t
             WHERE (analysis_status IN (0,5) OR (analysis_status=1 AND lease_until_utc < @now))
-              AND "group" <> 0 AND (@g IS NULL OR "group"=@g)
-              AND (CASE WHEN problem_context IS NULL THEN email_count
-                        ELSE (SELECT COUNT(*) FROM emails e WHERE e.thread_id=t.id AND e.purged=0
-                              AND NOT EXISTS (SELECT 1 FROM assessments a WHERE a.email_id=e.id)) END) <= @maxEmails
-            ORDER BY "group", last_sent_utc DESC, id LIMIT @count
-            """, new { now, g = (int?)group, count, maxEmails }, tx).ToList();
+              AND "group" <> 0 {where}
+            ORDER BY CASE WHEN claim_deferred_until_utc > @now THEN 1 ELSE 0 END, "group", last_sent_utc DESC, id LIMIT @count
+            """, p, tx).ToList();
         c.Execute("UPDATE threads SET analysis_status=1, lease_until_utc=@until, lease_owner=@owner WHERE id=@id",
             ids.Select(id => new { id, until = now + lease, owner }), tx);
         tx.Commit();
         return ids;
     }
 
+    /// <summary>Returns leased threads to the queue at once (e.g. the part of a claim that did not fit its budget).</summary>
     public void ReleaseThreads(IEnumerable<long> ids) =>
         SqliteBusy.Retry(() => ReleaseThreadsCore(ids));
 
@@ -897,6 +946,34 @@ public sealed class Repository
         c.Execute($"UPDATE threads SET analysis_status={IdleStatusSql}, lease_until_utc=NULL, lease_owner=NULL WHERE id=@id AND analysis_status=1",
             ids.Select(id => new { id }));
     }
+
+    /// <summary>First wait of a thread an agent hands back; it doubles with each further release (up to a day).</summary>
+    public static readonly TimeSpan DeferBase = TimeSpan.FromHours(2);
+
+    /// <summary>
+    /// Returns threads an agent could not finish to the queue and lets them wait (2 h, 4 h, … up to 24 h) before a claim offers
+    /// them ahead of other threads again, so the next claim does not get the same thread straight back. Returns how many.
+    /// </summary>
+    public int DeferThreads(IEnumerable<long> ids) => SqliteBusy.Retry(() =>
+    {
+        var list = ids.Distinct().ToList();
+        using var c = Db.Open();
+        using var tx = c.BeginTransaction();
+        var now = DateTime.UtcNow;
+        var n = 0;
+        foreach (var id in list)
+        {
+            var releases = c.ExecuteScalar<int?>("SELECT claim_releases FROM threads WHERE id=@id AND analysis_status=1", new { id }, tx);
+            if (releases is null) continue;
+            var wait = TimeSpan.FromTicks(Math.Min(TimeSpan.FromHours(24).Ticks, DeferBase.Ticks << Math.Min(releases.Value, 4)));
+            n += c.Execute($"""
+                UPDATE threads SET analysis_status={IdleStatusSql}, lease_until_utc=NULL, lease_owner=NULL,
+                  claim_releases=claim_releases+1, claim_deferred_until_utc=@until WHERE id=@id
+                """, new { id, until = now + wait }, tx);
+        }
+        tx.Commit();
+        return n;
+    });
 
     public void ReleaseAllLeases()
     {
@@ -995,7 +1072,8 @@ public sealed class Repository
         using var perfScope = Diagnostics.Perf.Measure("Repository.ApplyThreshold");
         using var c = Db.Open();
         using var tx = c.BeginTransaction();
-        c.Execute("UPDATE assessments SET ai_disposition = CASE WHEN retention_score >= @threshold THEN 0 ELSE 1 END", new { threshold }, tx);
+        c.Execute("UPDATE assessments SET ai_disposition = CASE WHEN retention_score >= @threshold THEN 0 ELSE 1 END WHERE source <> @rule",
+            new { threshold, rule = EmailAssessment.SourceRule }, tx);
         Audit(c, tx, "threshold", "settings", "ai.threshold", threshold.ToString(System.Globalization.CultureInfo.InvariantCulture));
         tx.Commit();
     }
@@ -1107,22 +1185,35 @@ public sealed class Repository
 
     /// <summary>
     /// What is left to send to the AI (for token/cost estimation): every email of a thread never analysed, only the
-    /// unassessed emails of a thread that needs an update.
+    /// unassessed emails of a thread that needs an update. Emails a retention rule decided (score 0) are never sent.
     /// </summary>
-    public (long Threads, long Emails, long Chars) GetPendingVolume(ThreadGroup? group = null)
+    public (long Threads, long Emails, long Chars) GetPendingVolume(ThreadGroup? group = null) =>
+        GetPendingVolume(new Analysis.ClaimFilter(group));
+
+    /// <inheritdoc cref="GetPendingVolume(ThreadGroup?)"/>
+    public (long Threads, long Emails, long Chars) GetPendingVolume(Analysis.ClaimFilter filter)
     {
         using var perfScope = Diagnostics.Perf.Measure("Repository.GetPendingVolume");
         using var c = Db.Open();
-        using var r = c.ExecuteReader("""
+        var (where, p) = ClaimFilterSql(filter);
+        // retention_score 0 = decided by a rule (score is in the covering index, source is not)
+        using var r = c.ExecuteReader($"""
             SELECT COUNT(DISTINCT t.id),
-                   COALESCE(SUM(CASE WHEN t.problem_context IS NULL OR a.email_id IS NULL THEN 1 ELSE 0 END),0),
-                   COALESCE(SUM(CASE WHEN t.problem_context IS NULL OR a.email_id IS NULL THEN e.text_len + 80 ELSE 0 END),0)
+                   COALESCE(SUM(CASE WHEN (t.problem_context IS NULL AND COALESCE(a.retention_score,1)<>0) OR a.email_id IS NULL THEN 1 ELSE 0 END),0),
+                   COALESCE(SUM(CASE WHEN (t.problem_context IS NULL AND COALESCE(a.retention_score,1)<>0) OR a.email_id IS NULL THEN e.text_len + 80 ELSE 0 END),0)
             FROM threads t JOIN emails e ON e.thread_id=t.id AND e.purged=0
             LEFT JOIN assessments a ON a.email_id=e.id
-            WHERE t.analysis_status IN (0,1,3,5) AND t."group"<>0 AND (@g IS NULL OR t."group"=@g)
-            """, new { g = (int?)group });
+            WHERE t.analysis_status IN (0,1,3,5) AND t."group"<>0 {where}
+            """, p);
         r.Read();
         return (r.GetInt64(0), r.GetInt64(1), r.GetInt64(2));
+    }
+
+    /// <summary>Emails decided by an "always delete" retention rule without being sent to the AI.</summary>
+    public long CountRuleDecided()
+    {
+        using var c = Db.Open();
+        return c.ExecuteScalar<long>("SELECT COUNT(*) FROM assessments WHERE source=@src", new { src = EmailAssessment.SourceRule });
     }
 
     // ------------------------------------------------------------------ export / purge

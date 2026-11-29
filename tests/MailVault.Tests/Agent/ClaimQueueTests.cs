@@ -1,0 +1,153 @@
+using Dapper;
+using MailVault.Core.Analysis;
+using MailVault.Core.Domain;
+using MailVault.Core.Ingestion;
+using MailVault.Tests.Analysis;
+
+namespace MailVault.Tests.Agent;
+
+/// <summary>
+/// The scoring queue as an agent session meets it: claims limited to the user's scope, threads handed back that do not come
+/// straight back, long threads scored in parts, and emails an "always delete" rule decides never reaching the AI.
+/// </summary>
+public class ClaimQueueTests
+{
+    private static readonly DateTime T = new(2024, 6, 3, 2, 0, 0, DateTimeKind.Utc);
+
+    /// <summary>One thread per (client domain, index); <paramref name="extra"/> adds messages to the ingested set.</summary>
+    private static async Task<TempWorkspace> SeedAsync(int threadsPerClient = 2, int emailsPerThread = 2, Action<List<SourceMessage>>? extra = null)
+    {
+        var ws = new TempWorkspace();
+        ws.Repo.SaveRules(new RuleSet
+        {
+            InternalDomains = [new() { Domain = "acmefirm.com" }],
+            ClientDomains = [new() { Domain = "abc.com.vn", ClientName = "ABC" }, new() { Domain = "delta.vn", ClientName = "Delta" }],
+        });
+        var path = Path.Combine(ws.Root, "a.pst");
+        File.WriteAllText(path, "x");
+        var mails = new List<SourceMessage>();
+        var n = 0;
+        foreach (var domain in new[] { "abc.com.vn", "delta.vn" })
+            for (int t = 0; t < threadsPerClient; t++, n++)
+                for (int i = 0; i < emailsPerThread; i++)
+                {
+                    var key = $"{domain}-{t}-{i}";
+                    mails.Add(Mail.Msg(key, (i == 0 ? "" : "RE: ") + $"Hồ sơ thuế {domain} {t}", i % 2 == 0 ? $"ketoan@{domain}" : "an@acmefirm.com",
+                        i % 2 == 0 ? "an@acmefirm.com" : $"ketoan@{domain}", T.AddDays(n).AddMinutes(i), $"Nội dung {key}.",
+                        $"<{key}@x>", i == 0 ? null : $"<{domain}-{t}-{i - 1}@x>"));
+                }
+        extra?.Invoke(mails);
+        var f = new FakeMailSourceFactory();
+        f.Sources[path] = new FakeMailSource(path, new() { ["Inbox"] = mails });
+        var p = new IngestionPipeline(ws.Repo, ws.Workspace, f);
+        await p.IngestAsync([path], null, null, CancellationToken.None);
+        p.BuildThreads(null);
+        p.Classify(null, CancellationToken.None);
+        return ws;
+    }
+
+    [Fact]
+    public async Task A_claim_stays_within_the_client_project_or_threads_asked_for()
+    {
+        using var ws = await SeedAsync();
+        var bridge = new AgentBridge(ws.Repo);
+
+        var delta = bridge.ClaimIn(10, new ClaimFilter(Client: "delt"), "a", maxChars: 400_000);
+        Assert.Equal(2, delta.Threads.Count);
+        Assert.All(delta.Threads, t => Assert.Equal("Delta", ws.Repo.GetThread(t.ThreadId)!.ClientName));
+        Assert.Equal(0, delta.RemainingPending);                          // the count follows the filter, not the whole queue
+
+        var abcIds = ws.Repo.QueryThreads().Where(t => ws.Repo.GetThread(t.Id)!.ClientName == "ABC").Select(t => t.Id).ToList();
+        var one = bridge.ClaimIn(10, new ClaimFilter(ThreadIds: [abcIds[1]]), "a", maxChars: 400_000);
+        Assert.Equal([abcIds[1]], one.Threads.Select(t => t.ThreadId));
+        Assert.Equal(0, one.RemainingPending);
+    }
+
+    [Fact]
+    public async Task A_released_thread_waits_behind_the_others_and_is_still_offered_when_nothing_else_is_left()
+    {
+        using var ws = await SeedAsync(threadsPerClient: 1);
+        var bridge = new AgentBridge(ws.Repo);
+
+        var first = Assert.Single(bridge.Claim(1, null, "a").Threads);
+        Assert.Contains("too_long", bridge.Release([first.ThreadId], "too_long"));
+
+        var claim = bridge.Claim(1, null, "a");
+        Assert.NotEqual(first.ThreadId, Assert.Single(claim.Threads).ThreadId);   // not handed straight back
+        Assert.Equal(0, claim.RemainingPending);
+        Assert.Equal(1, claim.Deferred);
+        Assert.Contains("Deferred: 1", AgentBridge.FormatText(claim));
+
+        Assert.Equal(first.ThreadId, Assert.Single(bridge.Claim(1, null, "b").Threads).ThreadId);   // the only one left
+        using var c = ws.Repo.Db.Open();
+        Assert.Equal(1, c.ExecuteScalar<int>("SELECT claim_releases FROM threads WHERE id=@id", new { id = first.ThreadId }));
+    }
+
+    [Fact]
+    public async Task A_thread_longer_than_one_part_is_scored_in_parts_until_done()
+    {
+        const int total = AnalysisService.MaxEmailsPerPart + 12;
+        using var ws = await SeedAsync(threadsPerClient: 0, extra: mails =>
+        {
+            for (int i = 0; i < total; i++)
+                mails.Add(Mail.Msg($"long-{i}", (i == 0 ? "" : "RE: ") + "Hồ sơ hoàn thuế", i % 2 == 0 ? "ketoan@abc.com.vn" : "an@acmefirm.com",
+                    i % 2 == 0 ? "an@acmefirm.com" : "ketoan@abc.com.vn", T.AddHours(i), $"Ý kiến số {i}.", $"<long-{i}@x>",
+                    i == 0 ? null : $"<long-{i - 1}@x>"));
+        });
+        var bridge = new AgentBridge(ws.Repo);
+
+        var part1 = Assert.Single(bridge.Claim(1, null, "a", maxChars: 400_000).Threads);
+        Assert.Equal(AnalysisService.MaxEmailsPerPart, part1.EmailIds.Count);
+        Assert.Contains("LONG THREAD, PART 1", part1.Prompt);
+        Assert.StartsWith("OK", bridge.Submit(part1.ThreadId, FakeAgent.Analysis(part1.Prompt, _ => 4)));
+        Assert.Equal(AnalysisStatus.NeedsUpdate, ws.Repo.GetThread(part1.ThreadId)!.AnalysisStatus);
+
+        var part2 = Assert.Single(bridge.Claim(1, null, "a", maxChars: 400_000).Threads);
+        Assert.Equal(12, part2.EmailIds.Count);
+        Assert.Contains("INCREMENTAL UPDATE", part2.Prompt);
+        Assert.StartsWith("OK", bridge.Submit(part2.ThreadId, FakeAgent.Analysis(part2.Prompt, _ => 4)));
+        Assert.Equal(AnalysisStatus.Done, ws.Repo.GetThread(part1.ThreadId)!.AnalysisStatus);
+        Assert.Equal(total, ws.Repo.GetAssessedEmailIds(part1.ThreadId).Count);
+    }
+
+    [Fact]
+    public async Task Emails_an_always_delete_rule_matches_are_decided_without_the_ai_until_the_rule_goes()
+    {
+        using var ws = await SeedAsync(threadsPerClient: 1, extra: mails =>
+        {
+            // a mail-gateway notice inside the ABC thread, and a thread of notices only
+            mails.Add(Mail.Msg("hold-1", "RE: Hồ sơ thuế abc.com.vn 0", "noreply@mailgate.vn", "an@acmefirm.com", T.AddMinutes(30),
+                "Thư của bạn đang chờ duyệt.", "<hold-1@x>", "<abc.com.vn-0-1@x>"));
+            mails.Add(Mail.Msg("hold-2", "Thông báo giữ thư", "noreply@mailgate.vn", "ketoan@abc.com.vn", T.AddDays(9),
+                "Thư đang chờ duyệt.", "<hold-2@x>"));
+        });
+        var abc = ws.Repo.QueryThreads().First(t => ws.Repo.GetThread(t.Id)!.ClientName == "ABC" && t.EmailCount == 3);
+        var before = ws.Repo.GetPendingVolume().Emails;
+
+        var rule = RetentionRules.Add(ws.Repo, Disposition.Delete, "sender", "mailgate.vn", "notifications");
+        Assert.Equal(before - 2, ws.Repo.GetPendingVolume().Emails);                      // never sent: not in the estimate either
+        Assert.Equal(2, ws.Repo.CountRuleDecided());
+        var noticesOnly = ws.Repo.QueryThreads().Single(t => t.Subject.Contains("giữ thư"));
+        Assert.Equal(AnalysisStatus.Done, ws.Repo.GetThread(noticesOnly.Id)!.AnalysisStatus);   // nothing left for the AI
+
+        var bridge = new AgentBridge(ws.Repo);
+        var t = bridge.ClaimIn(1, new ClaimFilter(ThreadIds: [abc.Id]), "a").Threads.Single();
+        Assert.Equal(2, t.EmailIds.Count);
+        Assert.Contains("decided by the owner's retention rules", t.Prompt);
+        Assert.DoesNotContain("chờ duyệt", t.Prompt);
+        Assert.StartsWith("OK", bridge.Submit(t.ThreadId, FakeAgent.Analysis(t.Prompt, _ => 1)));
+        Assert.Equal(AnalysisStatus.Done, ws.Repo.GetThread(abc.Id)!.AnalysisStatus);
+
+        ws.Repo.ApplyThreshold(1);                                                    // a new threshold leaves rule decisions alone
+        var notice = ws.Repo.GetThreadEmailsWithAssessments(abc.Id).Single(e => e.Email.SenderAddress == "noreply@mailgate.vn").Assessment!;
+        Assert.Equal(EmailAssessment.SourceRule, notice.Source);
+        Assert.Equal(Disposition.Delete, notice.EffectiveDisposition);
+
+        Assert.True(RetentionRules.Remove(ws.Repo, rule.Id));                           // without the rule the AI scores them
+        Assert.Equal(0, ws.Repo.CountRuleDecided());
+        Assert.Equal(AnalysisStatus.NeedsUpdate, ws.Repo.GetThread(abc.Id)!.AnalysisStatus);
+        var again = bridge.ClaimIn(1, new ClaimFilter(ThreadIds: [abc.Id]), "a").Threads.Single();
+        Assert.Single(again.EmailIds);
+        Assert.Contains("chờ duyệt", again.Prompt);
+    }
+}

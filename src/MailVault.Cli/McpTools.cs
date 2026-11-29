@@ -71,11 +71,15 @@ internal sealed record McpContext(AgentBridge Bridge, WorkspaceOperations Ops, J
         "(legal hold and verifiable evidence packs for a dispute), mailvault-profile (profile of a client, project or service line from " +
         "the insight pass: claim_insights/submit_insights, claim_profile/submit_profile) and mailvault-cleanup (controlled purge of DELETE " +
         "emails). For 'how did we handle X before' questions use find_precedents, then read the threads. claim_threads / claim_insights " +
-        "batches fit maxChars (default 50000); pass instructions=false to claim_threads after the first claim. When scoring with " +
+        "batches fit maxChars (default 50000); pass instructions=false to claim_threads after the first claim. Agree the scope first " +
+        "(get_progress with client/project/group gives its size and token estimate), then claim with the same client/project/group filter. " +
+        "submit_analysis answers PARTIAL when emails were skipped (they return to the queue) and ERROR for an EmailId outside the thread " +
+        "(nothing saved: fix and resubmit); release_threads makes a thread wait before it is offered again. Emails an 'always delete' " +
+        "retention rule matches are never sent for scoring — propose such rules for automatic notifications. When scoring with " +
         "subagents, run at most 3 at once (SQLite has one writer) and give each an explicit scope (claim/submit/release until the " +
-        "queue or a time box ends). Wait for jobs with get_job, never with sleep commands. Ask the user at most " +
+        "queue or a time box ends). Wait for jobs with get_job waitSeconds=45 (repeat while Running), never with sleep commands. Ask the user at most " +
         "1-3 questions per turn and offer a recommended default. Group model: CLIENT/<client>/<recurring project | Chung>, " +
-        "PROJECT/<one-off engagement (KH: client)> or internal project, INTERNAL/<topic>. KEEP/DELETE per email = manual choice, else a retention rule (list_retention_rules / set_retention_rule; KEEP wins), else the AI score vs the threshold. Long operations return a job id: poll get_job. " +
+        "PROJECT/<one-off engagement (KH: client)> or internal project, INTERNAL/<topic>. KEEP/DELETE per email = manual choice, else a retention rule (list_retention_rules / set_retention_rule; KEEP wins), else the AI score vs the threshold. Long operations return a job id: get_job with waitSeconds. " +
         "Safety: update_settings is two-phase (first call previews and returns confirm_token; apply only after the user approves). " +
         "Before changing many rules, tagging in bulk, classifying threads by hand or purging, show the user what you intend and wait " +
         "for confirmation. Never call purge_deleted with confirm=true unless the user explicitly approved that purge. release_hold and remove_from_hold are two-phase like update_settings; never release a hold unless the user says the matter is closed. Source .pst files " +
@@ -92,8 +96,17 @@ internal sealed class MailVaultTools(McpContext ctx)
     private WorkspaceOperations Ops => ctx.Ops;
 
     // ------------------------------------------------------------------ overview & look-ups
-    [McpServerTool(Name = "get_progress", ReadOnly = true), Description("Counts of emails/threads, groups, analysis progress, KEEP/DELETE, open ingest issues and the running job.")]
-    public string GetProgress() => McpContext.Run(() => new { Progress = Bridge.Progress(), Running = ctx.Jobs.Running, Agent = Bridge.Channel });
+    [McpServerTool(Name = "get_progress", ReadOnly = true),
+     Description("Counts of emails/threads, groups, analysis progress, KEEP/DELETE, emails decided by retention rules without the AI, and the running job. With group/client/project: also the scoring queue of that scope (claimable, deferred, leased threads) and its estimated size in emails and tokens — use it to agree a scope with the user before claiming.")]
+    public string GetProgress(
+        [Description("Scope: CLIENT, PROJECT or INTERNAL.")] string? group = null,
+        [Description("Scope: client name contains.")] string? client = null,
+        [Description("Scope: project name contains.")] string? project = null, CancellationToken ct = default)
+        => McpContext.Run(() =>
+        {
+            var filter = new ClaimFilter(AgentBridge.ParseGroup(group), client, project);
+            return new { Progress = Bridge.Progress(), Scope = filter.IsEmpty ? null : Bridge.Scope(filter), Running = ctx.Jobs.Running, Agent = Bridge.Channel };
+        }, ct);
 
     [McpServerTool(Name = "list_sources", ReadOnly = true), Description("Every scanned .pst: status (pending/running/done/partial/failed), item counts, duplicates, errors and the last error.")]
     public string ListSources() => McpContext.Run(() => Ops.ListSources());
@@ -192,23 +205,30 @@ internal sealed class MailVaultTools(McpContext ctx)
 
     // ------------------------------------------------------------------ AI analysis
     [McpServerTool(Name = "claim_threads"),
-     Description("Lease up to `count` (1-20) threads to analyse for 30 minutes, as plain text: the scoring rubric (INSTRUCTIONS) and, per thread, a THREAD block with the EmailIds that must each be assessed (only the new emails for an INCREMENTAL UPDATE) and its prompt. The batch fits in `maxChars` (default 50000): fewer threads come back when they are long, and a single long thread is cut to fit (marked TRUNCATED). Pass instructions=false after the first claim of a session to save tokens.")]
+     Description("Lease up to `count` (1-20) threads to analyse for 30 minutes, as plain text: the scoring rubric (INSTRUCTIONS) and, per thread, a THREAD block with the EmailIds that must each be assessed (only the new emails for an INCREMENTAL UPDATE, at most 150 per part of a long thread) and its prompt. Filter by group, client, project (contains) or thread ids to stay within the user's scope. The batch fits in `maxChars` (default 50000): fewer threads come back when they are long, and a single long thread is cut to fit (marked TRUNCATED). Emails decided by an 'always delete' retention rule are never sent. Pass instructions=false after the first claim of a session to save tokens.")]
     public string ClaimThreads(
         [Description("Number of threads to claim (1-20).")] int count = 3,
         [Description("Optional group filter: CLIENT, PROJECT or INTERNAL.")] string? group = null,
         [Description("Size limit of the whole result in characters (10000-8000000, default 50000).")] int? maxChars = null,
-        [Description("Include the scoring rubric (default true; false when you already have it from an earlier claim).")] bool instructions = true)
-        => McpContext.RunText(() => AgentBridge.FormatText(Bridge.Claim(count, group, ctx.Owner, maxChars, instructions)));
+        [Description("Include the scoring rubric (default true; false when you already have it from an earlier claim).")] bool instructions = true,
+        [Description("Only threads whose client name contains this.")] string? client = null,
+        [Description("Only threads whose project name contains this.")] string? project = null,
+        [Description("Only these thread ids.")] long[]? threadIds = null)
+        => McpContext.RunText(() => AgentBridge.FormatText(Bridge.ClaimIn(count,
+            new ClaimFilter(AgentBridge.ParseGroup(group), client, project, threadIds), ctx.Owner, maxChars, instructions)));
 
     [McpServerTool(Name = "submit_analysis"),
-     Description("Save the analysis of one claimed thread. Disposition is recomputed from RetentionScore and the configured threshold.")]
+     Description("Save the analysis of one claimed thread. Disposition is recomputed from RetentionScore and the configured threshold. An EmailId that is not in the thread is an error (nothing saved, the lease stays: fix and resubmit). Skipped EmailIds get no score: the reply starts with PARTIAL and the thread returns to the queue asking only for them.")]
     public string SubmitAnalysis(
         [Description("ThreadId from claim_threads.")] long threadId,
         [Description("Analysis with ProblemContext, ProfessionalExchange (list of bullet strings) and EmailAssessments (EmailId, RetentionScore 1-5, Disposition KEEP/DELETE, Rationale).")] ThreadAnalysis analysis)
         => McpContext.RunText(() => Bridge.Submit(threadId, analysis));
 
-    [McpServerTool(Name = "release_threads"), Description("Return claimed threads you could not analyse to the queue.")]
-    public string ReleaseThreads([Description("Thread ids to release.")] long[] threadIds) => McpContext.RunText(() => Bridge.Release(threadIds));
+    [McpServerTool(Name = "release_threads"),
+     Description("Return claimed threads you could not analyse to the queue. They wait (2 h, longer after each release) before being offered ahead of other threads, so the next claim does not hand the same thread back.")]
+    public string ReleaseThreads([Description("Thread ids to release.")] long[] threadIds,
+        [Description("Why: too_long, error or out_of_scope (reported only).")] string? reason = null)
+        => McpContext.RunText(() => Bridge.Release(threadIds, reason));
 
     [McpServerTool(Name = "record_autorun"),
      Description("Unattended (scheduled) runs: go/no-go and bookkeeping. action=start opens a run and returns RunId, Proceed, Reason and the limits (tasks in order, stop at window/weekly percent, minutes, agents) from the autorun.* settings and the usage you pass; Proceed=false means stop now (the run is closed). action=check decides again mid-run with fresh usage (call it after each batch). action=finish closes the run with what was done and why it stopped (done, budget, time, queue_empty, error). Usage = the AI tool's plan usage as you read it (e.g. get_usage in Claude Code): percent of the current window (5-hour limit), percent of the week, weekly reset time; omit what you do not know.")]
@@ -289,8 +309,15 @@ internal sealed class MailVaultTools(McpContext ctx)
         bool includePending = false)
         => McpContext.Run(() => Ops.StartExportPst(ctx.Jobs, path, includePending));
 
-    [McpServerTool(Name = "get_job", ReadOnly = true), Description("Status of a job: Running/Succeeded/Failed/Cancelled, stage, done/total, detail, result or error.")]
-    public string GetJob(string jobId) => McpContext.Run(() => ctx.Jobs.Get(jobId) ?? throw new ArgumentException($"Job {jobId} not found."));
+    [McpServerTool(Name = "get_job", ReadOnly = true),
+     Description("Status of a job: Running/Succeeded/Failed/Cancelled, stage, done/total, detail, result or error. wait_seconds (1-50) blocks until the job ends or that time passes — call it again while Status is Running; never wait with sleep commands.")]
+    public string GetJob(string jobId,
+        [Description("Wait up to this many seconds for the job to end (0-50, default 0 = answer at once).")] int waitSeconds = 0, CancellationToken ct = default)
+        => McpContext.Run(() =>
+        {
+            if (ctx.Jobs.Get(jobId) is null) throw new ArgumentException($"Job {jobId} not found.");
+            return waitSeconds <= 0 ? ctx.Jobs.Get(jobId) : ctx.Jobs.Wait(jobId, TimeSpan.FromSeconds(Math.Min(waitSeconds, 50)), ct);
+        });
 
     [McpServerTool(Name = "list_jobs", ReadOnly = true), Description("Recent jobs of this server session.")]
     public string ListJobs() => McpContext.Run(() => ctx.Jobs.List());

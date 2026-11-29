@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using MailVault.Core.Data;
 using MailVault.Core.Ingestion;
 
@@ -93,11 +93,12 @@ public sealed class JobManager(Workspace workspace)
         return true;
     }
 
-    /// <summary>Blocks until the job ends (tests and the CLI).</summary>
-    public JobInfo Wait(string id, TimeSpan timeout)
+    /// <summary>Blocks until the job ends or <paramref name="timeout"/> passes (tests, the CLI and get_job waitSeconds).</summary>
+    public JobInfo Wait(string id, TimeSpan timeout, CancellationToken ct = default)
     {
         var until = DateTime.UtcNow + timeout;
-        while (Get(id) is { Status: JobStatus.Running } && DateTime.UtcNow < until) Thread.Sleep(50);
+        while (Get(id) is { Status: JobStatus.Running } && DateTime.UtcNow < until && !ct.IsCancellationRequested)
+            ct.WaitHandle.WaitOne(100);
         return Get(id)!;
     }
 

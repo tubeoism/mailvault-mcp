@@ -37,6 +37,8 @@ public static class RetentionRules
     private sealed class Target
     {
         public long EmailId { get; set; }
+        public long ThreadId { get; set; }
+        public string? Source { get; set; }
         public string? SenderAddress { get; set; }
         public string? Subject { get; set; }
         public string? AttachmentNames { get; set; }
@@ -104,28 +106,89 @@ public static class RetentionRules
     {
         using var perfScope = Diagnostics.Perf.Measure("RetentionRules.Apply");
         var rules = List(repo);
-        using var c = repo.Db.Open();
-        var where = threadIds.Length > 0 ? "WHERE a.thread_id IN @threadIds" : "";
-        var targets = c.Query<Target>($"""
-            SELECT a.email_id AS EmailId, e.sender_address AS SenderAddress, e.subject AS Subject, e.attachment_names AS AttachmentNames,
-                   e.attachment_count AS AttachmentCount, t."group" AS "Group", t.client_name AS ClientName, t.project_name AS ProjectName,
-                   a.rule_disposition AS RuleDisposition, a.rule_id AS RuleId
-            FROM assessments a JOIN emails e ON e.id = a.email_id JOIN threads t ON t.id = a.thread_id
-            {where}
-            """, new { threadIds }).ToList();
-        var changes = new List<object>();
-        foreach (var t in targets)
+        int changed;
+        using (var c = repo.Db.Open())
         {
-            var match = Decide(rules, t);
-            int? disp = match is null ? null : (int)match.Action;
-            long? rid = match?.Id;
-            if (disp != t.RuleDisposition || rid != t.RuleId) changes.Add(new { id = t.EmailId, disp, rid });
+            var where = threadIds.Length > 0 ? "WHERE a.thread_id IN @threadIds" : "";
+            var targets = c.Query<Target>($"""
+                SELECT a.email_id AS EmailId, a.thread_id AS ThreadId, a.source AS Source, e.sender_address AS SenderAddress, e.subject AS Subject,
+                       e.attachment_names AS AttachmentNames, e.attachment_count AS AttachmentCount, t."group" AS "Group",
+                       t.client_name AS ClientName, t.project_name AS ProjectName, a.rule_disposition AS RuleDisposition, a.rule_id AS RuleId
+                FROM assessments a JOIN emails e ON e.id = a.email_id JOIN threads t ON t.id = a.thread_id
+                {where}
+                """, new { threadIds }).ToList();
+            var changes = new List<object>();
+            var undecided = new List<Target>();
+            foreach (var t in targets)
+            {
+                var match = Decide(rules, t);
+                // An email decided before scoring is sent to the AI again once no "always delete" rule decides it.
+                if (t.Source == EmailAssessment.SourceRule && match?.Action != Disposition.Delete) { undecided.Add(t); continue; }
+                int? disp = match is null ? null : (int)match.Action;
+                long? rid = match?.Id;
+                if (disp != t.RuleDisposition || rid != t.RuleId) changes.Add(new { id = t.EmailId, disp, rid });
+            }
+            changed = changes.Count + undecided.Count;
+            if (changed > 0)
+            {
+                using var tx = c.BeginTransaction();
+                c.Execute("UPDATE assessments SET rule_disposition=@disp, rule_id=@rid WHERE email_id=@id", changes, tx);
+                c.Execute("DELETE FROM assessments WHERE email_id=@EmailId AND source='rule'", undecided, tx);
+                // a thread that was complete is open again for those emails (NeedsUpdate when it has a summary, else Pending)
+                c.Execute("""
+                    UPDATE threads SET analysis_status = CASE WHEN problem_context IS NOT NULL THEN 5 ELSE 0 END
+                    WHERE id=@id AND analysis_status=2
+                    """, undecided.Select(t => t.ThreadId).Distinct().Select(id => new { id }), tx);
+                tx.Commit();
+            }
         }
-        if (changes.Count == 0) return 0;
+        return changed + PreDecide(repo, threadIds);
+    }
+
+    /// <summary>
+    /// Decides, without the AI, the not-yet-assessed emails that an "always delete" retention rule matches (and no "always
+    /// keep" rule does): automatic notifications, newsletters… are then never sent for scoring. They are stored as
+    /// assessments with source 'rule' and score 0; removing or changing the rule sends them to the AI again (<see cref="Apply"/>).
+    /// A thread whose emails are then all decided (and that is not leased) is complete. Returns how many emails were decided.
+    /// </summary>
+    public static int PreDecide(Repository repo, params long[] threadIds)
+    {
+        var rules = List(repo);
+        if (!rules.Any(r => r.Action == Disposition.Delete)) return 0;
+        using var perfScope = Diagnostics.Perf.Measure("RetentionRules.PreDecide");
+        using var c = repo.Db.Open();
+        var where = threadIds.Length > 0 ? "AND e.thread_id IN @threadIds" : "";
+        // Without an attachment rule the headers come from the covering people index (v17), never from the email rows.
+        var attachments = rules.Any(r => r.Kind == "attachment");
+        var candidates = c.Query<Target>($"""
+            SELECT e.id AS EmailId, e.thread_id AS ThreadId, e.sender_address AS SenderAddress, e.subject AS Subject,
+                   {(attachments ? "e.attachment_names" : "NULL")} AS AttachmentNames, {(attachments ? "e.attachment_count" : "0")} AS AttachmentCount,
+                   t."group" AS "Group", t.client_name AS ClientName, t.project_name AS ProjectName
+            FROM emails e {(attachments ? "" : "INDEXED BY ix_emails_people")} JOIN threads t ON t.id = e.thread_id
+            WHERE e.purged = 0 AND t."group" <> 0 {where}
+              AND NOT EXISTS (SELECT 1 FROM assessments a WHERE a.email_id = e.id)
+            """, new { threadIds }).ToList();
+        var decided = candidates.Select(t => (t, rule: Decide(rules, t))).Where(x => x.rule?.Action == Disposition.Delete).ToList();
+        if (decided.Count == 0) return 0;
+        var now = DateTime.UtcNow;
         using var tx = c.BeginTransaction();
-        c.Execute("UPDATE assessments SET rule_disposition=@disp, rule_id=@rid WHERE email_id=@id", changes, tx);
+        c.Execute("""
+            INSERT OR IGNORE INTO assessments(email_id, thread_id, retention_score, ai_disposition, rationale, source, model, assessed_utc,
+                                              rule_disposition, rule_id)
+            VALUES(@EmailId, @ThreadId, 0, 1, @rationale, 'rule', 'rule', @now, 1, @rid)
+            """, decided.Select(x => new
+            {
+                x.t.EmailId, x.t.ThreadId, rid = x.rule!.Id, now,
+                rationale = $"Quy tắc lưu trữ #{x.rule.Id} (luôn xoá {x.rule.Kind}: {x.rule.Value}) — không gửi AI chấm.",
+            }), tx);
+        c.Execute("""
+            UPDATE threads SET analysis_status = 2, lease_until_utc = NULL, lease_owner = NULL
+            WHERE id = @id AND analysis_status IN (0, 5)
+              AND NOT EXISTS (SELECT 1 FROM emails e WHERE e.thread_id = @id AND e.purged = 0
+                              AND NOT EXISTS (SELECT 1 FROM assessments a WHERE a.email_id = e.id))
+            """, decided.Select(x => x.t.ThreadId).Distinct().Select(id => new { id }), tx);
         tx.Commit();
-        return changes.Count;
+        return decided.Count;
     }
 
     /// <summary>The rule deciding this email: any matching "always keep" rule first, else a matching "always delete" one.</summary>

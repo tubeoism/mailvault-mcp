@@ -1,4 +1,4 @@
-using MailVault.Core.Analysis;
+﻿using MailVault.Core.Analysis;
 using MailVault.Core.Domain;
 using MailVault.Core.Export;
 using MailVault.Core.Ingestion;
@@ -129,15 +129,22 @@ public class IncrementalAnalysisTests
     }
 
     [Fact]
-    public async Task Emails_the_model_skips_are_kept_and_flagged()
+    public async Task Emails_the_model_skips_get_no_invented_score_and_keep_the_thread_open()
     {
         using var env = await SeedAsync();
         var ws = env.Ws;
-        // The agent never scores email 2.
-        FakeAgent.AnalyseAll(ws.Repo, _ => 5, json => json.Replace("\"EmailId\":2,", "\"EmailId\":999,"));
-        var a = ws.Repo.GetThreadEmailsWithAssessments(ws.Repo.QueryThreads().Single().Id).Single(e => e.Email.Id == 2).Assessment!;
-        Assert.True(a.IsDefaultKeep);
-        Assert.Equal(Disposition.Keep, a.AiDisposition);
-        Assert.Equal("ai", ws.Repo.GetThreadEmailsWithAssessments(ws.Repo.QueryThreads().Single().Id).Single(e => e.Email.Id == 1).Assessment!.Source);
+        // The agent never scores email 2 (it drops it from every submission).
+        FakeAgent.AnalyseAll(ws.Repo, _ => 5, json =>
+        {
+            var o = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+            var list = o["EmailAssessments"]!.AsArray();
+            foreach (var n in list.Where(n => (long)n!["EmailId"]! == 2).ToList()) list.Remove(n);
+            return o.ToJsonString();
+        });
+        var thread = ws.Repo.QueryThreads().Single();
+        var emails = ws.Repo.GetThreadEmailsWithAssessments(thread.Id);
+        Assert.Null(emails.Single(e => e.Email.Id == 2).Assessment);
+        Assert.Equal("ai", emails.Single(e => e.Email.Id == 1).Assessment!.Source);
+        Assert.NotEqual(AnalysisStatus.Done, thread.AnalysisStatus);
     }
 }
