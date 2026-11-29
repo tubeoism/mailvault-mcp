@@ -1,5 +1,6 @@
 ﻿using System.ComponentModel;
 using System.Reflection;
+using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using MailVault.Core.Agent;
 
@@ -36,7 +37,27 @@ internal static class McpCatalog
     private static IEnumerable<McpServerTool> FromType(object target) =>
         target.GetType().GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)
             .Where(m => m.GetCustomAttribute<McpServerToolAttribute>() is not null)
-            .Select(m => McpServerTool.Create(m, target));
+            .Select(m => Annotate(McpServerTool.Create(m, target)));
+
+    /// <summary>
+    /// Every tool publishes explicit hints. The MCP spec reads a missing destructiveHint/openWorldHint as true, so an
+    /// unannotated claim_threads looked "destructive, open world" and AI tools in auto mode refused it. Only tools marked
+    /// <c>Destructive = true</c> (they delete or release something) are destructive; nothing here reaches outside the computer.
+    /// </summary>
+    internal static McpServerTool Annotate(McpServerTool tool)
+    {
+        var a = tool.ProtocolTool.Annotations ??= new ToolAnnotations();
+        a.ReadOnlyHint ??= false;
+        a.DestructiveHint = a.ReadOnlyHint == true ? false : a.DestructiveHint ?? false;
+        a.IdempotentHint ??= a.ReadOnlyHint == true;
+        a.OpenWorldHint = false;
+        a.Title ??= Title(tool.ProtocolTool.Name);
+        tool.ProtocolTool.Title ??= a.Title;
+        return tool;
+    }
+
+    /// <summary>"claim_threads" → "Claim threads".</summary>
+    internal static string Title(string name) => name.Length == 0 ? name : char.ToUpperInvariant(name[0]) + name[1..].Replace('_', ' ');
 
     public static IReadOnlyList<McpServerPrompt> Prompts(McpContext ctx, bool readOnly)
     {

@@ -151,6 +151,8 @@ public sealed class EmailAssessment
 
     public const string SourceAi = "ai";
     public const string SourceDefaultMissing = "default_missing";
+    /// <summary>Decided by an "always delete" retention rule before any AI scoring (score 0; never sent to the AI).</summary>
+    public const string SourceRule = "rule";
 }
 
 // ---------- Rules ----------

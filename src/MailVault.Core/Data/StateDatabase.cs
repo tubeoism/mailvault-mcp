@@ -1,4 +1,4 @@
-using Dapper;
+﻿using Dapper;
 using Microsoft.Data.Sqlite;
 
 namespace MailVault.Core.Data;
@@ -738,6 +738,14 @@ public sealed class StateDatabase
             note TEXT
         );
         CREATE INDEX ix_autorun_started ON autorun_runs(started_utc);
+        """,
+        // v19: a thread an agent hands back (release_threads: too long, failed, out of its scope) waits before it is offered
+        // again, longer after each release, so the next claim does not get the same thread straight back. Deferred threads
+        // are still offered once nothing else is left. Rule-decided assessments (source 'rule', score 0) are found by source.
+        """
+        ALTER TABLE threads ADD COLUMN claim_deferred_until_utc TEXT;
+        ALTER TABLE threads ADD COLUMN claim_releases INTEGER NOT NULL DEFAULT 0;
+        CREATE INDEX ix_assess_source ON assessments(source, thread_id);
         """,
     ];
 }

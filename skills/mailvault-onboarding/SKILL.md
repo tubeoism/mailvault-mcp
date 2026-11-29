@@ -17,6 +17,19 @@ sự đồng ý của người dùng. Toàn bộ dữ liệu ở máy người d
 - Trước khi gắn nhãn hàng loạt hoặc tạo nhiều quy tắc: trình bày bảng đề xuất, chờ xác nhận.
 - Không bao giờ đề nghị ghi vào thư mục chứa file `.pst` gốc; app chỉ đọc file `.pst`.
 - Sau mỗi bước, tóm tắt một dòng những gì đã làm và gọi lại `get_setup_status` để chọn bước tiếp theo.
+- **Chờ job nền** (`start_*`): `get_job` với `waitSeconds: 45`, gọi lại khi còn `Running`; không dùng lệnh `sleep`.
+  Job treo hoặc người dùng muốn dừng → `list_jobs`, `cancel_job`.
+
+## Việc lẻ — gắn nhãn nhanh một khách hàng
+Người dùng chỉ muốn gắn nhãn một vài khách hàng (vd. "gắn nhãn khách hàng Delta") — không cần đi lại cả quy trình:
+1. `list_domains` với `search: "<tên>"` (và `minEmails: 1`) để tìm domain; không thấy → `search` theo tên/từ viết tắt rồi đọc
+   người gửi. Xem nhãn hiện có bằng `get_rules` / `list_projects`.
+2. Đề xuất một bảng: domain · nhãn `CLIENT` · tên khách hàng; các dự án định kỳ (`recurring`) và thương vụ (`oneoff`) thấy
+   trong tiêu đề (từ khoá, thời gian). Chờ xác nhận.
+3. `tag_participants` → `upsert_project` cho từng dự án → `start_reclassify` với `dryRun: true` → `get_job` (`waitSeconds`)
+   → trình bày luồng chuyển nhóm → người dùng đồng ý → `start_reclassify` thật.
+4. Báo số luồng CLIENT/PROJECT của khách hàng (`search_threads` với `client`), rồi đề nghị chấm điểm đúng phạm vi đó
+   (skill **mailvault-curate**, `get_progress` với `client` để báo token ước lượng trước).
 
 ## Các bước (theo id trong `get_setup_status`)
 
@@ -32,7 +45,7 @@ Nếu kho đã quét, gợi ý từ `list_domains` (domain có nhiều email nh�
 ### 3. `scan` — Quét file .pst
 - Nhắc người dùng **đóng Outlook hoặc gỡ file .pst khỏi Outlook** để dữ liệu nhất quán.
 - Hỏi có bỏ qua file nào không (mặc định gợi ý bỏ qua file lịch: `exclude: "Calendar"`).
-- `start_scan` → trả về job id. Theo dõi bằng `get_job` (mỗi lần gọi cách nhau hợp lý, báo tiến độ ngắn gọn: giai đoạn, x/y).
+- `start_scan` → trả về job id. Theo dõi bằng `get_job` với `waitSeconds: 45` (báo tiến độ ngắn gọn: giai đoạn, x/y).
 - Khi xong: báo số email, số luồng, trùng lặp, lỗi (`list_sources`). Nếu có file lỗi/partial, giải thích và đề nghị quét lại.
 
 ### 3b. `search_index` — Chỉ mục tìm kiếm
@@ -57,7 +70,8 @@ trên máy. Cần một mô hình nhúng cục bộ (~120 MB) — **ứng dụng
 1. `list_domains` với `tag: NONE` (mặc định `minEmails: 2`, tăng lên nếu danh sách quá dài).
 2. Nhóm domain và đề xuất nhãn thành **bảng** (domain · số email · đề xuất · tên khách hàng):
    - `CLIENT` + tên khách hàng ngắn gọn (dùng mã gợi ý và tên người liên hệ);
-   - `NEUTRAL` cho kiểm toán, nhà cung cấp, ngân hàng dùng chung, email thông báo;
+   - `NEUTRAL` cho kiểm toán, nhà cung cấp, ngân hàng dùng chung, email thông báo (đồng thời ghi lại các domain/địa chỉ
+     chỉ gửi thông báo tự động — cổng mail giữ/duyệt thư, hệ thống, bản tin — để đề xuất quy tắc "luôn xoá" ở bước 6);
    - `PROJECT_PARTY` khi domain chỉ xuất hiện trong một thương vụ (M&A, DD) — chuyển sang bước 5;
    - để trống nếu chưa chắc.
 3. Làm theo lô 20–40 domain. Chờ người dùng sửa/xác nhận → `tag_participants` một lần cho cả lô.
@@ -69,6 +83,10 @@ trên máy. Cần một mô hình nhúng cục bộ (~120 MB) — **ứng dụng
 - Với mỗi thương vụ người dùng chọn: xác định tên dự án, khách hàng, các bên (client/target/advisor/counterparty), thời gian,
   từ khoá → xác nhận → `upsert_project` (`kind: oneoff`), `set_project_parties`, `preview_classification` vài luồng mẫu.
 - Dự án định kỳ của một khách hàng: `kind: recurring` + `client`.
+- Xem các dự án đã có và số luồng mỗi dự án: `list_projects`. Dự án tạo nhầm → `remove_project` (sau khi người dùng đồng
+  ý; luồng chuyển nhóm ở lần phân nhóm sau).
+- Nhóm nội bộ: chủ đề nội bộ (HR, IT, đào tạo…) theo từ khoá hoặc thư mục Outlook → `set_internal_topic`; gỡ →
+  `remove_internal_topic`.
 - Người dùng muốn để sau: `mark_setup_step` (`step: projects`, `state: skipped`). Xong: `state: done`.
 - Chi tiết: xem `references/engagements.md`.
 
@@ -78,18 +96,24 @@ Mảng dịch vụ (thuế TNDN, GTGT, chuyển giá, kiểm toán, M&A…) giú
   mảng nào cho phù hợp với công ty.
 - Với từng mảng được duyệt: `upsert_service_line` (từ khoá ngăn cách bằng dấu phẩy, gõ không dấu cũng được). Báo số luồng
   khớp sau mỗi mảng; nếu quá nhiều/quá ít, gợi ý chỉnh từ khoá.
+- Mảng không dùng nữa → `remove_service_line` (xoá cả gán của các luồng; hỏi trước).
 - Người dùng muốn để sau: `mark_setup_step` (`service_lines`, `skipped`).
 
 ### 6. `threshold` — Ngưỡng giữ email
 Giải thích thang điểm AI 1–5 (5 = tài liệu then chốt, 1 = rác/thông báo) và ngưỡng: điểm ≥ ngưỡng → KEEP.
 Đề xuất mặc định **3**; ngưỡng 2 nếu muốn giữ nhiều để làm kho tri thức/bằng chứng.
-→ nếu đổi: `update_settings` (`ai.threshold`) hai pha. Sau đó `mark_setup_step` (`threshold`, `done`).
+→ nếu đổi: `update_settings` (`ai.threshold`) hai pha (hoặc `set_threshold` khi người dùng đã nói rõ con số). Sau đó
+`mark_setup_step` (`threshold`, `done`).
 Tuỳ chọn, hỏi thêm:
 - Công ty có tiêu chí riêng không (vd. "email có tờ khai thuế đã nộp luôn 5 điểm")? → `update_settings`
   (`ai.rubric.extra`, hoặc `ai.rubric.level1`…`level5` để viết lại ý nghĩa một mức) hai pha.
 - Có loại email nào luôn giữ / luôn xoá không cần AI (khách hàng X, bản tin từ tên miền Y, email có tệp PDF…)?
   → `list_retention_rules`, rồi `set_retention_rule` (action KEEP/DELETE, kind group|client|project|sender|subject|attachment)
   sau khi người dùng đồng ý. Thứ tự quyết định: chọn tay → quy tắc → điểm AI; "luôn giữ" thắng "luôn xoá".
+- **Nên làm trước khi chấm điểm:** email thông báo tự động (cổng mail giữ/duyệt thư, hệ thống, bản tin) thường chiếm phần
+  lớn số email DELETE. Đề xuất quy tắc DELETE `sender` (domain/địa chỉ) hoặc `subject` cho chúng: email khớp quy tắc "luôn
+  xoá" được quyết định ngay và **không gửi cho AI chấm**, tiết kiệm token. Quy tắc đặt sai → `remove_retention_rule`
+  (các email đó quay lại hàng đợi AI).
 
 ### 7. `retention` — Chính sách lưu trữ email DELETE
 Hỏi: "Email bị đánh giá DELETE nên (a) giữ lại ở tầng lạnh — ẩn khỏi kết quả nhưng vẫn còn để đối chứng khi cần, hay

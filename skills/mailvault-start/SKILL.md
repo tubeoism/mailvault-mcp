@@ -15,11 +15,13 @@ không cần quyết định của người khi có hạn mức dư.
    - Kho: số email, luồng, file nguồn; CLIENT / PROJECT / INTERNAL; KEEP / DELETE.
    - Hàng đợi: luồng chờ chấm điểm (theo nhóm, kèm ước tính token), cần cập nhật, lỗi; insight còn thiếu; tệp đính kèm
      chưa đọc; chỉ mục tìm kiếm; vector ý nghĩa; hồ sơ thiếu/cũ; giữ pháp lý đang mở.
-   - Job đang chạy (nếu có).
+   - Job đang chạy (nếu có). Job chạy quá lâu hoặc người dùng muốn dừng: `list_jobs` → `cancel_job` (quét dừng giữa chừng
+     sẽ tiếp tục ở lần sau).
 3. Nêu 3–5 việc trong `Recommendations` theo thứ tự, mỗi việc một dòng: việc gì · khối lượng · skill sẽ dùng · có chạy tự
    động được không (`Unattended`). Hỏi người dùng chọn (một câu, có mặc định là việc đầu tiên).
    - Việc `Unattended=false` (gắn nhãn, dự án, ngưỡng, quy tắc, rà soát, hồ sơ, dọn dẹp) → chuyển sang skill tương ứng và làm
-     cùng người dùng ngay trong phiên.
+     cùng người dùng ngay trong phiên. Skill đó chưa được cài trong công cụ AI → đọc hướng dẫn bằng `get_guide` (`name`
+     = tên skill) và làm theo.
 
 ## 2. Hạn mức của Claude
 Lịch tự động chỉ dùng phần hạn mức người dùng không dùng tới. Đọc hạn mức:
@@ -57,6 +59,19 @@ Desktop dạng chat: giải thích là chưa lập lịch được và gợi ý 
      giữ pháp lý) vẫn chờ người dùng.
    - Tắt ngay: `autorun.enabled=false` (lượt kế tiếp sẽ dừng ngay), hoặc tắt/xoá task trong danh sách scheduled task.
    - Kết quả các lượt: hỏi "tình hình chạy tự động" → `get_overview` (`Autorun.RecentRuns`) và `get_audit_log`.
+
+### Quyền cho chế độ tự động
+Ở chế độ tự động (auto mode) hoặc trong scheduled task, công cụ AI có thể chặn hoặc hỏi lại từng lần gọi tool. Đề nghị người
+dùng cho phép sẵn các tool chấm điểm và tra cứu của Mail Vault — chỉ là các tool không xoá gì (tool xoá/gỡ đều được đánh dấu
+destructive và vẫn phải hỏi). Trong Claude Code: thêm vào `permissions.allow` của `~/.claude/settings.json` (người dùng tự
+sửa, hoặc nhờ bạn sửa khi họ đồng ý):
+```json
+"mcp__mailvault-mcp__claim_threads", "mcp__mailvault-mcp__submit_analysis", "mcp__mailvault-mcp__release_threads",
+"mcp__mailvault-mcp__claim_insights", "mcp__mailvault-mcp__submit_insights", "mcp__mailvault-mcp__release_insights",
+"mcp__mailvault-mcp__record_autorun", "mcp__mailvault-mcp__get_overview", "mcp__mailvault-mcp__get_progress",
+"mcp__mailvault-mcp__get_job", "mcp__mailvault-mcp__get_setup_status"
+```
+Không tự ý thêm quyền cho tool ghi khác (gắn nhãn, quy tắc, purge, giữ pháp lý).
 
 ## 4. Quay lại sau các lượt tự động
 `get_overview` → báo các lượt gần đây (thời gian, số luồng/insight, lý do dừng), chi phí đo được, hàng đợi còn lại; đề nghị

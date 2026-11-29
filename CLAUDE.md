@@ -74,6 +74,17 @@ docs/design/              Thiết kế "Email Knowledge Vault" (lộ trình GĐ0
     `claim_threads`/`claim_insights` có ngân sách `maxChars` (mặc định 50 000; luồng đầu luôn trả, cắt đều mỗi email, ghi
     `truncated`; luồng sau không vừa thì trả lại hàng đợi ngay). `claim_threads` trả văn bản nhiều dòng (`AgentBridge.FormatText`),
     CLI `claim` vẫn JSON đủ luồng. `submit_analysis` không dựng lại prompt (`AnalysisService.Expected`).
+  - Hàng đợi chấm điểm: claim lọc theo `ClaimFilter` (group/client/project/threadIds); `RemainingPending` chỉ đếm luồng claim
+    được (kèm `Deferred`, `LeasedByOthers`). `release_threads` hoãn cấp lại (v19 `claim_deferred_until_utc`, 2 h nhân đôi
+    mỗi lần, tối đa 24 h; vẫn cấp khi chỉ còn nó) — trả lại nội bộ khi lô không vừa thì không hoãn. Luồng dài chấm theo phần
+    `AnalysisService.MaxEmailsPerPart` (150), không bỏ luồng nào. Nộp: EmailId ngoài luồng → lỗi, không lưu, lease giữ nguyên;
+    thiếu email → lưu phần đã chấm, luồng `NeedsUpdate` và chỉ hỏi lại email thiếu — không bao giờ bịa điểm mặc định.
+  - Quy tắc "luôn xoá" quyết định trước (`RetentionRules.PreDecide`): email chưa chấm mà quy tắc DELETE khớp (và không quy tắc
+    KEEP nào khớp) lưu assessment `source='rule'`, điểm 0, không gửi AI; áp lại ngưỡng bỏ qua các dòng này; gỡ/sửa quy tắc
+    thì `Apply` xoá chúng và mở lại luồng cho AI. Ước lượng token (`GetPendingVolume`) không tính chúng.
+  - Tool MCP luôn có annotation tường minh (`McpCatalog.Annotate`: OpenWorld=false, Title); chỉ tool xoá/gỡ/purge đặt
+    `Destructive = true` (test `McpToolAnnotationTests`). Mọi tool phải được ít nhất một skill hướng dẫn, ngoài danh sách
+    "Không bao giờ gọi" (`SkillCoverageTests`). `get_job waitSeconds` chờ job thay cho lệnh sleep.
   - Trạng thái thiết lập (`Core/Setup/SetupStatus`) suy ra từ dữ liệu; chỉ các quyết định (projects, threshold, retention)
     lưu dạng `setup.ack.<bước>`. Setting cho AI sửa phải khai báo trong `WorkspaceSettings`; `update_settings` ghi hai pha
     (`ConfirmTokens`), mọi thay đổi đều audit. `retention.purge_enabled=false` chặn purge ở `ExportService.PurgeDeleted`.

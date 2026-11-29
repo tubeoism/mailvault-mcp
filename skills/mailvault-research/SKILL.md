@@ -17,7 +17,9 @@ người dùng, nằm trên máy họ; chỉ đọc những gì cần cho câu h
 ## Cách tìm
 - Câu hỏi kiểu "trước đây mình đã xử lý ... thế nào", "có tiền lệ nào": bắt đầu bằng `find_precedents` (diễn đạt bằng lời
   thường, lọc `client` / `service_line` nếu có) — trả về vấn đề → cách xử lý → kết quả và các sự kiện có trích dẫn.
-- Câu hỏi về một khách hàng/dự án/mảng: xem `get_profile` (nếu có, chú ý trạng thái `Stale`) và `get_timeline`.
+- Câu hỏi về một khách hàng/dự án/mảng: xem `get_profile` (nếu có, chú ý trạng thái `Stale`) và `get_timeline`;
+  `list_topics` cho biết các chủ đề hay gặp của đối tượng đó. Với một luồng tìm được, `get_insight` cho vấn đề → cách xử lý →
+  kết quả và các sự kiện có trích dẫn, ngắn hơn đọc cả luồng.
 - Nếu `semantic_status` báo sẵn sàng, `search` (`scope: threads`) tự xếp hạng theo cả từ khoá lẫn ý nghĩa — hỏi bằng câu tự
   nhiên, tiếng Việt hay tiếng Anh đều được; `mode: semantic` khi muốn tìm cách diễn đạt khác hẳn. Kết quả chỉ khớp theo ý nghĩa
   (`KeywordRank` rỗng) cần đọc kỹ hơn trước khi dùng.
@@ -31,6 +33,8 @@ người dùng, nằm trên máy họ; chỉ đọc những gì cần cho câu h
     (vd. `"chuyển giá" OR "transfer pricing"`);
   - `"cụm từ chính xác"`, `a OR b`, `-loại_trừ`, `tiền_tố*`;
   - lọc bằng `client`, `project`, `group`, `from`/`to` (yyyy, yyyy-MM, yyyy-MM-dd), `domain`, `has_attachments`.
+- Câu hỏi kiểu "ai đã gửi gì cho khách hàng X trong tháng Y" (không có từ khoá nội dung): `search_emails` với `sender`,
+  `domain`, `from`/`to` liệt kê từng email mới nhất trước.
 - Không thấy gì: bỏ bớt từ, đổi từ đồng nghĩa, đổi `scope`, nới thời gian, hoặc thử `include_cold: true`
   (email bị đánh giá XÓA vẫn còn ở tầng lạnh).
 - Đọc kỹ trước khi kết luận: `get_thread` cho cả luồng (tóm tắt AI + từng email), `get_email` cho một email đầy đủ

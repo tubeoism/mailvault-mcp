@@ -19,10 +19,11 @@ lượt này CHỈ làm: chấm điểm luồng email (claim_threads/submit_anal
      INSTRUCTIONS và gọi submit_analysis với đủ mọi EmailId được liệt kê. Luồng không làm được → release_threads.
      Hàng đợi lớn: được dùng tối đa Limits.MaxAgents subagent cùng lúc, mỗi subagent nhận đúng phạm vi: "lặp claim_threads
      (count 1–3, group <nhóm>, instructions=false sau lần đầu) → submit_analysis cho mỗi luồng, đến khi hết hàng đợi của nhóm
-     hoặc đến <Deadline>; luồng không làm được thì release_threads; không dùng tool nào khác".
+     hoặc đến <Deadline>; luồng không làm được thì release_threads kèm reason; không dùng tool nào khác".
    - insights: claim_insights (count 3) → submit_insights cho mỗi luồng (mọi sự kiện dẫn đúng EmailId của luồng); không làm
      được → release_insights.
-   - attachments: start_extract_attachments, rồi get_job đến khi xong. embed: start_embed, rồi get_job. Không dùng lệnh sleep.
+   - attachments: start_extract_attachments, rồi get_job (waitSeconds 45, lặp khi còn Running). embed: start_embed, rồi get_job
+     như trên. Không dùng lệnh sleep.
 4. Sau mỗi lô (khoảng 3 luồng): đọc lại get_usage và gọi record_autorun action=check với số mới. Dừng khi Proceed=false,
    khi đã qua Deadline, hoặc khi hết hàng đợi.
 5. Kết thúc (kể cả khi lỗi): release_threads / release_insights cho mọi luồng còn giữ mà chưa nộp; rồi record_autorun

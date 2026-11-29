@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.Json.Serialization;
 using MailVault.Core.Data;
 using MailVault.Core.Domain;
@@ -28,7 +28,11 @@ public sealed class AgentBridge(Repository repo, Func<string>? channel = null)
     /// <param name="Truncated">The prompt was cut to fit the claim's character budget (each email keeps an equal share).</param>
     public sealed record ClaimedThread(long ThreadId, string Group, string Entity, int EmailCount, IReadOnlyList<long> EmailIds, string Prompt,
         bool Truncated = false);
-    public sealed record ClaimResult(string Instructions, IReadOnlyList<ClaimedThread> Threads, int RemainingPending);
+    /// <param name="RemainingPending">Threads a further claim with the same filter can get now.</param>
+    /// <param name="Deferred">Threads handed back with release_threads, offered again later (or once nothing else is left).</param>
+    /// <param name="LeasedByOthers">Threads other agents are working on.</param>
+    public sealed record ClaimResult(string Instructions, IReadOnlyList<ClaimedThread> Threads, int RemainingPending, int Deferred = 0,
+        int LeasedByOthers = 0);
 
     /// <summary>Default size of one claim (instructions + prompts), small enough for an agent's tool-result limit (~25k tokens).</summary>
     public const int DefaultClaimChars = 50_000;
@@ -56,14 +60,17 @@ public sealed class AgentBridge(Repository repo, Func<string>? channel = null)
     /// instructions when <paramref name="withInstructions"/>). The first thread is always returned, cut to fit if needed;
     /// a later thread that does not fit whole goes back to the queue at once.
     /// </summary>
-    public ClaimResult Claim(int count, string? group, string owner, int? maxChars = null, bool withInstructions = true)
+    public ClaimResult Claim(int count, string? group, string owner, int? maxChars = null, bool withInstructions = true) =>
+        ClaimIn(count, new ClaimFilter(ParseGroup(group)), owner, maxChars, withInstructions);
+
+    /// <inheritdoc cref="Claim(int, string?, string, int?, bool)"/>
+    public ClaimResult ClaimIn(int count, ClaimFilter filter, string owner, int? maxChars = null, bool withInstructions = true)
     {
         count = Math.Clamp(count, 1, 20);
         var budget = Math.Clamp(maxChars ?? DefaultClaimChars, MinClaimChars, MaxClaimChars);
-        var g = ParseGroup(group);
         var instructions = withInstructions ? Instructions : "";
         var left = budget - instructions.Length;
-        var ids = repo.ClaimThreads(count, owner, AnalysisService.DefaultLease, g, maxEmails: 150);
+        var ids = repo.ClaimThreads(count, owner, AnalysisService.DefaultLease, filter);
         var threads = new List<ClaimedThread>();
         var unused = new List<long>();
         foreach (var id in ids)
@@ -80,8 +87,8 @@ public sealed class AgentBridge(Repository repo, Func<string>? channel = null)
             left -= built.UserPrompt.Length;
         }
         if (unused.Count > 0) repo.ReleaseThreads(unused);
-        var remaining = repo.CountPendingThreads(g) - threads.Count;
-        return new ClaimResult(instructions, threads, Math.Max(0, remaining));
+        var (claimable, deferred, leased) = repo.CountClaimQueue(filter);
+        return new ClaimResult(instructions, threads, claimable, deferred, Math.Max(0, leased - threads.Count));
     }
 
     /// <summary>
@@ -93,7 +100,8 @@ public sealed class AgentBridge(Repository repo, Func<string>? channel = null)
         var sb = new System.Text.StringBuilder();
         if (r.Instructions.Length > 0) sb.AppendLine("##### INSTRUCTIONS").AppendLine(r.Instructions.TrimEnd()).AppendLine();
         sb.Append("Claimed: ").Append(r.Threads.Count).Append(" thread(s) [").Append(string.Join(", ", r.Threads.Select(t => t.ThreadId)))
-          .Append("] · RemainingPending: ").Append(r.RemainingPending).AppendLine();
+          .Append("] · RemainingPending: ").Append(r.RemainingPending)
+          .Append(" · Deferred: ").Append(r.Deferred).Append(" · LeasedByOthers: ").Append(r.LeasedByOthers).AppendLine();
         if (r.Threads.Count == 0) sb.AppendLine("Nothing to claim: the queue is empty for this filter (or every thread is leased).");
         foreach (var t in r.Threads)
         {
@@ -124,16 +132,21 @@ public sealed class AgentBridge(Repository repo, Func<string>? channel = null)
             var missing = _analysis.Submit(threadId, analysis, Channel, truncated: cut);
             return missing.Count == 0
                 ? $"OK: thread {threadId} saved ({analysis.EmailAssessments.Count} assessments)."
-                : $"OK with warnings: thread {threadId} saved; EmailId(s) {string.Join(", ", missing)} were not assessed and were kept by default.";
+                : $"PARTIAL: thread {threadId} saved what was assessed; EmailId(s) " +
+                  $"{string.Join(", ", missing)} were not assessed, so the thread is back in the queue and the next claim asks only for them.";
         }
         catch (AnalysisValidationException ex) { return "ERROR: " + ex.Message; }
     }
 
-    public string Release(IEnumerable<long> threadIds)
+    /// <summary>
+    /// Hands threads back to the queue. They wait (2 h, doubling with each release) before a claim offers them ahead of other
+    /// threads, so the same thread does not come straight back; <paramref name="reason"/> (too_long, error, out_of_scope) is
+    /// only reported.
+    /// </summary>
+    public string Release(IEnumerable<long> threadIds, string? reason = null)
     {
-        var list = threadIds.ToList();
-        repo.ReleaseThreads(list);
-        return $"Released {list.Count} thread(s).";
+        var n = repo.DeferThreads(threadIds);
+        return $"Released {n} thread(s){(string.IsNullOrWhiteSpace(reason) ? "" : $" ({reason.Trim()})")}; they are offered again after the other threads.";
     }
 
     public object Progress()
@@ -144,6 +157,20 @@ public sealed class AgentBridge(Repository repo, Func<string>? channel = null)
             s.Emails, s.Threads, s.ThreadsAnalyzed, s.ThreadsPending, s.ThreadsNeedingUpdate, s.ThreadsFailed,
             Groups = new { s.Client, s.Project, s.Internal },
             Dispositions = new { s.Keep, s.Delete },
+            DecidedByRuleWithoutAi = repo.CountRuleDecided(),
+        };
+    }
+
+    /// <summary>The scoring queue and estimated AI input of one scope (group / client / project).</summary>
+    public object Scope(ClaimFilter filter)
+    {
+        var (claimable, deferred, leased) = repo.CountClaimQueue(filter);
+        var est = _analysis.Estimate(filter);
+        return new
+        {
+            Filter = new { Group = filter.Group?.ToString().ToUpperInvariant(), filter.Client, filter.Project },
+            Claimable = claimable, Deferred = deferred, Leased = leased,
+            PendingThreads = est.Threads, PendingEmails = est.Emails, EstimatedInputTokens = est.InputTokens, EstimatedOutputTokens = est.OutputTokens,
         };
     }
 

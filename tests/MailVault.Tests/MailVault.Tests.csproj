@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
@@ -11,6 +11,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\MailVault.Core\MailVault.Core.csproj" />
     <ProjectReference Include="..\..\src\MailVault.Ingestion\MailVault.Ingestion.csproj" />
+    <ProjectReference Include="..\..\src\MailVault.Cli\MailVault.Cli.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
