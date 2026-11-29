@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- Mail Vault MCP icon. Source of truth for MailVault.ico and the installer bitmaps:
+       regenerate with  powershell -NoProfile -File installer\Build-Icon.ps1
+       Keep to the subset Build-Icon.ps1 renders: rect (rx), circle, path (d), fill, stroke, stroke-width,
+       stroke-linejoin, linearGradient (x1 y1 x2 y2 as fractions, stop offset/stop-color). -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1A6EF0"/>
+      <stop offset="1" stop-color="#0842A0"/>
+    </linearGradient>
+    <linearGradient id="shield" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#D3E3FD"/>
+    </linearGradient>
+  </defs>
+  <!-- background tile -->
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#bg)"/>
+  <!-- envelope body -->
+  <rect x="36" y="64" width="160" height="116" rx="16" fill="#FFFFFF"/>
+  <!-- envelope flap -->
+  <path d="M44 74 L116 128 L188 74" fill="none" stroke="#0B57D0" stroke-width="14" stroke-linejoin="round"/>
+  <!-- vault shield badge -->
+  <path d="M184 118 L228 132 L228 168 C228 196 208 214 184 224 C160 214 140 196 140 168 L140 132 Z"
+        fill="url(#shield)" stroke="#0842A0" stroke-width="8" stroke-linejoin="round"/>
+  <!-- keyhole -->
+  <circle cx="184" cy="160" r="11" fill="#0842A0"/>
+  <path d="M178 164 L190 164 L194 194 L174 194 Z" fill="#0842A0"/>
+</svg>

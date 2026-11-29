@@ -57,8 +57,13 @@ UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallDisplayName={#MyAppName} {#MyAppVersion}
 VersionInfoVersion={#MyFileVersion}
 VersionInfoProductName={#MyAppName}
-#ifexist "MailVault.ico"
-SetupIconFile=MailVault.ico
+; Icon and wizard bitmaps are rendered from assets\icon\mailvault.svg by installer\Build-Icon.ps1 (committed outputs).
+#ifexist "..\assets\icon\MailVault.ico"
+SetupIconFile=..\assets\icon\MailVault.ico
+#endif
+#ifexist "wizard\WizardLarge-164x314.bmp"
+WizardImageFile=wizard\WizardLarge-164x314.bmp,wizard\WizardLarge-246x459.bmp,wizard\WizardLarge-328x604.bmp
+WizardSmallImageFile=wizard\WizardSmall-55x55.bmp,wizard\WizardSmall-83x80.bmp,wizard\WizardSmall-110x106.bmp
 #endif
 
 [Languages]
