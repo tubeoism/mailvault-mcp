@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Windows.Data;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -63,8 +62,11 @@ public sealed partial class DomainDiscoveryViewModel : ObservableObject
     private readonly AppState _state;
     private readonly Action _rulesChanged;
 
-    public ObservableCollection<DiscoveredItemViewModel> Items { get; } = [];
-    public ICollectionView ItemsView { get; }
+    private IReadOnlyList<DiscoveredItemViewModel> _items = [];
+
+    /// <summary>Replaced as a whole on each discovery: editing the source list under DeferRefresh made the bound
+    /// DataGrid read the view while it was deferred and WPF threw.</summary>
+    [ObservableProperty] public partial ICollectionView ItemsView { get; private set; }
     public IReadOnlyList<TagOption> TagOptions { get; } =
     [
         new(ParticipantTag.None, Loc.T("Disc.Tag.None")),
@@ -92,14 +94,18 @@ public sealed partial class DomainDiscoveryViewModel : ObservableObject
         _state = state;
         _ui = ui;
         _rulesChanged = rulesChanged;
-        ItemsView = CollectionViewSource.GetDefaultView(Items);
-        ItemsView.Filter = o => o is DiscoveredItemViewModel i
+        ItemsView = MakeView(_items);
+    }
+
+    private ICollectionView MakeView(IReadOnlyList<DiscoveredItemViewModel> items) =>
+        new ListCollectionView(items as System.Collections.IList ?? items.ToList()) { Filter = Matches };
+
+    private bool Matches(object o) => o is DiscoveredItemViewModel i
             && (!OnlyUntagged || i.OriginalTag == ParticipantTag.None || i.IsChanged)
             && (Filter.Length == 0 || i.Key.Contains(Filter, StringComparison.OrdinalIgnoreCase)
                 || i.Data.SampleSubjects.Contains(Filter, StringComparison.OrdinalIgnoreCase)
                 || i.Data.DisplayNames.Contains(Filter, StringComparison.OrdinalIgnoreCase)
                 || (i.ClientName?.Contains(Filter, StringComparison.OrdinalIgnoreCase) ?? false));
-    }
 
     partial void OnOnlyUntaggedChanged(bool value) => ItemsView.Refresh();
     partial void OnFilterChanged(string value) => ItemsView.Refresh();
@@ -115,12 +121,9 @@ public sealed partial class DomainDiscoveryViewModel : ObservableObject
             .Select(p => p.ProjectName).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.CurrentCulture).ToList();
         var min = Math.Max(1, MinEmails);
         var list = await UiTask.ReadAsync("Discovery.Discover", () => DomainDiscovery.Discover(repo, rules, min));
-        using (ItemsView.DeferRefresh())
-        {
-            Items.Clear();
-            foreach (var d in list) Items.Add(new DiscoveredItemViewModel(d));
-        }
-        HasItems = Items.Count > 0;
+        _items = list.Select(d => new DiscoveredItemViewModel(d)).ToList();
+        ItemsView = MakeView(_items);
+        HasItems = _items.Count > 0;
         IsLoading = false;
         var untagged = list.Count(d => d.CurrentTag == ParticipantTag.None);
         Status = Loc.F("Disc.Status", list.Count, min, untagged);
@@ -129,7 +132,7 @@ public sealed partial class DomainDiscoveryViewModel : ObservableObject
     [RelayCommand]
     private async Task Apply()
     {
-        var changed = Items.Where(i => i.IsChanged).ToList();
+        var changed = _items.Where(i => i.IsChanged).ToList();
         var invalid = changed.Where(i => i.Tag == ParticipantTag.Client && string.IsNullOrWhiteSpace(i.ClientName)).ToList();
         if (invalid.Count > 0) { _ui.Error(Loc.T("Disc.Apply"), Loc.F("Disc.NeedClientName", string.Join(", ", invalid.Take(5).Select(i => i.Key)))); return; }
         var noProject = changed.Where(i => i.Tag == ParticipantTag.ProjectParty && string.IsNullOrWhiteSpace(i.Project)).ToList();
