@@ -2,6 +2,11 @@
 
 All notable changes to Mail Vault MCP. Versions follow SemVer; this file is updated by release.bat.
 
+## v0.7.2 — 2026-11-29
+
+### Fixes
+- rebuild domain discovery view instead of deferring refresh (cc3c35c)
+
 ## v0.7.1 — 2026-11-28
 
 ### Fixes
