@@ -10,7 +10,15 @@ using MailVault.Core.Text;
 
 namespace MailVault.Core.Semantic;
 
-public sealed record SemanticProgress(bool ModelReady, string? Model, string? Problem, int Eligible, int Embedded, int Pending);
+/// <param name="Eligible">Threads that get a vector: live, and not entirely in the cold tier (every assessed email DELETE).</param>
+/// <param name="TotalThreads">All threads; TotalThreads − Eligible are skipped on purpose (all DELETE, or every email purged).</param>
+/// <param name="ColdPending">Threads entirely DELETE without a vector: computed only on request (Run includeDeleted).</param>
+public sealed record SemanticProgress(bool ModelReady, string? Model, string? Problem, int Eligible, int Embedded, int Pending, int TotalThreads = 0,
+    int ColdPending = 0)
+{
+    /// <summary>Threads left out on purpose: every email DELETE (cold tier) or purged.</summary>
+    public int Skipped => Math.Max(0, TotalThreads - Eligible);
+}
 
 public sealed record SemanticRunResult(int Embedded, int Unchanged, int Remaining, double Seconds);
 
@@ -31,12 +39,34 @@ public sealed class SemanticService(Repository repo, IEmbeddingProvider? provide
     // subject + the start of the summary carry the topic. Batches are filled from a window sorted by length (less padding).
     public const int RrfK = 60, Candidates = 200, BatchSize = 16, Window = 128, DocumentChars = 800;
 
-    /// <summary>The configured provider, or null with the reason (no model folder set, or it cannot be loaded).</summary>
+    /// <summary>Folder name of the model shipped with the app (multilingual-e5-small, ONNX quantized + tokenizer.json).</summary>
+    public const string BundledModelName = "multilingual-e5-small";
+
+    /// <summary>Where the installer puts the shipped model: models/multilingual-e5-small next to the program.</summary>
+    public static string BundledModelDir { get; } = Path.Combine(AppContext.BaseDirectory, "models", BundledModelName);
+
+    public const string NoModel = "No embedding model: the model shipped with the app is missing (models\\" + BundledModelName
+        + " next to the program) and no folder is set in semantic.model_dir. Keyword search still works.";
+
+    /// <summary>
+    /// The model folder: semantic.model_dir when set (advanced override), else the model shipped with the app when it is
+    /// there, else null (keyword search only).
+    /// </summary>
+    public static string? ModelDir(Repository repo) => ModelDir(repo, BundledModelDir);
+
+    internal static string? ModelDir(Repository repo, string bundledDir)
+    {
+        var dir = Setup.WorkspaceSettings.Get(repo, Setup.WorkspaceSettings.SemanticModelDir);
+        if (!string.IsNullOrWhiteSpace(dir)) return dir;
+        return Directory.Exists(bundledDir) ? bundledDir : null;
+    }
+
+    /// <summary>The configured provider, or null with the reason (no model, or it cannot be loaded).</summary>
     public static (IEmbeddingProvider? Provider, string? Problem) Configured(Repository repo)
     {
         using var perfScope = Diagnostics.Perf.Measure("SemanticService.Configured");
-        var dir = Setup.WorkspaceSettings.Get(repo, Setup.WorkspaceSettings.SemanticModelDir);
-        if (string.IsNullOrWhiteSpace(dir)) return (null, "No embedding model configured (setting semantic.model_dir).");
+        var dir = ModelDir(repo);
+        if (dir is null) return (null, NoModel);
         try { return (OnnxEmbeddingProvider.Open(dir), null); }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IOException or Microsoft.ML.OnnxRuntime.OnnxRuntimeException)
         {
@@ -53,9 +83,9 @@ public sealed class SemanticService(Repository repo, IEmbeddingProvider? provide
     public static SemanticProgress Status(Repository repo)
     {
         using var perfScope = Diagnostics.Perf.Measure("SemanticService.Status");
-        var dir = Setup.WorkspaceSettings.Get(repo, Setup.WorkspaceSettings.SemanticModelDir);
+        var dir = ModelDir(repo);
         string? model = null, problem = null;
-        if (string.IsNullOrWhiteSpace(dir)) problem = "No embedding model configured (setting semantic.model_dir).";
+        if (dir is null) problem = NoModel;
         else
             try { model = OnnxEmbeddingProvider.IdFor(dir, OnnxEmbeddingProvider.Locate(dir).Model); }
             catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException) { problem = "The embedding model cannot be loaded: " + ex.Message; }
@@ -64,9 +94,12 @@ public sealed class SemanticService(Repository repo, IEmbeddingProvider? provide
 
     public bool Ready => provider is not null;
 
+    // Threads with at least one email not purged.
+    private const string Live = "EXISTS (SELECT 1 FROM emails e INDEXED BY ix_emails_stats WHERE e.purged = 0 AND e.thread_id = t.id)";
+
     // Live threads that are not entirely in the cold tier (every assessed email DELETE).
-    private const string Eligible = """
-        EXISTS (SELECT 1 FROM emails e INDEXED BY ix_emails_stats WHERE e.purged = 0 AND e.thread_id = t.id)
+    private const string Eligible = Live + """
+
         AND NOT (EXISTS (SELECT 1 FROM assessments x WHERE x.thread_id = t.id)
                  AND NOT EXISTS (SELECT 1 FROM assessments x WHERE x.thread_id = t.id AND COALESCE(x.override_disposition, x.rule_disposition, x.ai_disposition) = 0))
         """;
@@ -81,14 +114,23 @@ public sealed class SemanticService(Repository repo, IEmbeddingProvider? provide
     {
         using var c = repo.Db.Open();
         var eligible = c.ExecuteScalar<int>($"SELECT COUNT(*) FROM threads t WHERE {Eligible}");
-        if (model is null) return new SemanticProgress(false, null, problem, eligible, 0, eligible);
+        var total = c.ExecuteScalar<int>("SELECT COUNT(*) FROM threads");
+        if (model is null) return new SemanticProgress(false, null, problem, eligible, 0, eligible, total);
         var embedded = c.ExecuteScalar<int>($"SELECT COUNT(*) FROM threads t JOIN embeddings m ON m.kind = @Kind AND m.ref_id = t.id AND m.model = @model WHERE {Eligible}",
             new { Kind, model });
-        return new SemanticProgress(true, model, null, eligible, embedded, eligible - embedded);
+        var coldPending = c.ExecuteScalar<int>($"""
+            SELECT COUNT(*) FROM threads t WHERE {Live} AND NOT ({Eligible})
+              AND NOT EXISTS (SELECT 1 FROM embeddings m WHERE m.kind = @Kind AND m.ref_id = t.id AND m.model = @model)
+            """, new { Kind, model });
+        return new SemanticProgress(true, model, null, eligible, embedded, eligible - embedded, total, coldPending);
     }
 
-    /// <summary>Embeds the threads with no vector or whose text changed (all, or the first <paramref name="max"/>).</summary>
-    public SemanticRunResult Run(int? max = null, IProgress<Ingestion.PipelineProgress>? progress = null, CancellationToken ct = default)
+    /// <summary>
+    /// Embeds the threads with no vector or whose text changed (all, or the first <paramref name="max"/>). By default threads
+    /// entirely DELETE are skipped; <paramref name="includeDeleted"/> embeds them too (they are found only with include_cold).
+    /// </summary>
+    public SemanticRunResult Run(int? max = null, IProgress<Ingestion.PipelineProgress>? progress = null, CancellationToken ct = default,
+        bool includeDeleted = false)
     {
         var p = provider ?? throw new InvalidOperationException(Configured(repo).Problem ?? "No embedding model.");
         var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -97,7 +139,7 @@ public sealed class SemanticService(Repository repo, IEmbeddingProvider? provide
             candidates = c.Query<(long, string?)>($"""
                 SELECT t.id, m.content_hash FROM threads t
                 LEFT JOIN embeddings m ON m.kind = @Kind AND m.ref_id = t.id AND m.model = @model
-                WHERE {Eligible} ORDER BY m.id IS NOT NULL, t.last_sent_utc DESC
+                WHERE {(includeDeleted ? Live : Eligible)} ORDER BY m.id IS NOT NULL, t.last_sent_utc DESC
                 """, new { Kind, model = p.ModelId }).ToList();
         int embedded = 0, unchanged = 0;
         var batch = new List<(long Id, string Text, string Hash)>();
@@ -139,8 +181,14 @@ public sealed class SemanticService(Repository repo, IEmbeddingProvider? provide
             if (i % 64 == 0) progress?.Report(new Ingestion.PipelineProgress("embed", "Computing meaning vectors", i, candidates.Count));
         }
         Flush();
+        // Vectors of threads that no longer exist or whose emails were all purged only cost memory at search time.
+        using (var c = repo.Db.Open())
+            c.Execute("""
+                DELETE FROM embeddings WHERE kind = @Kind AND model = @model AND ref_id NOT IN
+                  (SELECT t.id FROM threads t WHERE EXISTS (SELECT 1 FROM emails e INDEXED BY ix_emails_stats WHERE e.purged = 0 AND e.thread_id = t.id))
+                """, new { Kind, model = p.ModelId });
         VectorIndex.Invalidate(repo.Db.Path);
-        if (embedded > 0) repo.RecordAudit("semantic.embed", "threads", "", $"{embedded} vector(s), model {p.ModelId}");
+        if (embedded > 0) repo.RecordAudit("semantic.embed", "threads", "", $"{embedded} vector(s), model {p.ModelId}" + (includeDeleted ? ", DELETE threads included" : ""));
         return new SemanticRunResult(embedded, unchanged, Progress().Pending, sw.Elapsed.TotalSeconds);
     }
 

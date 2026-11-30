@@ -97,7 +97,8 @@ public sealed partial class OverviewViewModel : ObservableObject
         SetupStatus.Analysis => new(Tabs.Settings, SettingsViewModel.AiSection),
         SetupStatus.SearchIndex or SetupStatus.AttachmentText or SetupStatus.Semantic => new(Tabs.Settings, SettingsViewModel.AdvancedSection),
         SetupStatus.Scan => new(Tabs.Sources),
-        SetupStatus.ServiceLines or SetupStatus.Insights => new(Tabs.Profiles),
+        SetupStatus.ServiceLines => new(Tabs.Settings, SettingsViewModel.ServiceLinesSection),
+        SetupStatus.Insights => new(Tabs.Profiles),
         _ => new(Tabs.Rules),
     };
 

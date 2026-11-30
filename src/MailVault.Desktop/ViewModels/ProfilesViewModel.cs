@@ -18,8 +18,8 @@ public sealed class ProfileItem
 }
 
 /// <summary>
-/// Profiles page: the knowledge built by the AI (insight pass + profiles) per client, project and service line, the
-/// service-line taxonomy, and the request to paste into the AI assistant to create or update a profile.
+/// Profiles page: the knowledge built by the AI (insight pass + profiles) per client, project and service line, shown as
+/// formatted text (citations open the email), exported as Markdown or PDF, and the request to paste into the AI assistant.
 /// </summary>
 public sealed partial class ProfilesViewModel : ObservableObject
 {
@@ -36,7 +36,8 @@ public sealed partial class ProfilesViewModel : ObservableObject
         [new("client", Loc.T("Profiles.Kind.client")), new("project", Loc.T("Profiles.Kind.project")), new("service_line", Loc.T("Profiles.Kind.service_line"))];
 
     public ObservableCollection<ProfileItem> Items { get; } = [];
-    public ObservableCollection<ServiceLine> ServiceLines { get; } = [];
+    /// <summary>Every name of the chosen kind, for the name drop-down.</summary>
+    public ObservableCollection<string> Names { get; } = [];
 
     [ObservableProperty] public partial string Kind { get; set; } = "client";
     [ObservableProperty] public partial string Filter { get; set; } = "";
@@ -44,10 +45,6 @@ public sealed partial class ProfilesViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasProfile))] public partial Profile? Profile { get; set; }
     [ObservableProperty] public partial string ProfileText { get; set; } = "";
     [ObservableProperty] public partial string InsightProgress { get; set; } = "";
-
-    [ObservableProperty] public partial ServiceLine? SelectedLine { get; set; }
-    [ObservableProperty] public partial string LineName { get; set; } = "";
-    [ObservableProperty] public partial string LineKeywords { get; set; } = "";
 
     public bool HasSelection => Selected is not null;
     public bool HasProfile => Profile is not null;
@@ -70,13 +67,8 @@ public sealed partial class ProfilesViewModel : ObservableObject
     {
         var repo = _state.Repo;
         await _page.RunAsync("Profiles.Refresh",
-            () => (new InsightService(repo).Progress(), new ServiceLineService(repo).List()),
-            d =>
-            {
-                InsightProgress = Loc.F("Profiles.InsightProgress", d.Item1.Done, d.Item1.Eligible);
-                ServiceLines.Clear();
-                foreach (var s in d.Item2) ServiceLines.Add(s);
-            });
+            () => new InsightService(repo).Progress(),
+            d => InsightProgress = Loc.F("Profiles.InsightProgress", d.Done, d.Eligible));
         Load();
     }
 
@@ -86,6 +78,8 @@ public sealed partial class ProfilesViewModel : ObservableObject
         _list.Start("Profiles.Candidates", () => new ProfileService(repo).Candidates(kind), c =>
         {
             _candidates = c;
+            Names.Clear();
+            foreach (var n in c.Select(x => x.Name).Order(StringComparer.CurrentCultureIgnoreCase)) Names.Add(n);
             ApplyFilter();
         });
     }
@@ -97,7 +91,9 @@ public sealed partial class ProfilesViewModel : ObservableObject
         Items.Clear();
         foreach (var c in _candidates.Where(c => filter.Length == 0 || c.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)))
             Items.Add(new ProfileItem { Candidate = c });
-        Selected = Items.FirstOrDefault(i => i.Name == keep);
+        // A name picked from the drop-down (or typed in full) opens that profile.
+        Selected = Items.FirstOrDefault(i => string.Equals(i.Name, filter, StringComparison.OrdinalIgnoreCase))
+                   ?? Items.FirstOrDefault(i => i.Name == keep);
     }
 
     partial void OnSelectedChanged(ProfileItem? value)
@@ -110,11 +106,13 @@ public sealed partial class ProfilesViewModel : ObservableObject
             return;
         }
         var (repo, kind, name) = (_state.Repo, value.Candidate.Kind, value.Name);
-        _profile.Start("Profiles.Get", () => new ProfileService(repo).Get(kind, name), p =>
-        {
-            Profile = p;
-            ProfileText = p is null ? "" : ProfileService.ToMarkdown(p, "");
-        });
+        _profile.Start("Profiles.Get",
+            () => (Profile: new ProfileService(repo).Get(kind, name), Firm: Core.Setup.WorkspaceSettings.Get(repo, Core.Setup.WorkspaceSettings.FirmName)),
+            d =>
+            {
+                Profile = d.Profile;
+                ProfileText = d.Profile is null ? "" : ProfileService.ToMarkdown(d.Profile, d.Firm);
+            });
     }
 
     [RelayCommand]
@@ -127,70 +125,43 @@ public sealed partial class ProfilesViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task Export()
+    private Task Export() => ExportAs("md");
+
+    /// <summary>The profile as a formatted A4 PDF (headings, lists, tables), opened when written.</summary>
+    [RelayCommand]
+    private Task ExportPdf() => ExportAs("pdf");
+
+    /// <summary>A citation clicked in the profile: an email opens in the mail program (.eml), a thread citation is copied.</summary>
+    [RelayCommand]
+    private async Task OpenCitation(string? citation)
+    {
+        if (string.IsNullOrWhiteSpace(citation)) return;
+        if (citation.StartsWith('E') && long.TryParse(citation[1..].Split('/')[0], out var emailId))
+        {
+            var ops = new Core.Agent.WorkspaceOperations(_state.Repo, _state.Workspace);
+            try
+            {
+                var email = await UiTask.ReadAsync("Profiles.Citation", () => ops.GetEmail(emailId, 200));
+                if (email.EmlPath is { } rel && email.EmlAvailable) { _ui.OpenPath(_state.Workspace.Resolve(rel)); return; }
+            }
+            catch (ArgumentException) { }
+        }
+        System.Windows.Clipboard.SetText(citation);
+        _ui.Info("", Loc.F("Search.CitationCopied", citation));
+    }
+
+    private async Task ExportAs(string format)
     {
         if (Selected is null || Profile is null) return;
         try
         {
             var (svc, kind, name, folder) = (new ProfileService(_state.Repo), Selected.Candidate.Kind, Selected.Name, Path.Combine(_state.Workspace.OutputRoot, "Profiles"));
-            var path = await UiTask.ReadAsync("Profiles.Export", () => svc.Export(kind, name, folder));
+            var path = await UiTask.ReadAsync("Profiles.Export", () => svc.Export(kind, name, folder, format));
             _ui.OpenPath(path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {
             _ui.Error(Loc.T("Profiles.Title"), ex.Message);
         }
-    }
-
-    // ------------------------------------------------------------------ service lines
-    partial void OnSelectedLineChanged(ServiceLine? value)
-    {
-        if (value is null) return;
-        LineName = value.Name;
-        LineKeywords = value.Keywords;
-    }
-
-    /// <summary>Saving a service line re-applies its keywords to every thread: done in the background.</summary>
-    [RelayCommand]
-    private async Task SaveLine()
-    {
-        try
-        {
-            var svc = new ServiceLineService(_state.Repo);
-            var (name, keywords, folders) = (LineName, LineKeywords, SelectedLine?.Name == LineName.Trim() ? SelectedLine.FolderKeywords : null);
-            if (!await UiTask.TryWriteAsync(_ui, Loc.T("Profiles.LinesTitle"), _state.Workspace, "Profiles.SaveLine",
-                    () => svc.Upsert(name, keywords, folders, null))) return;
-            LineName = LineKeywords = "";
-            SelectedLine = null;
-            await RefreshAsync();
-        }
-        catch (ArgumentException ex) { _ui.Error(Loc.T("Profiles.LinesTitle"), ex.Message); }
-    }
-
-    [RelayCommand]
-    private async Task RemoveLine()
-    {
-        if (SelectedLine is not { } s) return;
-        if (!_ui.Confirm(Loc.T("Profiles.LinesTitle"), Loc.F("Profiles.RemoveLineConfirm", s.Name, s.Threads))) return;
-        var svc = new ServiceLineService(_state.Repo);
-        if (!await UiTask.TryWriteAsync(_ui, Loc.T("Profiles.LinesTitle"), _state.Workspace, "Profiles.RemoveLine", () => svc.Remove(s.Name))) return;
-        SelectedLine = null;
-        LineName = LineKeywords = "";
-        await RefreshAsync();
-    }
-
-    [RelayCommand]
-    private async Task AddSuggested()
-    {
-        var svc = new ServiceLineService(_state.Repo);
-        var existing = (await UiTask.ReadAsync("Profiles.LineNames", svc.Names)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var add = ServiceLineService.Suggested.Where(s => !existing.Contains(s.Name)).ToList();
-        if (add.Count == 0) { _ui.Info("", Loc.T("Profiles.SuggestedNone")); return; }
-        if (!_ui.Confirm(Loc.T("Profiles.LinesTitle"), Loc.F("Profiles.SuggestedConfirm", string.Join("\n", add.Select(a => $"• {a.Name}: {a.Keywords}"))))) return;
-        if (!await UiTask.TryWriteAsync(_ui, Loc.T("Profiles.LinesTitle"), _state.Workspace, "Profiles.AddSuggested", () =>
-            {
-                foreach (var (name, keywords) in add) svc.Upsert(name, keywords, null, null);
-            })) return;
-        await RefreshAsync();
     }
 }

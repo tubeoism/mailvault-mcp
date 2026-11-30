@@ -201,4 +201,51 @@ public class EvidenceTests
         Assert.Throws<InvalidOperationException>(() =>
             env.Ops.StartEvidenceExport(jobs, null, [1], Path.Combine(listed, "Evidence"), null));
     }
+
+    [Fact]
+    public async Task Holding_a_thread_can_take_only_its_kept_emails()
+    {
+        using var env = await SeedAsync();
+        var fee = env.Id("Phí dịch vụ quý 1");
+        var reply = env.Id("RE: Phí dịch vụ quý 1");
+        env.MarkDelete(fee);                                                         // reply is not decided yet
+        var thread = env.Scalar<long>("SELECT thread_id FROM emails WHERE id=@fee", new { fee });
+
+        env.Ws.Repo.SetSetting(MailVault.Core.Setup.WorkspaceSettings.HoldThreadScope, "keep");
+        var hold = env.Holds.Create("Chỉ email giữ", null, null);
+        var added = env.Holds.Add(hold.Id, null, [thread], null);
+        Assert.Equal((1, 1), (added.ThreadsAdded, added.EmailsAdded));
+        Assert.Equal([reply], env.Holds.Emails(hold.Id).Select(e => e.EmailId));
+        Assert.Equal([fee], env.Ws.Repo.GetDeletedEmails().Where(x => x.Id == fee).Select(x => x.Id)); // the DELETE email stays purgeable
+        Assert.Equal(["Chỉ email giữ"], env.Holds.OpenHoldsFor(thread));
+        Assert.Equal([reply], env.Holds.HeldEmailsOfThread(thread));
+
+        // Default (all): the whole thread, DELETE email included.
+        var all = env.Holds.Create("Cả luồng", null, null);
+        env.Holds.Add(all.Id, null, [thread], null, keepOnly: false);
+        Assert.Equal(2, env.Holds.Require(all.Id).Emails);
+        Assert.DoesNotContain(env.Ws.Repo.GetDeletedEmails(), x => x.Id == fee);
+    }
+
+    [Fact]
+    public async Task Only_a_released_hold_can_be_deleted_and_the_audit_keeps_a_snapshot()
+    {
+        using var env = await SeedAsync();
+        var fee = env.Id("Phí dịch vụ quý 1");
+        var hold = env.Holds.Create("Vụ đã xong", "Phí 2024", null);
+        env.Holds.Add(hold.Id, [fee], null, null);
+
+        Assert.Throws<InvalidOperationException>(() => env.Holds.Delete(hold.Id, "huỷ"));          // still open
+        Assert.Throws<InvalidOperationException>(() => env.Ops.DeleteHold(hold.Id, "huỷ", null));
+        env.Holds.Release(hold.Id, "Đã giải quyết");
+
+        var preview = Assert.IsType<WritePreview>(env.Ops.DeleteHold(hold.Id, "Không cần lưu nữa", null).Data);
+        Assert.NotNull(env.Holds.Get(hold.Id));                                     // preview only
+        env.Ops.DeleteHold(hold.Id, "Không cần lưu nữa", preview.ConfirmToken);
+        Assert.Null(env.Holds.Get(hold.Id));
+        Assert.Equal(0, env.Scalar<int>("SELECT COUNT(*) FROM hold_items WHERE hold_id=@id", new { id = hold.Id }));
+        var audit = env.Scalar<string>("SELECT detail FROM audit_log WHERE action='hold.delete'");
+        Assert.Contains("Vụ đã xong", audit);
+        Assert.Contains("Không cần lưu nữa", audit);
+    }
 }

@@ -11,7 +11,9 @@ using MailVault.Core.Ingestion;
 
 namespace MailVault.Core.Export;
 
-public sealed record ExportOptions(string OutputRoot, bool ExtractAttachments = true, bool IncludePending = false);
+/// <param name="Scope">Branches of the classification tree to export (folders and both Excel reports); null = everything.</param>
+public sealed record ExportOptions(string OutputRoot, bool ExtractAttachments = true, bool IncludePending = false,
+    IReadOnlyList<ExportScopeItem>? Scope = null);
 
 public sealed record ExportSummary(int Threads, int KeptEmails, int DeletedEmails, int PendingEmails, string CatalogPath, string AuditPath, string OutputRoot);
 
@@ -68,7 +70,9 @@ public sealed partial class ExportService(Repository repo, Workspace workspace)
 
         int threads = 0, kept = 0, deleted = 0, pending = 0;
         using var c = repo.Db.Open();
-        var allThreads = c.Query<ThreadRecord>("SELECT * FROM threads ORDER BY \"group\", id").ToList();
+        var allThreads = c.Query<ThreadRecord>("SELECT * FROM threads ORDER BY \"group\", id")
+            .Where(t => ExportScopeItem.InScope(t, options.Scope)).ToList();
+        var inScope = options.Scope is null ? null : allThreads.Select(t => t.Id).ToHashSet();
         int i = 0;
         foreach (var t in allThreads)
         {
@@ -96,7 +100,7 @@ public sealed partial class ExportService(Repository repo, Workspace workspace)
             """, buffered: false);
         var catalogPath = Path.Combine(options.OutputRoot, "Email_Catalog.xlsx");
         var auditPath = Path.Combine(options.OutputRoot, "Disposition_Audit_Log.xlsx");
-        WriteWorkbooks(rows, catalogPath, auditPath);
+        WriteWorkbooks(inScope is null ? rows : rows.Where(r => inScope.Contains(r.ThreadId)), catalogPath, auditPath);
         return new ExportSummary(threads, kept, deleted, pending, catalogPath, auditPath, options.OutputRoot);
     }
 

@@ -146,6 +146,44 @@ public class SemanticTests
     }
 
     [Fact]
+    public async Task On_request_threads_entirely_DELETE_get_a_vector_too_and_keep_it()
+    {
+        using var env = await SeedAsync();
+        var meeting = env.Thread("Lịch họp tuần");
+        env.Sql("INSERT INTO assessments(email_id, thread_id, retention_score, ai_disposition) SELECT id, thread_id, 1, 1 FROM emails WHERE thread_id=@meeting", new { meeting });
+        Assert.Equal(2, env.Svc.Run().Embedded);
+        Assert.Equal(1, env.Svc.Progress().ColdPending);
+
+        Assert.Equal(1, env.Svc.Run(includeDeleted: true).Embedded);
+        var p = env.Svc.Progress();
+        Assert.Equal(0, p.ColdPending);
+        Assert.Equal(0, p.Pending);
+
+        env.Svc.Run();                                               // a default run does not drop that vector
+        using var c = env.Ws.Repo.Db.Open();
+        Assert.Equal(1, c.ExecuteScalar<int>("SELECT COUNT(*) FROM embeddings WHERE ref_id=@meeting", new { meeting }));
+
+        // Found by meaning only when DELETE emails are included.
+        Assert.DoesNotContain(env.Svc.SearchThreads("lich hop", new SearchFilters()).Items, h => h.Thread.ThreadId == meeting);
+        Assert.Contains(env.Svc.SearchThreads("lich hop", new SearchFilters(IncludeCold: true)).Items, h => h.Thread.ThreadId == meeting);
+    }
+
+    [Fact]
+    public async Task The_model_shipped_with_the_app_is_used_unless_a_folder_is_set()
+    {
+        using var env = await SeedAsync();
+        var bundled = Path.Combine(env.Ws.Root, "app", "models", SemanticService.BundledModelName);
+        Assert.Null(SemanticService.ModelDir(env.Ws.Repo, bundled));                 // not installed: keyword search only
+        Directory.CreateDirectory(bundled);
+        Assert.Equal(bundled, SemanticService.ModelDir(env.Ws.Repo, bundled));
+
+        var other = Path.Combine(env.Ws.Root, "other-model");
+        Directory.CreateDirectory(other);
+        env.Ws.Repo.SetSetting(WorkspaceSettings.SemanticModelDir, other);
+        Assert.Equal(other, SemanticService.ModelDir(env.Ws.Repo, bundled));          // the setting overrides
+    }
+
+    [Fact]
     public async Task Without_a_model_search_stays_keyword_only_with_a_clear_reason()
     {
         using var env = await SeedAsync();

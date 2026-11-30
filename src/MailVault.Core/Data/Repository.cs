@@ -18,6 +18,8 @@ public sealed class SourceInfo
     public long DuplicateItems { get; set; }
     public long ErrorItems { get; set; }
     public string? LastError { get; set; }
+    /// <summary>File size in GB (for display).</summary>
+    public double SizeGb => SizeBytes / 1_073_741_824.0;
 }
 
 /// <summary>Something read from a source that is not (yet) stored: a folder or message that failed, or a missing .eml.</summary>
@@ -71,6 +73,23 @@ public sealed class ThreadListItem
     public int KeepCount { get; set; }
     public int DeleteCount { get; set; }
 }
+
+/// <summary>Filter of the review list. Label lists match exactly (any of them); "Unlabeled" adds threads without that label.</summary>
+public sealed record ThreadQuery(
+    string? Search = null, ThreadGroup? Group = null,
+    IReadOnlyList<string>? Clients = null, bool ClientUnlabeled = false,
+    IReadOnlyList<string>? Projects = null, bool ProjectUnlabeled = false,
+    IReadOnlyList<string>? Topics = null, bool TopicUnlabeled = false,
+    int Limit = Repository.ReviewListLimit);
+
+/// <summary>One label value in use and how many threads carry it ("" = threads without the label).</summary>
+public sealed class LabelCount
+{
+    public string Name { get; set; } = "";
+    public int Threads { get; set; }
+}
+
+public sealed record ThreadLabels(IReadOnlyList<LabelCount> Clients, IReadOnlyList<LabelCount> Projects, IReadOnlyList<LabelCount> Topics);
 
 public sealed record EmailWithAssessment(EmailRecord Email, EmailAssessment? Assessment);
 
@@ -690,6 +709,16 @@ public sealed class Repository
         finally { if (conn is null) c.Dispose(); }
     }
 
+    /// <summary>True when at least one email of the thread is decided KEEP (manual > rule > AI).</summary>
+    public bool ThreadHasKeep(long threadId)
+    {
+        using var c = Db.Open();
+        return c.ExecuteScalar<int>("""
+            SELECT EXISTS (SELECT 1 FROM assessments a WHERE a.thread_id = @threadId
+                           AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition) = 0)
+            """, new { threadId }) == 1;
+    }
+
     /// <summary>Live email ids of a thread in prompt order (sent, id), read from the people index only (v17).</summary>
     public IReadOnlyList<long> GetThreadEmailIds(long threadId, IDbConnection? conn = null)
     {
@@ -1079,12 +1108,25 @@ public sealed class Repository
     }
 
     // ------------------------------------------------------------------ review
-    public IReadOnlyList<ThreadListItem> QueryThreads(string? search = null, ThreadGroup? group = null, int limit = 5000)
+    /// <summary>The most threads the review list shows at once.</summary>
+    public const int ReviewListLimit = 5000;
+
+    public IReadOnlyList<ThreadListItem> QueryThreads(string? search = null, ThreadGroup? group = null, int limit = ReviewListLimit) =>
+        QueryThreads(new ThreadQuery(search, group, Limit: limit));
+
+    /// <summary>Threads for the review list: words, group and any of the selected clients / projects / internal topics.</summary>
+    public IReadOnlyList<ThreadListItem> QueryThreads(ThreadQuery q)
     {
         using var perfScope = Diagnostics.Perf.Measure("Repository.QueryThreads");
         using var c = Db.Open();
-        var like = string.IsNullOrWhiteSpace(search) ? null : "%" + search.Trim() + "%";
-        return c.Query<ThreadListItem>("""
+        var like = string.IsNullOrWhiteSpace(q.Search) ? null : "%" + q.Search.Trim() + "%";
+        var p = new DynamicParameters(new { g = (int?)q.Group, like, limit = q.Limit });
+        var labels = new List<string>();
+        Label("client_name", "clients", q.Clients, q.ClientUnlabeled);
+        Label("project_name", "projects", q.Projects, q.ProjectUnlabeled);
+        Label("internal_topic", "topics", q.Topics, q.TopicUnlabeled);
+        var extra = labels.Count == 0 ? "" : " AND " + string.Join(" AND ", labels);
+        return c.Query<ThreadListItem>($"""
             SELECT t.id, t.subject, t."group" AS "Group",
                    CASE t."group" WHEN 1 THEN COALESCE(t.client_name,'')
                                   WHEN 2 THEN COALESCE(t.project_name,'') ||
@@ -1097,10 +1139,40 @@ public sealed class Repository
             FROM threads t
             WHERE (@g IS NULL OR t."group"=@g)
               AND (@like IS NULL OR t.subject LIKE @like OR t.client_name LIKE @like OR t.project_name LIKE @like
-                   OR t.internal_topic LIKE @like OR t.problem_context LIKE @like)
+                   OR t.internal_topic LIKE @like OR t.problem_context LIKE @like){extra}
             ORDER BY t."group", entity_name, t.last_sent_utc DESC
             LIMIT @limit
-            """, new { g = (int?)group, like, limit }).ToList();
+            """, p).ToList();
+
+        void Label(string column, string name, IReadOnlyList<string>? values, bool unlabeled)
+        {
+            var parts = new List<string>();
+            if (values is { Count: > 0 }) { parts.Add($"t.{column} IN @{name}"); p.Add(name, values); }
+            if (unlabeled) parts.Add($"(t.{column} IS NULL OR t.{column} = '')");
+            if (parts.Count > 0) labels.Add("(" + string.Join(" OR ", parts) + ")");
+        }
+    }
+
+    /// <summary>The client, project and internal-topic labels in use on threads, with their thread counts (unlabeled = "").</summary>
+    public ThreadLabels ListThreadLabels()
+    {
+        using var perfScope = Diagnostics.Perf.Measure("Repository.ListThreadLabels");
+        using var c = Db.Open();
+        IReadOnlyList<LabelCount> Of(string column) => c.Query<LabelCount>(
+            $"SELECT COALESCE(NULLIF({column}, ''), '') AS name, COUNT(*) AS threads FROM threads GROUP BY 1 ORDER BY 1 COLLATE NOCASE").ToList();
+        return new ThreadLabels(Of("client_name"), Of("project_name"), Of("internal_topic"));
+    }
+
+    /// <summary>Each (group, client, project, topic) combination in use with its thread count: the basis of filters that depend on each other.</summary>
+    public ThreadLabelIndex ListThreadLabelCombos()
+    {
+        using var perfScope = Diagnostics.Perf.Measure("Repository.ListThreadLabelCombos");
+        using var c = Db.Open();
+        return new ThreadLabelIndex(c.Query<ThreadLabelCombo>("""
+            SELECT "group" AS "Group", COALESCE(client_name, '') AS client, COALESCE(project_name, '') AS project,
+                   COALESCE(internal_topic, '') AS topic, COUNT(*) AS threads
+            FROM threads GROUP BY 1, 2, 3, 4
+            """).ToList());
     }
 
     public IReadOnlyList<EmailWithAssessment> GetThreadEmailsWithAssessments(long threadId)

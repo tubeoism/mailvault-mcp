@@ -72,16 +72,18 @@
                     <materialDesign:Card Style="{StaticResource Card}">
                         <DockPanel>
                             <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
-                                <materialDesign:PackIcon Kind="MicrosoftOutlook" Width="26" Height="26" Margin="0,0,10,4" VerticalAlignment="Center"
+                                <materialDesign:PackIcon Kind="EmailMultipleOutline" Width="26" Height="26" Margin="0,0,10,4" VerticalAlignment="Center"
                                                          Foreground="{DynamicResource MaterialDesign.Brush.Primary}" />
                                 <TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Export.PstCard}" />
                             </StackPanel>
-                            <Button DockPanel.Dock="Bottom" Style="{StaticResource PrimaryButton}" Command="{Binding ExportPstCommand}" HorizontalAlignment="Left" Margin="0,12,0,0">
-                                <StackPanel Orientation="Horizontal">
-                                    <materialDesign:PackIcon Kind="PackageVariantClosed" Margin="0,0,8,0" />
-                                    <TextBlock Text="{DynamicResource Export.PstButton}" />
-                                </StackPanel>
-                            </Button>
+                            <WrapPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+                                <Button Style="{StaticResource PrimaryButton}" Command="{Binding ExportKeepCommand}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <materialDesign:PackIcon Kind="PackageVariantClosed" Margin="0,0,8,0" />
+                                        <TextBlock Text="{DynamicResource Export.PstButton}" />
+                                    </StackPanel>
+                                </Button>
+                            </WrapPanel>
                             <TextBlock Text="{DynamicResource Export.PstHelp}" TextWrapping="Wrap" Opacity="0.8" />
                         </DockPanel>
                     </materialDesign:Card>
@@ -93,6 +95,39 @@
                                 <TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Export.FoldersCard}" />
                             </StackPanel>
                             <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+                                <!-- Scope: branches of the classification tree (folders and both Excel reports) -->
+                                <DockPanel Margin="0,0,0,4">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                        <Button Style="{StaticResource MaterialDesignFlatButton}" Padding="8,0" Height="30" Command="{Binding TickAllCommand}"
+                                                CommandParameter="true" Content="{DynamicResource Export.TickAll}" />
+                                        <Button Style="{StaticResource MaterialDesignFlatButton}" Padding="8,0" Height="30" Command="{Binding TickAllCommand}"
+                                                CommandParameter="false" Content="{DynamicResource Export.TickNone}" />
+                                    </StackPanel>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="{DynamicResource Export.ScopeTitle}" FontWeight="Medium" />
+                                        <TextBlock Text="{Binding ScopeSummary}" Style="{StaticResource Hint}" Margin="0" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <Border BorderThickness="1" BorderBrush="{DynamicResource MaterialDesign.Brush.ForegroundLight}" CornerRadius="4" Margin="0,0,0,8">
+                                    <TreeView ItemsSource="{Binding Tree}" MaxHeight="260" Padding="0,4" AutomationProperties.Name="{DynamicResource Export.ScopeTitle}">
+                                        <TreeView.ItemContainerStyle>
+                                            <Style TargetType="TreeViewItem" BasedOn="{StaticResource MaterialDesignTreeViewItem}">
+                                                <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+                                                <Setter Property="Padding" Value="4,2" />
+                                            </Style>
+                                        </TreeView.ItemContainerStyle>
+                                        <TreeView.ItemTemplate>
+                                            <HierarchicalDataTemplate ItemsSource="{Binding Children}">
+                                                <CheckBox IsChecked="{Binding IsChecked}" IsThreeState="False">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" MaxWidth="320" />
+                                                        <TextBlock Text="{Binding Threads, StringFormat=' ({0:N0})'}" Style="{StaticResource Hint}" Margin="0" />
+                                                    </StackPanel>
+                                                </CheckBox>
+                                            </HierarchicalDataTemplate>
+                                        </TreeView.ItemTemplate>
+                                    </TreeView>
+                                </Border>
                                 <CheckBox Content="{DynamicResource Export.ExtractAttachments}" IsChecked="{Binding ExtractAttachments}" Margin="0,0,0,8" />
                                 <Button Style="{StaticResource SecondaryButton}" Command="{Binding ExportCommand}" HorizontalAlignment="Left">
                                     <StackPanel Orientation="Horizontal">

@@ -72,7 +72,7 @@ public sealed partial class MainViewModel : ObservableObject
             case Tabs.Profiles: Profiles.Refresh(); break;
             case Tabs.Evidence: Evidence.Refresh(); break;
             case Tabs.Export: Export.Refresh(); break;
-            case Tabs.Settings: Settings.Refresh(); Settings.Assistant.RefreshCommand.Execute(null); Search.Refresh(); break;
+            case Tabs.Settings: Settings.Refresh(); Settings.ServiceLines.Refresh(); Settings.Assistant.RefreshCommand.Execute(null); Search.Refresh(); break;
         }
     }
 

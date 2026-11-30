@@ -65,6 +65,29 @@
                                 </WrapPanel>
                             </StackPanel>
                         </materialDesign:Card>
+
+                        <!-- Start with Windows / keep running in the notification area -->
+                        <materialDesign:Card Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Settings.Background}" />
+                                <DockPanel Margin="0,10,0,0">
+                                    <ToggleButton DockPanel.Dock="Left" IsChecked="{Binding StartWithWindows}" Style="{StaticResource Switch}"
+                                                  VerticalAlignment="Top" Margin="0,2,12,0" AutomationProperties.Name="{DynamicResource Settings.StartWithWindows}" />
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource Settings.StartWithWindows}" FontWeight="Medium" />
+                                        <TextBlock Text="{DynamicResource Settings.StartWithWindowsHelp}" Style="{StaticResource Hint}" Margin="0" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <DockPanel Margin="0,12,0,0">
+                                    <ToggleButton DockPanel.Dock="Left" IsChecked="{Binding MinimizeToTray}" Style="{StaticResource Switch}"
+                                                  VerticalAlignment="Top" Margin="0,2,12,0" AutomationProperties.Name="{DynamicResource Settings.MinimizeToTray}" />
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource Settings.MinimizeToTray}" FontWeight="Medium" />
+                                        <TextBlock Text="{DynamicResource Settings.MinimizeToTrayHelp}" Style="{StaticResource Hint}" Margin="0" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </StackPanel>
+                        </materialDesign:Card>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
@@ -268,6 +291,43 @@
                             </StackPanel>
                         </materialDesign:Card>
 
+                        <!-- Legal hold of a whole thread: every email, or only the kept ones -->
+                        <materialDesign:Card Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource HoldScope.Title}" />
+                                <RadioButton IsChecked="{Binding HoldKeepOnly, Converter={StaticResource InvBool}}" Margin="0,8,0,8" GroupName="holdscope">
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource HoldScope.All}" FontWeight="Medium" />
+                                        <TextBlock Text="{DynamicResource HoldScope.AllHelp}" Style="{StaticResource Hint}" Margin="0" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </RadioButton>
+                                <RadioButton IsChecked="{Binding HoldKeepOnly}" GroupName="holdscope">
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource HoldScope.Keep}" FontWeight="Medium" />
+                                        <TextBlock Text="{DynamicResource HoldScope.KeepHelp}" Style="{StaticResource Hint}" Margin="0" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </RadioButton>
+                            </StackPanel>
+                        </materialDesign:Card>
+
+                        <!-- AI passes: insight together with scoring -->
+                        <materialDesign:Card Style="{StaticResource Card}">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Combine.Title}" VerticalAlignment="Center" />
+                                    <controls:HelpButton Topic="Insight" />
+                                </StackPanel>
+                                <DockPanel Margin="0,10,0,0">
+                                    <ToggleButton DockPanel.Dock="Left" IsChecked="{Binding CombineInsights}" Style="{StaticResource Switch}"
+                                                  VerticalAlignment="Top" Margin="0,2,12,0" AutomationProperties.Name="{DynamicResource Combine.Switch}" />
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource Combine.Switch}" FontWeight="Medium" />
+                                        <TextBlock Text="{DynamicResource Combine.Help}" Style="{StaticResource Hint}" Margin="0" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </StackPanel>
+                        </materialDesign:Card>
+
                         <DockPanel Margin="8,8,8,0">
                             <materialDesign:Chip DockPanel.Dock="Left" Content="{DynamicResource Src.Unsaved}" Margin="0,0,12,0"
                                                  Visibility="{Binding KeepDirty, Converter={StaticResource BoolToVis}}">
@@ -280,7 +340,72 @@
                 </ScrollViewer>
             </TabItem>
 
-            <!-- 3. Connect the AI tools -->
+            <!-- 3. Service lines: list on the left, the selected line's rule on the right -->
+            <TabItem Header="{DynamicResource Settings.Tab.ServiceLines}">
+                <Grid DataContext="{Binding ServiceLines}" Margin="0,8,0,16" MaxWidth="1100" HorizontalAlignment="Left">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="360" />
+                        <ColumnDefinition Width="*" MinWidth="380" />
+                    </Grid.ColumnDefinitions>
+                    <materialDesign:Card Style="{StaticResource Card}">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Top">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Profiles.LinesTitle}" VerticalAlignment="Center" />
+                                    <controls:HelpButton Topic="ServiceLines" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding Summary}" Style="{StaticResource Hint}" />
+                                <WrapPanel Margin="0,4,0,4">
+                                    <Button Style="{StaticResource TextButton}" Command="{Binding NewCommand}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <materialDesign:PackIcon Kind="Plus" Margin="0,0,6,0" />
+                                            <TextBlock Text="{DynamicResource Lines.New}" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource TextButton}" Command="{Binding AddSuggestedCommand}"
+                                            ToolTip="{DynamicResource Profiles.SuggestedTip}" Content="{DynamicResource Profiles.Suggested}" />
+                                </WrapPanel>
+                            </StackPanel>
+                            <ListBox ItemsSource="{Binding Lines}" SelectedItem="{Binding Selected}" HorizontalContentAlignment="Stretch" MinHeight="200"
+                                     AutomationProperties.Name="{DynamicResource Profiles.LinesTitle}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel Margin="2,3" ToolTip="{Binding Keywords}">
+                                            <TextBlock DockPanel.Dock="Right" Style="{StaticResource Hint}" Margin="8,0,0,0" VerticalAlignment="Center">
+                                                <Run Text="{Binding Threads, Mode=OneWay, StringFormat={}{0:N0}}" /><Run Text=" " /><Run Text="{DynamicResource Lines.ThreadsUnit}" />
+                                            </TextBlock>
+                                            <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </DockPanel>
+                    </materialDesign:Card>
+                    <materialDesign:Card Grid.Column="1" Style="{StaticResource Card}" VerticalAlignment="Top">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Lines.Edit}" />
+                            <TextBlock Text="{DynamicResource Lines.Help}" Style="{StaticResource Hint}" TextWrapping="Wrap" />
+                            <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Margin="0,12,0,0"
+                                     materialDesign:HintAssist.Hint="{DynamicResource Profiles.LineName}" />
+                            <TextBox Text="{Binding Keywords, UpdateSourceTrigger=PropertyChanged}" Margin="0,12,0,0" TextWrapping="Wrap" AcceptsReturn="False"
+                                     materialDesign:HintAssist.Hint="{DynamicResource Profiles.LineKeywords}"
+                                     materialDesign:HintAssist.HelperText="{DynamicResource Lines.KeywordsHelp}" />
+                            <TextBox Text="{Binding FolderKeywords, UpdateSourceTrigger=PropertyChanged}" Margin="0,24,0,0" TextWrapping="Wrap"
+                                     materialDesign:HintAssist.Hint="{DynamicResource Lines.Folders}"
+                                     materialDesign:HintAssist.HelperText="{DynamicResource Lines.FoldersHelp}" />
+                            <TextBox Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}" Margin="0,24,0,0" TextWrapping="Wrap"
+                                     materialDesign:HintAssist.Hint="{DynamicResource Lines.Note}" />
+                            <WrapPanel Margin="0,16,0,0">
+                                <Button Style="{StaticResource PrimaryButton}" Command="{Binding SaveCommand}" Content="{DynamicResource Profiles.SaveLine}" Margin="0,0,8,0" />
+                                <Button Style="{StaticResource TextButton}" Command="{Binding RemoveCommand}" Content="{DynamicResource Profiles.RemoveLine}"
+                                        Visibility="{Binding IsEditing, Converter={StaticResource BoolToVis}}" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </materialDesign:Card>
+                </Grid>
+            </TabItem>
+
+            <!-- 4. Connect the AI tools -->
             <TabItem Header="{DynamicResource Settings.Tab.Ai}">
                 <views:AssistantView DataContext="{Binding Assistant}" />
             </TabItem>
@@ -315,9 +440,20 @@
                                 <TextBlock Style="{StaticResource Hint}" Text="{DynamicResource Advanced.SemanticHelp}" />
                                 <TextBlock Text="{Binding SemanticText}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 <WrapPanel Margin="0,8,0,0">
-                                    <Button Style="{StaticResource SecondaryButton}" Command="{Binding PickModelCommand}" Content="{DynamicResource Advanced.PickModel}" />
-                                    <Button Style="{StaticResource TextButton}" Command="{Binding EmbedCommand}" Content="{DynamicResource Search.Embed}"
-                                            IsEnabled="{Binding IsBusy, Converter={StaticResource InvBool}}" />
+                                    <Button Style="{StaticResource SecondaryButton}" Command="{Binding EmbedCommand}" Margin="0,0,8,8"
+                                            IsEnabled="{Binding CanEmbed}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <materialDesign:PackIcon Kind="VectorPolyline" Margin="0,0,8,0" />
+                                            <TextBlock Text="{DynamicResource Search.Embed}" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource SecondaryButton}" Command="{Binding EmbedAllCommand}" Margin="0,0,8,8"
+                                            IsEnabled="{Binding CanEmbedAll}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <materialDesign:PackIcon Kind="VectorCombine" Margin="0,0,8,0" />
+                                            <TextBlock Text="{Binding EmbedAllText}" />
+                                        </StackPanel>
+                                    </Button>
                                 </WrapPanel>
                             </StackPanel>
                         </materialDesign:Card>

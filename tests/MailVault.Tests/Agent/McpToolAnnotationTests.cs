@@ -12,7 +12,7 @@ public class McpToolAnnotationTests
 {
     /// <summary>The only tools that delete or release something; everything else must not look destructive.</summary>
     private static readonly string[] Destructive =
-        ["remove_project", "remove_internal_topic", "remove_retention_rule", "purge_deleted", "remove_service_line", "remove_from_hold", "release_hold"];
+        ["remove_project", "remove_internal_topic", "remove_retention_rule", "purge_deleted", "remove_service_line", "remove_from_hold", "release_hold", "delete_hold"];
 
     private static IReadOnlyList<ModelContextProtocol.Server.McpServerTool> AllTools(TempWorkspace ws) =>
         McpCatalog.Tools(new McpContext(new AgentBridge(ws.Repo), new WorkspaceOperations(ws.Repo, ws.Workspace), new JobManager(ws.Workspace),

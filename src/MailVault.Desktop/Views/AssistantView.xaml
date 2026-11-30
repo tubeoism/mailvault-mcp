@@ -131,16 +131,10 @@
                                     <TextBlock Text="{DynamicResource Skill.Install}" />
                                 </StackPanel>
                             </Button>
-                            <Button Style="{StaticResource TextButton}" Command="{Binding ExportPluginCommand}" ToolTip="{DynamicResource Skill.PluginTooltip}">
+                            <Button Style="{StaticResource PrimaryButton}" Command="{Binding ExportPluginCommand}" ToolTip="{DynamicResource Skill.PluginTooltip}">
                                 <StackPanel Orientation="Horizontal">
                                     <materialDesign:PackIcon Kind="PuzzleOutline" Margin="0,0,8,0" />
                                     <TextBlock Text="{DynamicResource Skill.Plugin}" />
-                                </StackPanel>
-                            </Button>
-                            <Button Style="{StaticResource TextButton}" Command="{Binding ExportSkillsCommand}" ToolTip="{DynamicResource Skill.ExportTooltip}">
-                                <StackPanel Orientation="Horizontal">
-                                    <materialDesign:PackIcon Kind="FolderZipOutline" Margin="0,0,8,0" />
-                                    <TextBlock Text="{DynamicResource Skill.Export}" />
                                 </StackPanel>
                             </Button>
                         </WrapPanel>

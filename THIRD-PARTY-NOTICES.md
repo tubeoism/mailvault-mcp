@@ -15,9 +15,16 @@ Modifications made for Mail Vault MCP, formerly Mail Vault CLI (each marked with
   code ignored partial reads, which `DeflateStream` can return; fixed an off-by-one buffer size in `RtfDecompressor`.
 - `Message`: added `MessageClass` and `NodeId`; `XstFile` reads `PidTagMessageClass` from the contents table.
 
+## multilingual-e5-small (MIT)
+
+The installer ships the embedding model used for search by meaning, unmodified: `onnx/model_quantized.onnx` and
+`tokenizer.json` from https://huggingface.co/Xenova/multilingual-e5-small (revision `761b726d`), an ONNX export of
+https://huggingface.co/intfloat/multilingual-e5-small by Liang Wang et al., MIT License. Installed under
+`models\multilingual-e5-small`; downloaded at build time by `installer\Get-Model.ps1` (SHA-256 pinned).
+
 ## NuGet packages
 
 PstBuilder (MIT, PST writer — https://github.com/ml-ls/PST-Builder), MaterialDesignThemes / MaterialDesignInXamlToolkit (MIT),
-MimeKit (MIT), AngleSharp (MIT), ClosedXML (MIT), DocumentFormat.OpenXml (MIT), PdfPig (Apache-2.0), Microsoft.ML.OnnxRuntime (MIT), Dapper (Apache-2.0), Microsoft.Data.Sqlite (MIT),
+MimeKit (MIT), AngleSharp (MIT), ClosedXML (MIT), DocumentFormat.OpenXml (MIT), PdfPig (Apache-2.0), Markdig (BSD-2-Clause), PDFsharp / MigraDoc 6.2 (MIT), Microsoft.ML.OnnxRuntime (MIT), Dapper (Apache-2.0), Microsoft.Data.Sqlite (MIT),
 Microsoft.Extensions.* (MIT), ModelContextProtocol (MIT),
-CommunityToolkit.Mvvm (MIT), xUnit (Apache-2.0).
+CommunityToolkit.Mvvm (MIT), H.NotifyIcon.Wpf (MIT), xUnit (Apache-2.0).

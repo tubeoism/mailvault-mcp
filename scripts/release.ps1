@@ -27,9 +27,17 @@ Set-Location (Split-Path $PSScriptRoot -Parent)
 
 function Invoke-GitQuiet([string[]]$GitArgs) {
     $ErrorActionPreference = 'Continue'   # Windows PowerShell 5.1 turns native stderr into errors otherwise
-    $out = & git.exe @GitArgs 2>$null
+    # git writes UTF-8; PowerShell decodes native output with the console code page (e.g. 437), which would garble
+    # non-ASCII commit subjects in CHANGELOG.md.
+    $saved = [Console]::OutputEncoding
+    [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+    try { $out = & git.exe @GitArgs 2>$null } finally { [Console]::OutputEncoding = $saved }
     if ($LASTEXITCODE -ne 0) { return $null }
     return $out
+}
+
+if ((Invoke-GitQuiet @('rev-parse', '--is-inside-work-tree')) -ne 'true') {
+    throw 'git is not available or this folder is not a git work tree.'
 }
 
 if (-not $DryRun -and (Invoke-GitQuiet @('status', '--porcelain'))) {
@@ -56,6 +64,7 @@ if ($raw) {
 
 if (-not $lastTag) {
     $next = $current
+    if ($Bump -ne 'auto') { Write-Warning "No vX.Y.Z tag yet: '$Bump' is ignored and VERSION $current is released as-is." }
     $reason = 'first release (no vX.Y.Z tag yet) — releasing VERSION as-is'
 } else {
     if ($commits.Count -eq 0) { Write-Host "Nothing to release: no commits since $lastTag."; exit 0 }
@@ -75,6 +84,10 @@ if (-not $lastTag) {
 }
 
 Write-Host "Mail Vault MCP: $current -> $next ($reason)"
+# Check before writing anything: otherwise the release commit is made and only 'git tag' fails.
+if (-not $NoTag -and (Invoke-GitQuiet @('rev-parse', '-q', '--verify', "refs/tags/v$next"))) {
+    throw "Tag v$next already exists. Bump VERSION or delete the tag first."
+}
 
 # ---- CHANGELOG.md section ----
 $groups = [ordered]@{ 'Features' = @(); 'Fixes' = @(); 'Other changes' = @() }
@@ -98,6 +111,7 @@ $existing = if (Test-Path CHANGELOG.md) { [IO.File]::ReadAllText((Join-Path $PWD
 [IO.File]::WriteAllText((Join-Path $PWD 'CHANGELOG.md'), ($header + "`n" + ($section -join "`n") + "`n" + $existing).TrimEnd() + "`n", $utf8)
 
 & git.exe add VERSION CHANGELOG.md
+if ($LASTEXITCODE -ne 0) { throw 'git add failed.' }
 & git.exe commit -q -m "chore(release): v$next"
 if ($LASTEXITCODE -ne 0) { throw 'git commit failed.' }
 if (-not $NoTag) {

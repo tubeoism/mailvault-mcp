@@ -50,8 +50,15 @@ public sealed class HoldService(Repository repo)
 
     public HoldInfo Require(long id) => Get(id) ?? throw new ArgumentException($"Hold {id} not found.");
 
-    /// <summary>Adds emails and/or whole threads (their current emails, and any that join them later).</summary>
-    public HoldChange Add(long holdId, IReadOnlyCollection<long>? emailIds, IReadOnlyCollection<long>? threadIds, string? note)
+    /// <summary>
+    /// Adds emails and/or whole threads. With the setting <c>holds.thread_scope</c> = all (default) a thread is held with its
+    /// current emails and any that join it later; with <c>keep</c> only its emails decided KEEP (or not decided yet) are held,
+    /// one by one, at the time they are added.
+    /// </summary>
+    public HoldChange Add(long holdId, IReadOnlyCollection<long>? emailIds, IReadOnlyCollection<long>? threadIds, string? note) =>
+        Add(holdId, emailIds, threadIds, note, Setup.WorkspaceSettings.Get(repo, Setup.WorkspaceSettings.HoldThreadScope) == "keep");
+
+    public HoldChange Add(long holdId, IReadOnlyCollection<long>? emailIds, IReadOnlyCollection<long>? threadIds, string? note, bool keepOnly)
     {
         var hold = Require(holdId);
         if (!hold.IsOpen) throw new InvalidOperationException($"Hold '{hold.Name}' was released; create a new one.");
@@ -64,6 +71,18 @@ public sealed class HoldService(Repository repo)
         foreach (var t in threadIds ?? [])
         {
             if (c.ExecuteScalar<int>("SELECT COUNT(*) FROM threads WHERE id=@t", new { t }, tx) == 0) { notFound.Add(t); continue; }
+            if (keepOnly)
+            {
+                // Final decision = manual > rule > AI; emails not decided yet are held too (preserving is the safe side).
+                var added = c.Execute("""
+                    INSERT OR IGNORE INTO hold_items(hold_id, kind, email_id, thread_id, added_by, added_utc, note)
+                    SELECT @holdId, 'email', e.id, e.thread_id, @by, @now, @note FROM emails e LEFT JOIN assessments a ON a.email_id = e.id
+                    WHERE e.thread_id=@t AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition, 0) = 0
+                    """, new { holdId, t, by = Repository.Actor, now, note = Blank(note) }, tx);
+                if (added == 0) already++; else threads++;
+                emails += added;
+                continue;
+            }
             var n = c.Execute("""
                 INSERT OR IGNORE INTO hold_items(hold_id, kind, thread_id, added_by, added_utc, note) VALUES(@holdId, 'thread', @t, @by, @now, @note)
                 """, new { holdId, t, by = Repository.Actor, now, note = Blank(note) }, tx);
@@ -84,7 +103,8 @@ public sealed class HoldService(Repository repo)
             if (n == 0) already++; else emails++;
         }
         Repository.Audit(c, tx, "hold.add", "hold", holdId.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            $"emails {string.Join(',', emailIds ?? [])} threads {string.Join(',', threadIds ?? [])}" + (note is null ? "" : $" — {note}"));
+            $"emails {string.Join(',', emailIds ?? [])} threads {string.Join(',', threadIds ?? [])}" + (keepOnly && threadIds is { Count: > 0 } ? " (KEEP emails only)" : "")
+            + (note is null ? "" : $" — {note}"));
         tx.Commit();
         return new HoldChange(holdId, emails, threads, already, notFound);
     }
@@ -118,6 +138,46 @@ public sealed class HoldService(Repository repo)
                 new { now = DateTime.UtcNow, by = Repository.Actor, reason = reason.Trim(), holdId });
         repo.RecordAudit("hold.release", "hold", holdId.ToString(System.Globalization.CultureInfo.InvariantCulture), reason.Trim());
         return Require(holdId);
+    }
+
+    /// <summary>
+    /// Deletes a hold that was released, with its items, for good. The audit log keeps a snapshot (name, matter, dates,
+    /// counts). An open hold cannot be deleted: release it first, so nothing loses its protection by accident.
+    /// </summary>
+    public HoldInfo Delete(long holdId, string reason)
+    {
+        var hold = Require(holdId);
+        if (hold.IsOpen) throw new InvalidOperationException($"Hold '{hold.Name}' is still open: release it before deleting it.");
+        if (string.IsNullOrWhiteSpace(reason)) throw new ArgumentException("Give a reason for deleting the hold (audited).");
+        using var c = repo.Db.Open();
+        using var tx = c.BeginTransaction();
+        c.Execute("DELETE FROM hold_items WHERE hold_id=@holdId", new { holdId }, tx);
+        c.Execute("DELETE FROM holds WHERE id=@holdId", new { holdId }, tx);
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        Repository.Audit(c, tx, "hold.delete", "hold", holdId.ToString(inv),
+            $"'{hold.Name}'" + (hold.Matter is null ? "" : $" ({hold.Matter})")
+            + $"; created {hold.CreatedUtc.ToString("u", inv)} by {hold.CreatedBy}; released {hold.ReleasedUtc?.ToString("u", inv)} by {hold.ReleasedBy}"
+            + $" — {hold.ReleaseReason}; {hold.Emails} email(s), {hold.Threads} thread(s) — {reason.Trim()}");
+        tx.Commit();
+        return hold;
+    }
+
+    /// <summary>The open holds covering any email of the thread, or the thread itself (names, for a badge).</summary>
+    public IReadOnlyList<string> OpenHoldsFor(long threadId)
+    {
+        using var c = repo.Db.Open();
+        return c.Query<string>("""
+            SELECT DISTINCT h.name FROM holds h JOIN hold_items x ON x.hold_id = h.id
+            WHERE h.released_utc IS NULL AND (x.thread_id = @threadId OR x.email_id IN (SELECT id FROM emails WHERE thread_id = @threadId))
+            ORDER BY h.name
+            """, new { threadId }).ToList();
+    }
+
+    /// <summary>Emails of the thread held by an open hold (directly or through the whole thread).</summary>
+    public IReadOnlySet<long> HeldEmailsOfThread(long threadId)
+    {
+        using var c = repo.Db.Open();
+        return c.Query<long>($"SELECT e.id FROM emails e WHERE e.thread_id = @threadId AND {Repository.HeldSql}", new { threadId }).ToHashSet();
     }
 
     /// <summary>Every email the hold covers (directly or through a held thread), oldest first.</summary>

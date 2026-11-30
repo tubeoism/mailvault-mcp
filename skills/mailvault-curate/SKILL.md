@@ -64,6 +64,10 @@ Lỗi trước đó: `retry_failed` đưa các luồng lỗi về hàng đợi.
 Lượt này rút ra từ mỗi luồng còn email GIỮ: vấn đề, cách xử lý, kết quả, chủ đề, mảng dịch vụ và các sự kiện có trích dẫn
 (quyết định, cam kết, thời hạn, phí, lập trường, căn cứ pháp lý, sản phẩm bàn giao, dấu hiệu tranh chấp). Đây là nền cho
 `find_precedents`, `get_timeline` và hồ sơ (**mailvault-profile**).
+- **Gộp với chấm điểm** (thiết lập `ai.combine_insights`, mặc định bật): khi `INSTRUCTIONS` của `claim_threads` có phần
+  `INSIGHT`, viết luôn trường `Insight` trong `submit_analysis` cho luồng có email GIỮ — mỗi luồng chỉ đọc một lần. Bỏ trống
+  với luồng toàn XÓA, cập nhật tăng dần (INCREMENTAL UPDATE) hoặc prompt bị cắt (TRUNCATED). Insight sai không làm mất điểm:
+  phản hồi báo `Insight NOT saved` và luồng chờ lượt insight riêng bên dưới. Lượt riêng vẫn cần cho luồng chấm trước đây.
 - Nên có danh sách mảng dịch vụ trước (`list_service_lines`; nếu trống, đề nghị thiết lập — skill onboarding bước service_lines).
 - `claim_insights` (`count` 3–5; lọc `client` hoặc `group` để ưu tiên; lô vừa `maxChars`, mặc định 50 000 ký tự) → đọc
   `Instructions` → với mỗi luồng gọi `submit_insights`.

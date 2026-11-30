@@ -138,8 +138,9 @@ internal sealed class MailVaultTools(McpContext ctx)
 
     [McpServerTool(Name = "search_emails", ReadOnly = true), Description("List individual emails by sender, participant domain and date range (text = simple contains on subject/body, newest first). For ranked full-text search use `search`. Returns email and thread ids with a snippet.")]
     public string SearchEmails(string? text = null, string? sender = null, string? domain = null,
-        [Description("yyyy-MM-dd")] string? from = null, [Description("yyyy-MM-dd")] string? to = null, int limit = 50, int offset = 0, CancellationToken ct = default)
-        => McpContext.Run(() => Ops.SearchEmails(text, sender, domain, from, to, limit, offset), ct);
+        [Description("yyyy-MM-dd")] string? from = null, [Description("yyyy-MM-dd")] string? to = null, int limit = 50, int offset = 0,
+        [Description("A recipient (To/Cc/Bcc) name, address or domain contains this.")] string? recipient = null, CancellationToken ct = default)
+        => McpContext.Run(() => Ops.SearchEmails(text, sender, domain, from, to, limit, offset, recipient), ct);
 
     [McpServerTool(Name = "get_audit_log", ReadOnly = true), Description("Latest recorded changes: manual KEEP/DELETE, purges, rule changes, manual classifications, threshold changes.")]
     public string GetAuditLog([Description("Entries (1-1000).")] int limit = 100) => McpContext.Run(() => Ops.AuditLog(limit));
@@ -284,7 +285,7 @@ internal sealed class MailVaultTools(McpContext ctx)
 
     // ------------------------------------------------------------------ jobs
     [McpServerTool(Name = "start_scan"),
-     Description("Background job: read .pst files (read-only) into the workspace store, then rebuild threads and classify. Default: the workspace source list (folders searched with sub-folders, single files; unticked entries skipped), set in the desktop app (Sources & scan). Only new mail is read on a rescan. Returns a job id for get_job.")]
+     Description("Background job: read .pst, .ost and .mbox files (read-only) into the workspace store, then rebuild threads and classify. Default: the workspace source list (folders searched with sub-folders, single files; unticked entries skipped), set in the desktop app (Import data). Only new mail is read on a rescan. Returns a job id for get_job.")]
     public string StartScan([Description("Specific .pst/.ost files or folders, searched with sub-folders (default: the source list).")] string[]? paths = null,
         [Description("Skip files whose name contains this (e.g. Calendar).")] string? exclude = null)
         => McpContext.Run(() => Ops.StartScan(ctx.Jobs, ctx.Sources, ctx.SourceFolder, paths, exclude));
@@ -298,16 +299,23 @@ internal sealed class MailVaultTools(McpContext ctx)
     public string StartVerify(bool live = true, bool checkFiles = true) => McpContext.Run(() => Ops.StartVerify(ctx.Jobs, ctx.Sources, live, checkFiles));
 
     [McpServerTool(Name = "start_export"),
-     Description("Background job: export KEEP emails into folders (CLIENT/<client>/<project|Chung>, PROJECT/<project>, INTERNAL/<topic>) with Thread_Digest.md, plus Email_Catalog.xlsx and Disposition_Audit_Log.xlsx.")]
+     Description("Background job: export KEEP emails into folders (CLIENT/<client>/<project|Chung>, PROJECT/<project>, INTERNAL/<topic>) with Thread_Digest.md, plus Email_Catalog.xlsx and Disposition_Audit_Log.xlsx. scope limits folders and reports to branches of the classification tree.")]
     public string StartExport([Description("Output folder (default: workspace Output).")] string? outputFolder = null,
-        bool includePending = false, bool extractAttachments = true)
-        => McpContext.Run(() => Ops.StartExport(ctx.Jobs, outputFolder, includePending, extractAttachments));
+        bool includePending = false, bool extractAttachments = true,
+        [Description("Branches to export, ';'-separated: GROUP[/client|project|topic[/project]], e.g. \"CLIENT/Acme;INTERNAL/HR\". Default: everything.")] string? scope = null)
+        => McpContext.Run(() => Ops.StartExport(ctx.Jobs, outputFolder, includePending, extractAttachments, scope));
 
     [McpServerTool(Name = "start_export_pst"),
      Description("Background job: pack KEEP emails into new PST files, one per group (…_KhachHang.pst, …_DuAn.pst, …_NoiBo.pst) with client/project/topic folders.")]
     public string StartExportPst([Description("Base .pst path (default: workspace Output\\MailVault_Keep_<time>.pst).")] string? path = null,
         bool includePending = false)
         => McpContext.Run(() => Ops.StartExportPst(ctx.Jobs, path, includePending));
+
+    [McpServerTool(Name = "start_export_mbox"),
+     Description("Background job: write KEEP emails as standard mbox files (mboxrd) for Thunderbird, Apple Mail or Gmail-style tools — one folder per group and one .mbox file per client / project / topic, in an empty folder.")]
+    public string StartExportMbox([Description("Empty output folder (default: workspace Output\\MailVault_Keep_<time>_mbox).")] string? folder = null,
+        bool includePending = false)
+        => McpContext.Run(() => Ops.StartExportMbox(ctx.Jobs, folder, includePending));
 
     [McpServerTool(Name = "get_job", ReadOnly = true),
      Description("Status of a job: Running/Succeeded/Failed/Cancelled, stage, done/total, detail, result or error. wait_seconds (1-50) blocks until the job ends or that time passes — call it again while Status is Running; never wait with sleep commands.")]
@@ -404,17 +412,19 @@ internal sealed class KnowledgeTools(McpContext ctx)
         [Description("relevance (default), newest or oldest.")] string? sort = null,
         [Description("Page size (1-200).")] int limit = 20,
         [Description("Rows to skip.")] int offset = 0,
-        [Description("threads only: auto (default: keywords + meaning when available), keyword, semantic or hybrid.")] string? mode = null, CancellationToken ct = default)
-        => McpContext.Run(() => Ops.Search(query, scope, group, client, project, from, to, sender, domain, hasAttachments, includeCold, sort, limit, offset, mode), ct);
+        [Description("threads only: auto (default: keywords + meaning when available), keyword, semantic or hybrid.")] string? mode = null,
+        [Description("A recipient (To/Cc/Bcc) name, address or domain contains this.")] string? recipient = null, CancellationToken ct = default)
+        => McpContext.Run(() => Ops.Search(query, scope, group, client, project, from, to, sender, domain, hasAttachments, includeCold, sort, limit, offset, mode, recipient), ct);
 
     [McpServerTool(Name = "semantic_status", ReadOnly = true),
-     Description("Search by meaning: whether a local embedding model is configured and loads (setting semantic.model_dir), which model, and how many threads have a meaning vector.")]
+     Description("Search by meaning: whether the local embedding model (shipped with the app, or the folder in setting semantic.model_dir) loads, which model, and how many threads have a meaning vector.")]
     public string SemanticStatus() => McpContext.Run(() => Ops.SemanticStatus());
 
     [McpServerTool(Name = "start_embed"),
-     Description("Background job: compute meaning vectors (local model, nothing leaves the computer) for threads without one or whose summary changed; threads fully in the cold tier are skipped. max limits one run. Returns a job id for get_job.")]
-    public string StartEmbed([Description("Stop after this many threads (default: all).")] int? max = null)
-        => McpContext.Run(() => Ops.StartEmbed(ctx.Jobs, max));
+     Description("Background job: compute meaning vectors (local model, nothing leaves the computer) for threads without one or whose summary changed; threads fully in the cold tier are skipped unless includeDeleted=true. max limits one run. Returns a job id for get_job.")]
+    public string StartEmbed([Description("Stop after this many threads (default: all).")] int? max = null,
+        [Description("Also compute vectors for threads whose emails are all DELETE (only found with include_cold). Default false.")] bool includeDeleted = false)
+        => McpContext.Run(() => Ops.StartEmbed(ctx.Jobs, max, includeDeleted));
 
     [McpServerTool(Name = "get_email", ReadOnly = true),
      Description("One email in full: Message-ID, date, from/to/cc, subject, Outlook folder, attachment names, body (with the quoted earlier messages unless include_quoted=false), its thread and classification, AI score/decision, and the source .pst file(s), folder and item key it was read from.")]
@@ -509,8 +519,9 @@ internal sealed class KnowledgeTools(McpContext ctx)
     public string GetProfile(string kind, string name) => McpContext.Run(() => Ops.GetProfile(kind, name));
 
     [McpServerTool(Name = "export_profile"),
-     Description("Write a saved profile as a Markdown file (default folder: workspace Output\\Profiles). Returns the path.")]
-    public string ExportProfile(string kind, string name, string? folder = null) => McpContext.Run(() => new { Path = Ops.ExportProfile(kind, name, folder) });
+     Description("Write a saved profile as a Markdown file or a formatted PDF (default folder: workspace Output\\Profiles). Returns the path.")]
+    public string ExportProfile(string kind, string name, string? folder = null,
+        [Description("md (default) or pdf.")] string? format = null) => McpContext.Run(() => new { Path = Ops.ExportProfile(kind, name, folder, format) });
 
     [McpServerTool(Name = "get_attachment_text", ReadOnly = true),
      Description("Attachments of an email. Without ordinal: each attachment's name, type, size and text status (ok, empty = no text layer/no OCR, unsupported, too_large, failed, pending = not read yet). With ordinal (the #A<n> of a citation): the attachment's extracted text.")]
@@ -563,6 +574,11 @@ internal sealed class EvidenceTools(McpContext ctx)
      Description("Two-phase: release a hold when its matter is closed, after which its emails may be purged again. First call without confirm_token previews; call again with the same reason and the token only after the user explicitly approved. The hold's history is kept.")]
     public string ReleaseHold(long holdId, string reason, string? confirmToken = null)
         => McpContext.Run(() => Ops.ReleaseHold(holdId, reason, confirmToken));
+
+    [McpServerTool(Name = "delete_hold", Destructive = true),
+     Description("Two-phase: delete a RELEASED hold and its item list for good (an open hold must be released first). First call without confirm_token previews; call again with the same reason and the token only after the user explicitly approved. A snapshot stays in the audit log; exported evidence packs are not touched.")]
+    public string DeleteHold(long holdId, string reason, string? confirmToken = null)
+        => McpContext.Run(() => Ops.DeleteHold(holdId, reason, confirmToken));
 
     [McpServerTool(Name = "start_evidence_export"),
      Description("Background job: build an evidence pack for a hold and/or emails — byte-identical .eml copies, manifest.json/.csv (SHA-256, Message-ID, date, from/to, subject, attachments, source .pst/folder/item for each email), chain_of_custody.txt and the manifest's own SHA-256. Default folder: workspace Output\\Evidence. Returns a job id for get_job.")]

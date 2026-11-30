@@ -21,6 +21,8 @@ public sealed class AppSettings
     public ThemeMode Theme { get; set; } = ThemeMode.System;
     /// <summary>Register the MCP server in read-only mode (the AI can look things up but not change anything).</summary>
     public bool McpReadOnly { get; set; }
+    /// <summary>Closing or minimising the window keeps the app running in the notification area (tray).</summary>
+    public bool MinimizeToTray { get; set; }
 
     /// <summary>True when no settings file existed (first start on this computer): the app asks for the workspace folder.</summary>
     [System.Text.Json.Serialization.JsonIgnore]

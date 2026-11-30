@@ -20,7 +20,7 @@ public sealed partial class WorkspaceOperations
     /// <summary>Ranked search for emails or threads; see <see cref="SearchQuery"/> for the query syntax.</summary>
     public ToolResult Search(string query, string? scope = null, string? group = null, string? client = null, string? project = null,
         string? from = null, string? to = null, string? sender = null, string? domain = null, bool? hasAttachments = null,
-        bool includeCold = false, string? sort = null, int limit = 20, int offset = 0, string? mode = null)
+        bool includeCold = false, string? sort = null, int limit = 20, int offset = 0, string? mode = null, string? recipient = null)
     {
         var m = mode?.Trim().ToLowerInvariant() switch
         {
@@ -29,7 +29,7 @@ public sealed partial class WorkspaceOperations
             _ => throw new ArgumentException("mode must be auto, keyword, semantic or hybrid."),
         };
         var filters = new SearchFilters(ParseGroupFilter(group), client, project, SearchService.ParseDay(from), EndOfPeriod(to),
-            sender, domain, hasAttachments, includeCold);
+            sender, domain, hasAttachments, includeCold, recipient);
         var s = sort?.Trim().ToLowerInvariant() switch
         {
             null or "" or "relevance" => SearchSort.Relevance,
@@ -51,7 +51,7 @@ public sealed partial class WorkspaceOperations
                 if (useMeaning)
                 {
                     var sem = Semantic.SemanticService.ForWorkspace(repo);
-                    if (!sem.Ready) throw new InvalidOperationException(Semantic.SemanticService.Configured(repo).Problem + " Use mode=keyword, or set semantic.model_dir.");
+                    if (!sem.Ready) throw new InvalidOperationException(Semantic.SemanticService.Configured(repo).Problem + " Use mode=keyword.");
                     var hp = sem.SearchThreads(query, filters, keyword: m is not ("semantic" or "meaning"), semantic: true, limit, offset);
                     (page, total, shown, complete, citations) = (hp, hp.Total, hp.Items.Count, hp.IndexComplete, hp.Items.Select(i => i.Thread.Citation).ToList());
                     break;

@@ -14,6 +14,9 @@ public static class Loc
     public static readonly string[] Supported = ["vi", "en"];
     public static string Language { get; private set; } = "vi";
 
+    /// <summary>Culture of the app language (vi-VN: 20.138 and dd/MM/yyyy; en-US: 20,138), used for every formatted text.</summary>
+    public static CultureInfo Culture { get; private set; } = CultureInfo.GetCultureInfo("vi-VN");
+
     public static void Load(string? language)
     {
         Language = Supported.Contains(language) ? language! : "vi";
@@ -23,7 +26,7 @@ public static class Loc
         };
         Application.Current.Resources.MergedDictionaries.Add(dict);
 
-        var culture = CultureInfo.GetCultureInfo(Language == "vi" ? "vi-VN" : "en-US");
+        var culture = Culture = CultureInfo.GetCultureInfo(Language == "vi" ? "vi-VN" : "en-US");
         CultureInfo.DefaultThreadCurrentCulture = culture;
         CultureInfo.DefaultThreadCurrentUICulture = culture;
         CultureInfo.CurrentCulture = culture;
@@ -36,5 +39,5 @@ public static class Loc
 
     public static string T(string key) => Application.Current?.TryFindResource(key) as string ?? key;
 
-    public static string F(string key, params object?[] args) => string.Format(CultureInfo.CurrentCulture, T(key), args);
+    public static string F(string key, params object?[] args) => string.Format(Culture, T(key), args);
 }

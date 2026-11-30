@@ -130,7 +130,7 @@ public sealed partial class SourceListViewModel : ObservableObject
     [RelayCommand]
     private void AddFiles()
     {
-        var files = _ui.OpenFiles(Loc.T("Sources.AddFilesTitle"), Loc.T("Sources.FileFilter") + "|*.pst;*.ost");
+        var files = _ui.OpenFiles(Loc.T("Sources.AddFilesTitle"), Loc.T("Sources.FileFilter") + "|*.pst;*.ost;*.mbox");
         if (files.Count > 0) Add(files);
     }
 

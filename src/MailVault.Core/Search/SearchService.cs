@@ -10,9 +10,30 @@ public enum SearchScope { Emails, Threads }
 public enum SearchSort { Relevance, Newest, Oldest }
 
 /// <summary>Filters that narrow a full-text search. Dates are inclusive days (UTC).</summary>
+/// <param name="Sender">Part of the sender's name or address (a domain works too).</param>
+/// <param name="Recipient">Part of a recipient's name or address in To/Cc/Bcc (a domain works too).</param>
+/// <param name="Clients">Exact client names (any of them); with <paramref name="ClientUnlabeled"/> also threads without a client.</param>
+/// <param name="Projects">Exact project names (any of them); with <paramref name="ProjectUnlabeled"/> also threads without a project.</param>
 public sealed record SearchFilters(
     ThreadGroup? Group = null, string? Client = null, string? Project = null, DateTime? From = null, DateTime? To = null,
-    string? Sender = null, string? Domain = null, bool? HasAttachments = null, bool IncludeCold = false);
+    string? Sender = null, string? Domain = null, bool? HasAttachments = null, bool IncludeCold = false,
+    string? Recipient = null, IReadOnlyList<string>? Clients = null, bool ClientUnlabeled = false,
+    IReadOnlyList<string>? Projects = null, bool ProjectUnlabeled = false)
+{
+    /// <summary>True when a filter on people (sender, recipient, domain) is set.</summary>
+    public bool HasPeople => !string.IsNullOrWhiteSpace(Sender) || !string.IsNullOrWhiteSpace(Recipient) || !string.IsNullOrWhiteSpace(Domain);
+
+    /// <summary>True when any filter narrows the result, so a search without words is still meaningful.</summary>
+    public bool Narrows => HasPeople || Group is not null || !string.IsNullOrWhiteSpace(Client) || !string.IsNullOrWhiteSpace(Project)
+                           || Clients is { Count: > 0 } || ClientUnlabeled || Projects is { Count: > 0 } || ProjectUnlabeled
+                           || From is not null || To is not null || HasAttachments is not null;
+
+    /// <summary>The same filters without the thread labels (group, client, project).</summary>
+    internal SearchFilters WithoutThread() => this with
+    {
+        Group = null, Client = null, Project = null, Clients = null, ClientUnlabeled = false, Projects = null, ProjectUnlabeled = false,
+    };
+}
 
 /// <param name="Citation">How to cite it in an answer: E&lt;email id&gt;/T&lt;thread id&gt;.</param>
 /// <param name="Snippet">Matching passage; the matched words are wrapped in [ ].</param>
@@ -121,7 +142,7 @@ public sealed class SearchService(Repository repo)
         using var perfScope = Diagnostics.Perf.Measure("SearchService.SearchThreads");
         var fts = SearchQuery.Build(query);
         var f = filters ?? new SearchFilters();
-        var (emailWhere, p) = EmailFilters(f with { Group = null, Client = null, Project = null });
+        var (emailWhere, p) = EmailFilters(f.WithoutThread());
         var threadWhere = ThreadFilters(f, p);
         p.Add("q", fts);
         p.Add("limit", Math.Clamp(limit, 1, MaxPage));
@@ -178,6 +199,68 @@ public sealed class SearchService(Repository repo)
         var items = page.Select(r => new ThreadSearchHit($"T{r.Id}", r.Id, r.Subject, Clean(snippets.GetValueOrDefault(r.Id)), GroupText(r.Grp),
             r.Client, r.Project, r.Topic, r.First, r.Last, r.Emails, r.Matches, r.Analysed)).ToList();
         return new SearchPage<ThreadSearchHit>(fts, total, Math.Max(0, offset), items, IndexComplete);
+    }
+
+    /// <summary>
+    /// Emails that pass <paramref name="filters"/> without any words (e.g. everything from a sender or for some clients),
+    /// newest or oldest first. Reads the covering people index (v17); only the page's rows are read in full.
+    /// </summary>
+    public SearchPage<EmailSearchHit> BrowseEmails(SearchFilters filters, SearchSort sort = SearchSort.Newest, int limit = 20, int offset = 0)
+    {
+        using var perfScope = Diagnostics.Perf.Measure("SearchService.BrowseEmails");
+        var (where, p) = BrowseEmailWhere(filters);
+        p.Add("limit", Math.Clamp(limit, 1, MaxPage));
+        p.Add("offset", Math.Max(0, offset));
+        var order = sort == SearchSort.Oldest ? "e.sent_utc, e.id" : "e.sent_utc DESC, e.id DESC";
+        var from = "FROM emails e INDEXED BY ix_emails_people"
+                   + (UsesThread(filters) ? " LEFT JOIN threads t ON t.id = e.thread_id" : "")
+                   + $" LEFT JOIN {AssessFast} ON a.email_id = e.id";
+        using var c = repo.Db.Open();
+        var total = c.ExecuteScalar<int>($"SELECT COUNT(*) {from} WHERE {where}", p);
+        var page = c.Query<long>($"SELECT e.id {from} WHERE {where} ORDER BY {order} LIMIT @limit OFFSET @offset", p).ToList();
+        if (page.Count == 0) return new SearchPage<EmailSearchHit>("", total, Math.Max(0, offset), [], IndexComplete);
+        var rows = c.Query<EmailRow>("""
+            SELECT e.id, e.thread_id, e.sent_utc AS sent, e.sender_name, e.sender_address, e.subject, e.attachment_count,
+                   substr(e.body_delta, 1, 240) AS snippet, t."group" AS grp, t.client_name AS client, t.project_name AS project,
+                   t.internal_topic AS topic, a.retention_score AS score, COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition) AS disp
+            FROM emails e LEFT JOIN threads t ON t.id = e.thread_id LEFT JOIN assessments a ON a.email_id = e.id
+            WHERE e.id IN @ids
+            """, new { ids = page }).ToDictionary(r => r.Id);
+        var items = page.Where(rows.ContainsKey).Select(id => rows[id].ToHit()).ToList();
+        return new SearchPage<EmailSearchHit>("", total, Math.Max(0, offset), items, IndexComplete);
+    }
+
+    /// <summary>Threads that pass <paramref name="filters"/> without any words, newest or oldest first.</summary>
+    public SearchPage<ThreadSearchHit> BrowseThreads(SearchFilters filters, SearchSort sort = SearchSort.Newest, int limit = 20, int offset = 0)
+    {
+        using var perfScope = Diagnostics.Perf.Measure("SearchService.BrowseThreads");
+        var p = new DynamicParameters();
+        var where = ThreadFilters(filters, p);
+        p.Add("limit", Math.Clamp(limit, 1, MaxPage));
+        p.Add("offset", Math.Max(0, offset));
+        var order = sort == SearchSort.Oldest ? "t.first_sent_utc, t.id" : "t.last_sent_utc DESC, t.id DESC";
+        using var c = repo.Db.Open();
+        var total = c.ExecuteScalar<int>($"SELECT COUNT(*) FROM threads t WHERE {where}", p);
+        var rows = c.Query<ThreadRow>($"""
+            SELECT t.id, t.subject, t."group" AS grp, t.client_name AS client, t.project_name AS project, t.internal_topic AS topic,
+                   t.first_sent_utc AS first, t.last_sent_utc AS last, t.email_count AS emails, 0 AS matches,
+                   (t.problem_context IS NOT NULL) AS analysed
+            FROM threads t WHERE {where} ORDER BY {order} LIMIT @limit OFFSET @offset
+            """, p).ToList();
+        var summaries = rows.Count == 0 ? new Dictionary<long, string>()
+            : c.Query<(long Id, string? Text)>("SELECT id, substr(problem_context, 1, 240) FROM threads WHERE id IN @ids",
+                new { ids = rows.Select(r => r.Id).ToList() }).ToDictionary(x => x.Id, x => x.Text ?? "");
+        var items = rows.Select(r => new ThreadSearchHit($"T{r.Id}", r.Id, r.Subject, Clean(summaries.GetValueOrDefault(r.Id)), GroupText(r.Grp),
+            r.Client, r.Project, r.Topic, r.First, r.Last, r.Emails, 0, r.Analysed)).ToList();
+        return new SearchPage<ThreadSearchHit>("", total, Math.Max(0, offset), items, IndexComplete);
+    }
+
+    /// <summary>Like <see cref="EmailFilters"/>, but for a scan of ix_emails_people itself: people conditions inline.</summary>
+    private static (string Where, DynamicParameters P) BrowseEmailWhere(SearchFilters f)
+    {
+        var (where, p) = EmailFilters(f with { Sender = null, Recipient = null, Domain = null });
+        if (f.HasPeople) where += " AND " + PeopleWhere(f, p, "e");
+        return (where, p);
     }
 
     /// <summary>Attachments whose text matches (PDF, Word, Excel, PowerPoint, text…), one row per attachment of a live email.</summary>
@@ -242,7 +325,8 @@ public sealed class SearchService(Repository repo)
 
     /// <summary>True when <see cref="EmailFilters"/> refers to the thread (t.*), so the query must join threads.</summary>
     private static bool UsesThread(SearchFilters f) =>
-        f.Group is not null || !string.IsNullOrWhiteSpace(f.Client) || !string.IsNullOrWhiteSpace(f.Project);
+        f.Group is not null || !string.IsNullOrWhiteSpace(f.Client) || !string.IsNullOrWhiteSpace(f.Project)
+        || f.Clients is { Count: > 0 } || f.ClientUnlabeled || f.Projects is { Count: > 0 } || f.ProjectUnlabeled;
 
     private static (string Where, DynamicParameters P) EmailFilters(SearchFilters f)
     {
@@ -252,16 +336,50 @@ public sealed class SearchService(Repository repo)
         if (f.Group is { } g) { w.Add("t.\"group\" = @g"); p.Add("g", (int)g); }
         if (!string.IsNullOrWhiteSpace(f.Client)) { w.Add("t.client_name LIKE @client"); p.Add("client", Like(f.Client)); }
         if (!string.IsNullOrWhiteSpace(f.Project)) { w.Add("t.project_name LIKE @project"); p.Add("project", Like(f.Project)); }
+        LabelFilters(f, w, p);
         if (f.From is { } from) { w.Add("e.sent_utc >= @from"); p.Add("from", from); }
         if (f.To is { } to) { w.Add("e.sent_utc < @to"); p.Add("to", to.AddDays(1)); }
-        if (!string.IsNullOrWhiteSpace(f.Sender)) { w.Add("(e.sender_address LIKE @sender OR e.sender_name LIKE @sender)"); p.Add("sender", Like(f.Sender)); }
-        if (!string.IsNullOrWhiteSpace(f.Domain))
-        {
-            w.Add("(e.sender_address LIKE @dom OR e.to_list LIKE @dom OR e.cc_list LIKE @dom)");
-            p.Add("dom", Like(f.Domain.Trim().TrimStart('@')));
-        }
+        // People filters read the covering people index (v17) by id, never the email rows (bodies).
+        if (f.HasPeople) w.Add($"e.id IN (SELECT pe.id FROM emails pe INDEXED BY ix_emails_people WHERE pe.purged = 0 AND {PeopleWhere(f, p, "pe")})");
         if (f.HasAttachments is { } att) w.Add(att ? "e.attachment_count > 0" : "e.attachment_count = 0");
         return (string.Join(" AND ", w), p);
+    }
+
+    /// <summary>Sender / recipient / domain conditions on the emails aliased <paramref name="a"/> (columns of ix_emails_people).</summary>
+    private static string PeopleWhere(SearchFilters f, DynamicParameters p, string a)
+    {
+        var w = new List<string>();
+        if (!string.IsNullOrWhiteSpace(f.Sender))
+        {
+            w.Add($"({a}.sender_address LIKE @sender OR {a}.sender_name LIKE @sender)");
+            p.Add("sender", Like(f.Sender.Trim().TrimStart('@')));
+        }
+        if (!string.IsNullOrWhiteSpace(f.Recipient))
+        {
+            w.Add($"({a}.to_list LIKE @rcpt OR {a}.cc_list LIKE @rcpt OR {a}.bcc_list LIKE @rcpt)");
+            p.Add("rcpt", Like(f.Recipient.Trim().TrimStart('@')));
+        }
+        if (!string.IsNullOrWhiteSpace(f.Domain))
+        {
+            w.Add($"({a}.sender_address LIKE @dom OR {a}.to_list LIKE @dom OR {a}.cc_list LIKE @dom)");
+            p.Add("dom", Like(f.Domain.Trim().TrimStart('@')));
+        }
+        return w.Count == 0 ? "1 = 1" : string.Join(" AND ", w);
+    }
+
+    /// <summary>Multi-value client / project labels on the thread aliased t; "unlabeled" matches a thread without the label.</summary>
+    private static void LabelFilters(SearchFilters f, List<string> w, DynamicParameters p)
+    {
+        Label("client_name", "clients", f.Clients, f.ClientUnlabeled);
+        Label("project_name", "projects", f.Projects, f.ProjectUnlabeled);
+
+        void Label(string column, string name, IReadOnlyList<string>? values, bool unlabeled)
+        {
+            var parts = new List<string>();
+            if (values is { Count: > 0 }) { parts.Add($"t.{column} IN @{name}"); p.Add(name, values); }
+            if (unlabeled) parts.Add($"(t.{column} IS NULL OR t.{column} = '')");
+            if (parts.Count > 0) w.Add("(" + string.Join(" OR ", parts) + ")");
+        }
     }
 
     /// <summary>The given threads that pass <paramref name="filters"/>, as hits (no snippet), in the order given.</summary>
@@ -288,6 +406,9 @@ public sealed class SearchService(Repository repo)
         if (f.Group is { } g) { w.Add("t.\"group\" = @g"); p.Add("g", (int)g); }
         if (!string.IsNullOrWhiteSpace(f.Client)) { w.Add("t.client_name LIKE @client"); p.Add("client", Like(f.Client)); }
         if (!string.IsNullOrWhiteSpace(f.Project)) { w.Add("t.project_name LIKE @project"); p.Add("project", Like(f.Project)); }
+        LabelFilters(f, w, p);
+        if (f.HasPeople)
+            w.Add($"EXISTS (SELECT 1 FROM emails pt INDEXED BY ix_emails_people WHERE pt.purged = 0 AND pt.thread_id = t.id AND {PeopleWhere(f, p, "pt")})");
         if (f.From is { } from) { w.Add("t.last_sent_utc >= @tfrom"); p.Add("tfrom", from); }
         if (f.To is { } to) { w.Add("t.first_sent_utc < @tto"); p.Add("tto", to.AddDays(1)); }
         if (!f.IncludeCold)

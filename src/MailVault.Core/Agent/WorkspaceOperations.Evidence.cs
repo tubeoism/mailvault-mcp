@@ -69,6 +69,26 @@ public sealed partial class WorkspaceOperations
         return new ToolResult(Holds.Release(holdId, reason));
     }
 
+    /// <summary>Two-phase: without a token only previews deleting a released hold for good.</summary>
+    public ToolResult DeleteHold(long holdId, string reason, string? confirmToken)
+    {
+        var h = Holds.Require(holdId);
+        if (h.IsOpen) throw new InvalidOperationException($"Hold '{h.Name}' is still open: release it first (release_hold), only a released hold can be deleted.");
+        var payload = new { holdId, reason };
+        if (string.IsNullOrWhiteSpace(confirmToken))
+        {
+            if (string.IsNullOrWhiteSpace(reason)) throw new ArgumentException("Give a reason (audited).");
+            var token = Confirmations.Issue("delete_hold", payload);
+            return new ToolResult(new WritePreview("delete_hold", new { h.Id, h.Name, h.Matter, h.ReleasedUtc, h.Emails, h.Threads, Reason = reason },
+                token, (int)Setup.ConfirmTokens.DefaultLifetime.TotalMinutes),
+                [$"Deleting '{h.Name}' removes the hold and its list of items for good; only a snapshot stays in the audit log. Evidence packs already exported are not touched."],
+                ["Show this to the user; only after explicit approval call delete_hold again with the same reason and confirm_token."]);
+        }
+        Confirmations.Redeem(confirmToken, "delete_hold", payload);
+        var deleted = Holds.Delete(holdId, reason);
+        return new ToolResult(new { Deleted = deleted.Id, deleted.Name });
+    }
+
     /// <summary>Background job: evidence pack of a hold and/or emails, in Output\Evidence (or <paramref name="outputFolder"/>).</summary>
     public JobInfo StartEvidenceExport(JobManager jobs, long? holdId, IReadOnlyCollection<long>? emailIds, string? outputFolder, string? label)
     {

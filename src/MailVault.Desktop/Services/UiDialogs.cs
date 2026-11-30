@@ -13,6 +13,8 @@ public interface IUiDialogs
     IReadOnlyList<string> OpenFiles(string title, string filter);
     string? SaveFile(string title, string filter, string defaultName);
     bool Confirm(string title, string message);
+    /// <summary>One of a few options (title + explanation each); null when cancelled.</summary>
+    int? Choose(string title, string message, string okText, IReadOnlyList<(string Title, string Description)> options);
     /// <summary>Non-blocking notification (snackbar).</summary>
     void Info(string title, string message);
     void Error(string title, string message);
@@ -52,6 +54,12 @@ public sealed class UiDialogs(SnackbarMessageQueue snackbar) : IUiDialogs
     public bool Confirm(string title, string message) =>
         MessageBox.Show(Application.Current?.MainWindow!, message, title, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No)
             == MessageBoxResult.Yes;
+
+    public int? Choose(string title, string message, string okText, IReadOnlyList<(string Title, string Description)> options)
+    {
+        var w = new Views.ChoiceWindow(title, message, okText, options) { Owner = Application.Current?.MainWindow };
+        return w.ShowDialog() == true ? w.Chosen : null;
+    }
 
     public void Info(string title, string message) =>
         snackbar.Enqueue(message, Loc.T("Common.Ok"), _ => { }, (object?)null, promote: false, neverConsiderToBeDuplicate: true,

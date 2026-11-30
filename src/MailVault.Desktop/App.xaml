@@ -86,6 +86,11 @@
                 <Setter Property="Height" Value="40" />
                 <Setter Property="materialDesign:ButtonAssist.CornerRadius" Value="20" />
             </Style>
+            <!-- On/off switch without the check mark the M3 template draws in the thumb when on -->
+            <Style x:Key="Switch" TargetType="ToggleButton" BasedOn="{StaticResource MaterialDesignSwitchToggleButton}">
+                <Setter Property="materialDesign:ToggleButtonAssist.OnContent" Value="" />
+                <Setter Property="Content" Value="" />
+            </Style>
 
             <!-- M3 outlined text fields -->
             <Style TargetType="TextBox" BasedOn="{StaticResource MaterialDesignOutlinedTextBox}">

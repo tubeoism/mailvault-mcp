@@ -16,7 +16,8 @@ lượt này CHỈ làm: chấm điểm luồng email (claim_threads/submit_anal
    - Ghi nhớ RunId, Limits.Tasks (thứ tự việc), Limits.StopAtWindowPercent, Limits.StopAtWeeklyPercent, Deadline, Limits.MaxAgents.
 3. get_overview để biết hàng đợi. Làm lần lượt các việc trong Limits.Tasks còn hàng đợi:
    - analysis: claim_threads (count 3; instructions=false từ lần claim thứ hai) → với mỗi khối THREAD, chấm theo rubric
-     INSTRUCTIONS và gọi submit_analysis với đủ mọi EmailId được liệt kê. Luồng không làm được → release_threads.
+     INSTRUCTIONS và gọi submit_analysis với đủ mọi EmailId được liệt kê (INSTRUCTIONS có phần INSIGHT thì kèm trường
+     Insight cho luồng có email GIỮ). Luồng không làm được → release_threads.
      Hàng đợi lớn: được dùng tối đa Limits.MaxAgents subagent cùng lúc, mỗi subagent nhận đúng phạm vi: "lặp claim_threads
      (count 1–3, group <nhóm>, instructions=false sau lần đầu) → submit_analysis cho mỗi luồng, đến khi hết hàng đợi của nhóm
      hoặc đến <Deadline>; luồng không làm được thì release_threads kèm reason; không dùng tool nào khác".
@@ -34,7 +35,7 @@ lượt này CHỈ làm: chấm điểm luồng email (claim_threads/submit_anal
 Không bao giờ gọi: tag_participants, upsert_project, remove_project, set_project_parties, set_internal_topic,
 remove_internal_topic, set_thread_classification, clear_thread_classification, set_disposition, set_threshold,
 update_settings, set_retention_rule, remove_retention_rule, purge_deleted, create_hold, add_to_hold, release_hold,
-remove_from_hold, start_scan, start_reclassify, start_export, start_export_pst, start_evidence_export, reanalyze_threads,
+delete_hold, remove_from_hold, start_scan, start_reclassify, start_export, start_export_pst, start_export_mbox, start_evidence_export, reanalyze_threads,
 retry_failed, mark_setup_step. Không tạo hay sửa file, không gửi nội dung email ra ngoài.
 ```
 

@@ -64,6 +64,14 @@ docs/design/              Thiết kế "Email Knowledge Vault" (lộ trình GĐ0
     workspace); gỡ cài đặt không xoá. Ngưỡng KEEP chỉ lưu trong DB (`ai.threshold`). `WorkspaceMover` chép có kiểm SHA-256 từng
     file trước khi xoá thư mục cũ; đích phải trống và nằm ngoài nguồn; không "di chuyển" khi có nguồn nằm trong workspace cũ hoặc DB đang bị chương trình khác mở.
   - Bộ cài (`installer/MailVault.iss`) gỡ sản phẩm cũ "Mail Vault CLI" (AppId `{7C4E2B8A-…}`) trước khi cài; không xoá dữ liệu người dùng.
+    Gỡ cài đặt xoá mục Run "Mail Vault MCP" (chạy cùng Windows do app ghi ở HKCU, `StartupRegistration`).
+  - Desktop chạy một bản mỗi người dùng (`SingleInstance`; mở lần hai thì gọi cửa sổ cũ lên). `--minimized` mở ẩn ở khay;
+    `AppSettings.MinimizeToTray` khiến đóng/thu nhỏ chỉ ẩn xuống khay (`TrayIcon`, H.NotifyIcon.Wpf). `App.Restart` nhả mutex trước.
+  - Nguồn đọc được: `.pst`, `.ost` (XstReader) và `.mbox` (`MboxMailSource`, MimeKit; khoá item = byte offset dòng "From ",
+    cả file là một thư mục). Dùng `MailSourceFactory` (không dùng thẳng `PstMailSourceFactory`). Xuất: thư mục `.eml`, `.pst`,
+    `.mbox` (mboxrd, `MboxExportService`) — cùng bộ lọc GIỮ.
+  - PDF hồ sơ: Markdig → MigraDoc (`Knowledge/MarkdownPdf`). **PDFsharp-MigraDoc giữ ở 6.2.x (MIT)** — từ 6.5 là AGPL-3.0
+    và đòi license lúc chạy; không nâng cấp.
   - Logic tool MCP nằm trong `Core/Agent` (có test trong `WorkspaceOperationsTests`). Thao tác chạy lâu đi qua `JobManager`, giữ `WorkspaceLock`. Thao tác ghi đều được audit.
   - Chạy tự động (skill `mailvault-start`, scheduled task của công cụ AI): chỉ các việc `Recommendation.Unattended`
     (chấm điểm, insight, job attachments/embed/reindex). Giới hạn nằm trong `WorkspaceSettings` (`autorun.*`, mặc định tắt);
@@ -94,10 +102,13 @@ docs/design/              Thiết kế "Email Knowledge Vault" (lộ trình GĐ0
     (chỉ khi cột được đánh chỉ mục thực sự đổi). Không ghi `emails`/`threads` bằng cách bỏ qua trigger (vd. `INSERT OR REPLACE`
     không bật recursive_triggers) — sẽ làm lệch chỉ mục. Đổi cột/tokenizer thì nâng `SearchService.IndexVersion` để buộc dựng lại.
   - Bằng chứng: SHA-256 của `.eml` được ghi ngay khi file được viết (`emails.eml_sha256`); không sửa file trong `store/` sau đó.
-    Email thuộc legal hold đang mở (`Repository.HeldSql`) không bao giờ bị purge; hold chỉ được release (không xoá), release
-    và gỡ khỏi hold là ghi hai pha qua MCP. Gói bằng chứng không bao giờ ghi vào thư mục nguồn (`WorkspaceGuard`).
+    Email thuộc legal hold đang mở (`Repository.HeldSql`) không bao giờ bị purge; hold đang mở không bao giờ bị xoá — chỉ hold đã
+    release mới xoá được (`HoldService.Delete`, audit giữ bản tóm tắt); release, gỡ khỏi hold và xoá hold là ghi hai pha qua MCP.
+    Giữ cả luồng theo `holds.thread_scope` (all = cả luồng kể cả email đến sau; keep = chỉ email GIỮ/chưa chấm lúc thêm). Gói bằng chứng không bao giờ ghi vào thư mục nguồn (`WorkspaceGuard`).
   - Tri thức: lượt insight (`Knowledge/InsightService`) tách khỏi chấm điểm, có `InsightService.Version` riêng — đổi prompt
-    insight thì nâng nó (không nâng `AnalysisPrompt.Version`). Mọi fact phải dẫn `EmailId` thuộc luồng; mọi trích dẫn trong hồ sơ
+    insight thì nâng nó (không nâng `AnalysisPrompt.Version`). `ai.combine_insights` (mặc định bật) chỉ nối phần INSIGHT vào
+    hướng dẫn claim (không vào system prompt chấm điểm, nên `EffectiveVersion` không đổi); `submit_analysis` lưu `Insight` qua
+    `InsightService.Submit` chỉ khi luồng chấm đủ, có email GIỮ và prompt không bị cắt — insight lỗi không làm mất điểm. Mọi fact phải dẫn `EmailId` thuộc luồng; mọi trích dẫn trong hồ sơ
     phải thuộc phạm vi đối tượng (`ProfileService.Submit` kiểm tra). Lưu hồ sơ luôn giữ bản trước trong `profile_versions`.
     Truy vấn Dapper có cột tính toán thì map vào lớp có setter (`Knowledge/Rows`), không map thẳng vào record vị trí.
   - Tệp đính kèm: chỉ đọc từ `.eml` trong kho, trong bộ nhớ (không ghi file tạm). Nội dung khử trùng lặp theo SHA-256

@@ -29,6 +29,10 @@ public static class WorkspaceSettings
     public const string AttachmentMaxMb = "attachments.max_mb";
     public const string SemanticModelDir = "semantic.model_dir";
     public const string RubricExtra = "ai.rubric.extra";
+    /// <summary>Holding a whole thread: <c>all</c> its emails (default) or only the ones whose decision is KEEP (or not decided yet).</summary>
+    public const string HoldThreadScope = "holds.thread_scope";
+    /// <summary>Scoring also asks for the thread insight (one read instead of two).</summary>
+    public const string CombineInsights = "ai.combine_insights";
 
     // Unattended runs (mailvault-start skill, a scheduled task in the AI tool): what they may do and when they stop.
     public const string AutorunEnabled = "autorun.enabled";
@@ -56,6 +60,11 @@ public static class WorkspaceSettings
             MaxLength: 400)),
         new(RubricExtra, "multiline", "",
             "Extra scoring criteria for the AI, in plain words (e.g. 'Emails with signed tax filings score 5'). Empty = none.", MaxLength: 1500),
+        new(HoldThreadScope, "choice", "all",
+            "Holding a whole thread: all = every email of it, now and later (safest); keep = only its emails decided KEEP or not decided yet, at the time they are added.",
+            Choices: ["all", "keep"]),
+        new(CombineInsights, "bool", "true",
+            "Scoring (claim_threads/submit_analysis) also asks for the thread insight, so a kept thread is read once instead of twice. false = insights only in their own pass (claim_insights)."),
         new(AttachmentMaxMb, "int", "25", "Attachments larger than this (MB) are not read for text (recorded as too_large).", Min: 1, Max: 500),
         new(AutorunEnabled, "bool", "false", "Unattended runs (scheduled by the mailvault-start skill) may work on this workspace. false = a scheduled run stops at once."),
         new(AutorunTasks, "list", "analysis,insights", "What an unattended run may do, in order: analysis (AI scoring), insights (knowledge pass), attachments (attachment text job), embed (meaning vectors job).",

@@ -22,7 +22,7 @@ public sealed partial class EvidenceViewModel : ObservableObject
     public ObservableCollection<HoldInfo> Holds { get; } = [];
     public ObservableCollection<HeldEmail> HeldEmails { get; } = [];
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasHold), nameof(CanRelease))] public partial HoldInfo? SelectedHold { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasHold), nameof(CanRelease), nameof(CanDelete))] public partial HoldInfo? SelectedHold { get; set; }
     [ObservableProperty] public partial string NewName { get; set; } = "";
     [ObservableProperty] public partial string NewMatter { get; set; } = "";
     [ObservableProperty] public partial string NewReason { get; set; } = "";
@@ -32,6 +32,8 @@ public sealed partial class EvidenceViewModel : ObservableObject
 
     public bool HasHold => SelectedHold is not null;
     public bool CanRelease => SelectedHold?.IsOpen == true;
+    /// <summary>Only a released hold can be deleted.</summary>
+    public bool CanDelete => SelectedHold is { IsOpen: false };
 
     public EvidenceViewModel(AppState state, IUiDialogs ui)
     {
@@ -93,6 +95,25 @@ public sealed partial class EvidenceViewModel : ObservableObject
         var (svc, reason) = (Service, ReleaseReason);
         if (!await UiTask.TryWriteAsync(_ui, Loc.T("Evidence.Title"), _state.Workspace, "Evidence.Release", () => svc.Release(h.Id, reason))) return;
         ReleaseReason = "";
+        await RefreshAsync();
+    }
+
+    /// <summary>Deletes a released hold for good (asked twice; the audit log keeps a snapshot).</summary>
+    [RelayCommand]
+    private async Task DeleteHold()
+    {
+        if (SelectedHold is not { IsOpen: false } h) return;
+        if (string.IsNullOrWhiteSpace(ReleaseReason)) { _ui.Error(Loc.T("Evidence.Title"), Loc.T("Evidence.DeleteReasonRequired")); return; }
+        if (!_ui.Confirm(Loc.T("Evidence.DeleteTitle"), Loc.F("Evidence.DeleteConfirm", h.Name, h.Emails))) return;
+        if (!_ui.Confirm(Loc.T("Evidence.DeleteTitle"), Loc.F("Evidence.DeleteConfirm2", h.Name))) return;
+        var (svc, reason) = (Service, ReleaseReason);
+        try
+        {
+            if (!await UiTask.TryWriteAsync(_ui, Loc.T("Evidence.Title"), _state.Workspace, "Evidence.DeleteHold", () => svc.Delete(h.Id, reason))) return;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { _ui.Error(Loc.T("Evidence.Title"), ex.Message); return; }
+        ReleaseReason = "";
+        _ui.Info("", Loc.F("Evidence.Deleted", h.Name));
         await RefreshAsync();
     }
 

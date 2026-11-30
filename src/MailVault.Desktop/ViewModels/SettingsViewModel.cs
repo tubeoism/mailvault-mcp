@@ -37,7 +37,7 @@ public sealed record LanguageOption(string Value, string Label);
 /// </summary>
 public sealed partial class SettingsViewModel : ObservableObject
 {
-    public const int GeneralSection = 0, KeepSection = 1, AiSection = 2, AdvancedSection = 3;
+    public const int GeneralSection = 0, KeepSection = 1, ServiceLinesSection = 2, AiSection = 3, AdvancedSection = 4;
 
     private readonly AppState _state;
     private readonly IUiDialogs _ui;
@@ -48,6 +48,8 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public AssistantViewModel Assistant { get; }
     public SearchViewModel Search { get; }
+    /// <summary>Settings → Service lines (moved here from the Profiles page).</summary>
+    public ServiceLinesViewModel ServiceLines { get; }
 
     [ObservableProperty] public partial int SelectedSection { get; set; }
 
@@ -67,6 +69,20 @@ public sealed partial class SettingsViewModel : ObservableObject
     // ------------------------------------------------------------------ keeping emails
     [ObservableProperty] public partial int Threshold { get; set; } = 3;
     [ObservableProperty] public partial bool KeepColdTier { get; set; } = true;
+    /// <summary>Holding a whole thread takes only its KEEP (or undecided) emails; false = every email (default).</summary>
+    [ObservableProperty] public partial bool HoldKeepOnly { get; set; }
+    /// <summary>Scoring also writes the thread insight (one AI read instead of two).</summary>
+    [ObservableProperty] public partial bool CombineInsights { get; set; } = true;
+
+    partial void OnHoldKeepOnlyChanged(bool value)
+    {
+        if (!_loading) KeepDirty = true;
+    }
+
+    partial void OnCombineInsightsChanged(bool value)
+    {
+        if (!_loading) KeepDirty = true;
+    }
     [ObservableProperty] public partial bool KeepDirty { get; set; }
     public IReadOnlyList<KeepLevelRow> Levels { get; } = [.. Enumerable.Range(1, 5).Reverse().Select(i => new KeepLevelRow { Score = i })];
     public string ThresholdSummary => Loc.F("Keep.Summary", Threshold);
@@ -84,7 +100,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     public string NewRuleHint => Loc.T("Rules2.Hint." + (NewRuleKind?.Value ?? "group"));
 
     public SettingsViewModel(AppState state, IUiDialogs ui, ThemeService theme, AssistantViewModel assistant, SearchViewModel search,
-        IngestViewModel ingest, ExportViewModel export)
+        IngestViewModel ingest, ExportViewModel export, ServiceLinesViewModel serviceLines)
     {
         _state = state;
         _ui = ui;
@@ -93,6 +109,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _export = export;
         Assistant = assistant;
         Search = search;
+        ServiceLines = serviceLines;
         foreach (var l in Levels)
             l.PropertyChanged += (_, e) =>
             {
@@ -104,7 +121,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly BackgroundLoader _loader = new();
 
     private sealed record SettingsData(string FirmName, string AiLanguage, string? Threshold, bool PurgeEnabled,
-        IReadOnlyDictionary<int, string?> Levels, string? Extra, IReadOnlyList<Core.Analysis.RetentionRule> Rules);
+        IReadOnlyDictionary<int, string?> Levels, string? Extra, IReadOnlyList<Core.Analysis.RetentionRule> Rules,
+        bool HoldKeepOnly, bool CombineInsights);
 
     /// <summary>Reads the settings in the background (the page stays usable while the database is busy).</summary>
     public void Refresh() => UiTask.Forget(RefreshAsync());
@@ -120,7 +138,9 @@ public sealed partial class SettingsViewModel : ObservableObject
             WorkspaceSettings.GetBool(repo, WorkspaceSettings.PurgeEnabled),
             scores.ToDictionary(s => s, s => repo.GetSetting(WorkspaceSettings.RubricLevel(s))),
             repo.GetSetting(WorkspaceSettings.RubricExtra),
-            Core.Analysis.RetentionRules.List(repo).ToList()), Apply);
+            Core.Analysis.RetentionRules.List(repo).ToList(),
+            WorkspaceSettings.Get(repo, WorkspaceSettings.HoldThreadScope) == "keep",
+            WorkspaceSettings.GetBool(repo, WorkspaceSettings.CombineInsights)), Apply);
     }
 
     private void Apply(SettingsData d)
@@ -133,6 +153,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         Theme = Themes.FirstOrDefault(t => t.Value == _theme.Mode) ?? Themes[0];
         Threshold = int.TryParse(d.Threshold, out var t) && t is >= 1 and <= 5 ? t : 3;
         KeepColdTier = !d.PurgeEnabled;
+        HoldKeepOnly = d.HoldKeepOnly;
+        CombineInsights = d.CombineInsights;
         foreach (var l in Levels) l.Custom = d.Levels.GetValueOrDefault(l.Score) ?? "";
         ExtraCriteria = d.Extra ?? "";
         NewRuleAction ??= RuleActions[0];
@@ -224,6 +246,37 @@ public sealed partial class SettingsViewModel : ObservableObject
         KeepDirty = true;
     }
 
+    /// <summary>Start Mail Vault when Windows starts (per-user Run entry, opens in the notification area).</summary>
+    public bool StartWithWindows
+    {
+        get => Services.StartupRegistration.IsEnabled();
+        set
+        {
+            try { Services.StartupRegistration.Set(value); }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or System.IO.IOException)
+            {
+                _ui.Error(Loc.T("Settings.Title"), ex.Message);
+            }
+            // Starting hidden needs the tray icon to come back.
+            if (value && !MinimizeToTray) MinimizeToTray = true;
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>Closing or minimising the window keeps the app running in the notification area.</summary>
+    public bool MinimizeToTray
+    {
+        get => _state.Settings.MinimizeToTray;
+        set
+        {
+            if (_state.Settings.MinimizeToTray == value) return;
+            _state.Settings.MinimizeToTray = value;
+            _state.Settings.Save();
+            App.ApplyBackgroundMode();
+            OnPropertyChanged();
+        }
+    }
+
     /// <summary>The theme applies at once.</summary>
     partial void OnThemeChanged(ThemeOption? value)
     {
@@ -281,6 +334,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         {
             [WorkspaceSettings.PurgeEnabled] = KeepColdTier ? "false" : "true",
             [WorkspaceSettings.RubricExtra] = ExtraCriteria,
+            [WorkspaceSettings.HoldThreadScope] = HoldKeepOnly ? "keep" : "all",
+            [WorkspaceSettings.CombineInsights] = CombineInsights ? "true" : "false",
         };
         foreach (var l in Levels) values[WorkspaceSettings.RubricLevel(l.Score)] = l.Custom;
         var value = Math.Clamp(Threshold, 1, 5);

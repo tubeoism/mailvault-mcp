@@ -25,6 +25,8 @@ public sealed partial class IngestViewModel : ObservableObject
     private readonly BackgroundLoader _estimate = new();
 
     public ObservableCollection<SourceInfo> Sources { get; } = [];
+    /// <summary>The totals row under the per-file results.</summary>
+    [ObservableProperty] public partial string SourcesTotal { get; set; } = "";
 
     /// <summary>The sources to read (shown on this page above the scan progress).</summary>
     public SourceListViewModel SourceList => _sources;
@@ -76,6 +78,9 @@ public sealed partial class IngestViewModel : ObservableObject
     {
         Sources.Clear();
         foreach (var s in loaded.Sources) Sources.Add(s);
+        var l = loaded.Sources;
+        SourcesTotal = Loc.F("Ingest.Totals", l.Count, l.Sum(s => s.SizeGb), l.Sum(s => s.TotalItems), l.Sum(s => s.ProcessedItems),
+            l.Sum(s => s.DuplicateItems), l.Sum(s => s.SkippedItems), l.Sum(s => s.ErrorItems), l.Count(s => s.Status == "done"));
         Stats = loaded.Stats;
         UpdateEstimate();
     }
@@ -97,7 +102,7 @@ public sealed partial class IngestViewModel : ObservableObject
         if (files.Count == 0) { _ui.Info("", Loc.T("Ingest.NoSources")); return; }
         await RunAsync(async (progress, ct) =>
         {
-            var pipeline = new IngestionPipeline(_state.Repo, _state.Workspace, new PstMailSourceFactory());
+            var pipeline = new IngestionPipeline(_state.Repo, _state.Workspace, new MailSourceFactory());
             await pipeline.IngestAsync(files, progress, _pause, ct);
             pipeline.BuildThreads(progress);
             pipeline.Classify(progress, ct);
@@ -114,7 +119,7 @@ public sealed partial class IngestViewModel : ObservableObject
     {
         await RunAsync((progress, ct) =>
         {
-            var pipeline = new IngestionPipeline(_state.Repo, _state.Workspace, new PstMailSourceFactory());
+            var pipeline = new IngestionPipeline(_state.Repo, _state.Workspace, new MailSourceFactory());
             pipeline.BuildThreads(progress);
             pipeline.Classify(progress, ct);
             return Task.CompletedTask;
@@ -137,7 +142,7 @@ public sealed partial class IngestViewModel : ObservableObject
             var path = System.IO.Path.Combine(_state.Workspace.OutputRoot, $"Reconciliation_Report_{DateTime.Now:yyyyMMdd_HHmm}.xlsx");
             var report = await Task.Run(() =>
             {
-                var r = new MailVault.Core.Integrity.IntegrityService(_state.Repo, _state.Workspace, new PstMailSourceFactory())
+                var r = new MailVault.Core.Integrity.IntegrityService(_state.Repo, _state.Workspace, new MailSourceFactory())
                     .Run(new MailVault.Core.Integrity.IntegrityOptions(LiveSources: true));
                 MailVault.Core.Integrity.IntegrityService.WriteWorkbook(r, path);
                 return r;

@@ -82,8 +82,8 @@ public sealed partial class WorkspaceOperations
         return new ToolResult(p, p.Status == ProfileStatus.Stale ? ["Newer insights exist in this scope: the profile may be out of date (update it with claim_profile)."] : null);
     }
 
-    public string ExportProfile(string kind, string name, string? folder) =>
-        Profiles.Export(kind, name, string.IsNullOrWhiteSpace(folder) ? Path.Combine(workspace.OutputRoot, "Profiles") : Path.GetFullPath(folder));
+    public string ExportProfile(string kind, string name, string? folder, string? format = null) =>
+        Profiles.Export(kind, name, string.IsNullOrWhiteSpace(folder) ? Path.Combine(workspace.OutputRoot, "Profiles") : Path.GetFullPath(folder), format);
 
     /// <summary>Warns when keyword rules ran on an incomplete full-text index.</summary>
     private sealed class SearchIndexWarning(Data.Repository r)

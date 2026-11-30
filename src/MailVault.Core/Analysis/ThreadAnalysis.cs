@@ -17,6 +17,10 @@ public sealed class ThreadAnalysis
     [Description("One assessment for every email in the thread, identified by EmailId.")]
     [JsonPropertyName("EmailAssessments")]
     public List<EmailAssessmentDto> EmailAssessments { get; set; } = [];
+
+    [Description("Optional, only when the instructions ask for it: the thread insight (Issue, Approach, Outcome, ServiceLines, Topics, Facts citing EmailIds of this thread) for a thread that keeps at least one email. Omit for threads you score entirely DELETE, for an INCREMENTAL UPDATE and for a TRUNCATED prompt.")]
+    [JsonPropertyName("Insight")]
+    public Knowledge.ThreadInsight? Insight { get; set; }
 }
 
 public sealed class EmailAssessmentDto

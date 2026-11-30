@@ -191,6 +191,12 @@ public class KnowledgeTests
         var file = env.Ops.ExportProfile("client", "Delta", null);
         Assert.Contains("# Hồ sơ khách hàng: Delta", File.ReadAllText(file));
         Assert.Contains(env.Ws.Repo.GetAuditLog(), a => a.Action == "profile.save");
+
+        var pdf = env.Ops.ExportProfile("client", "Delta", null, "pdf");
+        Assert.EndsWith(".pdf", pdf);
+        using (var doc = UglyToad.PdfPig.PdfDocument.Open(pdf))
+            Assert.Contains("Delta", string.Concat(doc.GetPages().Select(pg => pg.Text)));
+        Assert.Throws<ArgumentException>(() => env.Ops.ExportProfile("client", "Delta", null, "docx"));
     }
 
     [Fact]

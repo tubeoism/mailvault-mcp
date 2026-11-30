@@ -98,6 +98,26 @@ public sealed class InsightService(Repository repo)
         If you cannot finish a thread, call release_insights for it.
         """;
 
+    /// <summary>
+    /// Appended to the scoring instructions when <c>ai.combine_insights</c> is on: the same insight, sent as the "Insight" field
+    /// of submit_analysis, so a kept thread is read once. Same fields and rules as the separate pass (same <see cref="Version"/>).
+    /// </summary>
+    public static string CombinedInstructions(IReadOnlyList<string> serviceLines, string language) => $$"""
+
+        INSIGHT (same call, saves a second read): for a thread where you KEEP at least one email, also add to the submit_analysis
+        object an "Insight" field — reusable professional knowledge, written in {{(language == "en" ? "English" : "Vietnamese")}}:
+        "Insight": {"Issue": "1-3 sentences: the client's question or problem",
+          "Approach": "2-6 sentences: how the firm handled it — analysis, positions taken, legal basis, steps",
+          "Outcome": "the result or status at the end of the thread ('Open' if unresolved)",
+          "ServiceLines": [names from this list only: {{(serviceLines.Count == 0 ? "(none defined — leave empty)" : string.Join("; ", serviceLines))}}],
+          "Topics": ["3-8 short topic tags"],
+          "Facts": [{"Kind": "{{string.Join("|", FactKinds)}}", "Text": "...", "Date": "yyyy-MM-dd or null", "Actor": "who", "EmailId": 123}]}
+        Only what the emails state; every fact cites the EmailId of the email that states it; at most 15 facts, most important
+        first. Omit "Insight" when every email is DELETE, for an INCREMENTAL UPDATE and for a TRUNCATED prompt (a separate
+        insight pass reads those threads whole). A bad Insight never loses the scores: the reply says so and the thread waits for
+        the insight pass.
+        """;
+
     /// <summary>Default size of one claim (instructions + prompts), small enough for an agent's tool-result limit.</summary>
     public const int DefaultClaimChars = 50_000;
 

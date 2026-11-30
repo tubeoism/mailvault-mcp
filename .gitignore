@@ -21,3 +21,5 @@ workspace/
 
 # Build output
 artifacts/
+# Embedding model downloaded at build time (installer\Get-Model.ps1)
+.cache/

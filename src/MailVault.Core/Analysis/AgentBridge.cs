@@ -53,7 +53,11 @@ public sealed class AgentBridge(Repository repo, Func<string>? channel = null)
           [{"EmailId": 123, "RetentionScore": 1-5, "Disposition": "KEEP|DELETE", "Rationale": "..."}]}
         Include every EmailId listed in the thread's EmailIds (for an INCREMENTAL UPDATE these are only the new emails;
         the earlier ones are already scored). If you cannot finish a thread, call release_threads for it.
-        """;
+        """ + (CombineInsights ? Knowledge.InsightService.CombinedInstructions(new Knowledge.ServiceLineService(repo).Names(),
+            Setup.WorkspaceSettings.Get(repo, Setup.WorkspaceSettings.Language)) : "");
+
+    /// <summary>Scoring also asks for the thread insight (setting ai.combine_insights): one read of a kept thread instead of two.</summary>
+    public bool CombineInsights => Setup.WorkspaceSettings.GetBool(repo, Setup.WorkspaceSettings.CombineInsights);
 
     /// <summary>
     /// Leases up to <paramref name="count"/> threads whose prompts fit in <paramref name="maxChars"/> together (with the
@@ -130,12 +134,33 @@ public sealed class AgentBridge(Repository repo, Func<string>? channel = null)
         {
             bool? cut = HandedOut.TryRemove(threadId, out var c) ? c : null;
             var missing = _analysis.Submit(threadId, analysis, Channel, truncated: cut);
-            return missing.Count == 0
-                ? $"OK: thread {threadId} saved ({analysis.EmailAssessments.Count} assessments)."
-                : $"PARTIAL: thread {threadId} saved what was assessed; EmailId(s) " +
-                  $"{string.Join(", ", missing)} were not assessed, so the thread is back in the queue and the next claim asks only for them.";
+            if (missing.Count > 0)
+                return $"PARTIAL: thread {threadId} saved what was assessed; EmailId(s) " +
+                       $"{string.Join(", ", missing)} were not assessed, so the thread is back in the queue and the next claim asks only for them."
+                       + (analysis.Insight is null ? "" : " The insight was not saved (the thread is not fully scored yet).");
+            return $"OK: thread {threadId} saved ({analysis.EmailAssessments.Count} assessments)." + SaveInsight(threadId, analysis.Insight, cut == true);
         }
         catch (AnalysisValidationException ex) { return "ERROR: " + ex.Message; }
+    }
+
+    /// <summary>
+    /// Stores the insight sent with a score (combined pass). A bad insight never undoes the score: the thread simply stays in
+    /// the insight queue. Ignored for a thread with nothing kept, and for a cut prompt (the insight pass reads it whole).
+    /// </summary>
+    private string SaveInsight(long threadId, Knowledge.ThreadInsight? insight, bool truncated)
+    {
+        if (insight is null) return "";
+        if (truncated) return " Insight ignored: the prompt was truncated, the insight pass (claim_insights) will read the whole thread.";
+        if (!repo.ThreadHasKeep(threadId)) return " Insight ignored: nothing in this thread is kept.";
+        try
+        {
+            var warnings = new Knowledge.InsightService(repo).Submit(threadId, insight, Channel);
+            return " Insight saved." + (warnings.Count == 0 ? "" : " " + string.Join(" ", warnings));
+        }
+        catch (Knowledge.InsightValidationException ex)
+        {
+            return $" Insight NOT saved ({ex.Message}); the scores are saved and the thread stays in the insight queue.";
+        }
     }
 
     /// <summary>
