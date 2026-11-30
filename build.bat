@@ -76,6 +76,9 @@ dotnet publish "src\MailVault.Desktop\MailVault.Desktop.csproj" -c %CONFIG% -r %
     -p:PublishReadyToRun=true -p:DebugType=None -o "%PUBLISH%\app" -nologo || goto :fail
 dotnet publish "src\MailVault.Cli\MailVault.Cli.csproj" -c %CONFIG% -r %RID% --self-contained false ^
     -p:PublishReadyToRun=true -p:DebugType=None -o "%PUBLISH%\cli-staging" -nologo || goto :fail
+rem Started from PowerShell 7, PSModulePath points Windows PowerShell 5.1 at the 7.x modules and built-in cmdlets
+rem (Get-FileHash, Write-Host...) fail to load: let 5.1 rebuild its default module path.
+set "PSModulePath="
 powershell -NoProfile -ExecutionPolicy Bypass -File "installer\Merge-Publish.ps1" -Target "%PUBLISH%\app" -Source "%PUBLISH%\cli-staging" || goto :fail
 rmdir /s /q "%PUBLISH%\cli-staging"
 echo     %PUBLISH%\app\mailvault.exe

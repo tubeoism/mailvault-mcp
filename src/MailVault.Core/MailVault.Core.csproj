@@ -13,6 +13,7 @@
     <PackageReference Include="PstBuilder.All" />
     <PackageReference Include="Markdig" />
     <PackageReference Include="PDFsharp-MigraDoc" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="MailVault.Tests" />

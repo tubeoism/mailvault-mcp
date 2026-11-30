@@ -7,6 +7,12 @@ param(
     [Parameter(Mandatory)] [string] $Source    # CLI publish folder
 )
 $ErrorActionPreference = 'Stop'
+# .NET instead of Get-FileHash: that cmdlet is missing when Windows PowerShell inherits PowerShell 7's module path.
+function Get-Sha256([string] $Path) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $stream = [IO.File]::OpenRead($Path)
+    try { [BitConverter]::ToString($sha.ComputeHash($stream)) } finally { $stream.Dispose(); $sha.Dispose() }
+}
 $conflicts = @()
 $copied = 0
 foreach ($file in Get-ChildItem -LiteralPath $Source -Recurse -File) {
@@ -18,7 +24,7 @@ foreach ($file in Get-ChildItem -LiteralPath $Source -Recurse -File) {
             $b = [Diagnostics.FileVersionInfo]::GetVersionInfo($file.FullName).FileVersion
             if ($a -ne $b) { $conflicts += "$rel ($a vs $b)" }
         }
-        elseif ((Get-FileHash -LiteralPath $dest).Hash -ne (Get-FileHash -LiteralPath $file.FullName).Hash) {
+        elseif ((Get-Sha256 $dest) -ne (Get-Sha256 $file.FullName)) {
             $conflicts += "$rel (content differs)"
         }
         continue
