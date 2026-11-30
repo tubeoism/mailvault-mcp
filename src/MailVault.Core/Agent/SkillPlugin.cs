@@ -1,3 +1,4 @@
+﻿using System.IO.Compression;
 using System.Reflection;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -6,7 +7,10 @@ using System.Text.Json.Nodes;
 
 namespace MailVault.Core.Agent;
 
-public sealed record PluginExportResult(string MarketplaceRoot, string PluginFolder, IReadOnlyList<string> Written, string? Error = null)
+/// <param name="ZipPath">The same plugin as one archive (<c>mailvault/.claude-plugin/plugin.json</c> …) for Customize › Plugins ›
+/// Upload plugin in the Claude desktop app / claude.ai.</param>
+public sealed record PluginExportResult(string MarketplaceRoot, string PluginFolder, IReadOnlyList<string> Written, string? Error = null,
+    string? ZipPath = null)
 {
     public bool Changed => Written.Count > 0;
 
@@ -25,6 +29,7 @@ public sealed record PluginExportResult(string MarketplaceRoot, string PluginFol
 /// &lt;root&gt;/mailvault/.claude-plugin/plugin.json   name, description, version (the VERSION file, via the assembly version)
 /// &lt;root&gt;/mailvault/.mcp.json                    { "mcpServers": { "mailvault-mcp": … } }  (from <see cref="McpServerSpec.ForWorkspace"/>)
 /// &lt;root&gt;/mailvault/skills/&lt;name&gt;/…            the embedded skills (<see cref="SkillCatalog"/>)
+/// &lt;root&gt;/mailvault.zip                          the plugin folder as one archive, to upload in the Claude desktop app
 /// </code>
 /// Only the <c>mailvault</c> plugin folder and the <c>mailvault</c> entry of marketplace.json are written: other
 /// files in the folder and other plugins listed in the marketplace are kept; an unparseable marketplace.json is never
@@ -102,7 +107,9 @@ public static class SkillPlugin
                 if (WriteIfChanged(Path.Combine(pluginFolder, rel.Replace('/', Path.DirectorySeparatorChar)), text))
                     written.Add(Path.Combine(pluginFolder, rel));
             if (WriteIfChanged(marketFile, market)) written.Add(marketFile);
-            return new PluginExportResult(root, pluginFolder, written);
+            var zip = Path.Combine(root, PluginName + ".zip");
+            if (WriteIfChanged(zip, Zip(files))) written.Add(zip);
+            return new PluginExportResult(root, pluginFolder, written, ZipPath: zip);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or JsonException)
         {
@@ -139,6 +146,36 @@ public static class SkillPlugin
         if (at.p is not null) plugins[at.i] = entry;
         else plugins.Add(entry);
         return Json(doc);
+    }
+
+    /// <summary>
+    /// The plugin as a zip with one top-level <c>mailvault/</c> folder (the layout Upload plugin accepts). Entries are sorted
+    /// and dated at a fixed time, so the same plugin always gives the same bytes. No top-level <c>bin/</c> (claude.ai refuses it).
+    /// </summary>
+    public static byte[] Zip(IReadOnlyDictionary<string, string> files)
+    {
+        var stamp = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        using var ms = new MemoryStream();
+        using (var archive = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+            foreach (var (rel, text) in files.OrderBy(f => f.Key, StringComparer.Ordinal))
+            {
+                var entry = archive.CreateEntry($"{PluginName}/{rel}", CompressionLevel.Optimal);
+                entry.LastWriteTime = stamp;
+                using var s = entry.Open();
+                var bytes = new UTF8Encoding(false).GetBytes(text);
+                s.Write(bytes, 0, bytes.Length);
+            }
+        return ms.ToArray();
+    }
+
+    private static bool WriteIfChanged(string path, byte[] bytes)
+    {
+        if (File.Exists(path) && File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes)) return false;
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var tmp = path + ".tmp";
+        File.WriteAllBytes(tmp, bytes);
+        File.Move(tmp, path, overwrite: true);
+        return true;
     }
 
     private static bool IsOurPlugin(string manifest)

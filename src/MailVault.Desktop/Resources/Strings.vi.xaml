@@ -353,8 +353,8 @@
     <sys:String x:Key="Skill.UpToDate">Các skill trong Claude Code đã là bản mới nhất.</sys:String>
     <sys:String x:Key="Skill.Exported">Đã tạo {0} gói skill trong {1}. Tải từng file .zip lên Claude Desktop: Settings → Capabilities → Skills.</sys:String>
     <sys:String x:Key="Skill.Plugin">Xuất plugin</sys:String>
-    <sys:String x:Key="Skill.PluginTooltip">Tạo một plugin "mailvault" (đủ skill + máy chủ mailvault-mcp cho kho này) kèm marketplace cục bộ trong Output\Plugin để cài vào Claude Code</sys:String>
-    <sys:String x:Key="Skill.PluginExported" xml:space="preserve">Đã tạo plugin trong {0}.&#10;&#10;Cài vào Claude Code bằng các lệnh sau (đã chép vào clipboard):&#10;{1}&#10;&#10;Plugin đã có máy chủ mailvault-mcp: nếu Claude Code đã có mục mailvault-mcp cài từ trang này, bạn có thể gỡ mục đó để khỏi trùng công cụ.</sys:String>
+    <sys:String x:Key="Skill.PluginTooltip">Tạo một plugin "mailvault" (đủ skill + máy chủ mailvault-mcp cho kho này) trong Output\Plugin: tệp mailvault.zip để tải lên ứng dụng Claude desktop, và marketplace cục bộ để cài vào Claude Code</sys:String>
+    <sys:String x:Key="Skill.PluginExported" xml:space="preserve">Đã tạo plugin trong {0}.&#10;&#10;Ứng dụng Claude desktop / claude.ai: Customize › Plugins › Add › Upload plugin, chọn tệp {2}. Skill dùng được trong chat, Cowork và Claude Code; máy chủ mailvault-mcp trong plugin chỉ chạy ở Cowork trên máy này và Claude Code (chat dùng mục mailvault-mcp cài từ trang này).&#10;&#10;Cài vào Claude Code bằng các lệnh sau (đã chép vào clipboard):&#10;{1}&#10;&#10;Plugin đã có máy chủ mailvault-mcp: nếu Claude Code đã có mục mailvault-mcp cài từ trang này, bạn có thể gỡ mục đó để khỏi trùng công cụ.</sys:String>
     <sys:String x:Key="Skill.PluginNoMcp">Không thấy mailvault-mcp.exe nên plugin chỉ có skill, chưa có máy chủ MCP.</sys:String>
     <sys:String x:Key="Export.PurgeDisabled">Bạn đang chọn ẩn email XÓA thay vì xóa, nên chức năng dọn đang tắt. Đổi ở Cài đặt → Giữ email.</sys:String>
 
