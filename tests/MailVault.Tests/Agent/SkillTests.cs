@@ -139,6 +139,38 @@ public sealed class SkillTests : IDisposable
     }
 
     [Fact]
+    public void Plugin_zip_is_the_plugin_folder_in_the_layout_the_desktop_upload_accepts()
+    {
+        var root = Path.Combine(_home, "market");
+        var installer = new SkillInstaller(_home);
+        var r = installer.ExportPlugin(root, Server, "1.2.3");
+        Assert.Null(r.Error);
+        Assert.Equal(Path.Combine(root, "mailvault.zip"), r.ZipPath);
+
+        using (var zip = System.IO.Compression.ZipFile.OpenRead(r.ZipPath!))
+        {
+            var names = zip.Entries.Select(e => e.FullName).ToList();
+            // one top-level folder holding the manifest at .claude-plugin/plugin.json, and no top-level bin/
+            Assert.All(names, n => Assert.StartsWith("mailvault/", n));
+            Assert.Single(names, n => n.EndsWith(".claude-plugin/plugin.json", StringComparison.Ordinal));
+            Assert.Contains("mailvault/.claude-plugin/plugin.json", names);
+            Assert.DoesNotContain(names, n => n.StartsWith("mailvault/bin/", StringComparison.Ordinal));
+            Assert.Contains("mailvault/.mcp.json", names);
+            // same files as the plugin folder, byte for byte
+            var folderFiles = Directory.GetFiles(r.PluginFolder, "*", SearchOption.AllDirectories)
+                .Select(f => "mailvault/" + Path.GetRelativePath(r.PluginFolder, f).Replace('\\', '/')).Order();
+            Assert.Equal(folderFiles, names.Order());
+            foreach (var e in zip.Entries)
+            {
+                using var s = new StreamReader(e.Open());
+                Assert.Equal(Text(Path.Combine(root, e.FullName.Replace('/', Path.DirectorySeparatorChar))), s.ReadToEnd());
+            }
+        }
+        Assert.False(installer.ExportPlugin(root, Server, "1.2.3").Changed);              // same plugin, same zip bytes
+        Assert.Contains(r.ZipPath!, installer.ExportPlugin(root, Server, "1.2.4").Written);
+    }
+
+    [Fact]
     public void Plugin_without_a_server_has_no_mcp_json()
     {
         var root = Path.Combine(_home, "market");

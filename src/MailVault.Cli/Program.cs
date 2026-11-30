@@ -36,9 +36,11 @@ using MailVault.Ingestion;
 //   mailvault-mcp skills-install [--check] [--zip <folder>]
 //                                             → guided skills into Claude Code (~/.claude/skills); --zip writes one .zip per
 //                                               skill for upload in Claude Desktop (Settings → Capabilities → Skills)
-//   mailvault-mcp skills-plugin [--out <folder>] [--no-mcp] [--read-only] [--toolsets …]
+//   mailvault-mcp skills-plugin [--out <folder>] [--exe <mailvault-mcp.exe>] [--no-mcp] [--read-only] [--toolsets …]
 //                                             → one plugin "mailvault" (every skill + the mailvault-mcp server for this
-//                                               workspace) in a local marketplace; default <workspace>\Output\Plugin
+//                                               workspace) in a local marketplace plus mailvault.zip for Upload plugin in the
+//                                               Claude desktop app; default <workspace>\Output\Plugin. --exe: the server
+//                                               command (default: this exe). The workspace database is not touched.
 //   mailvault-mcp setup-status                    → setup checklist and the next step (JSON)
 //   mailvault-mcp reindex                         → (re)build the full-text search index (once after upgrading)
 //   mailvault-mcp extract-attachments [--max N]   → read the text of attachments not read yet (PDF, Office, text; no OCR)
@@ -97,7 +99,8 @@ if (command == "mcp")
         ? $"mailvault-mcp: workspace ready ({upgrade.Elapsed.TotalSeconds:0.0} s)."
         : $"mailvault-mcp: workspace not ready: {upgrade.Error?.Message}"), TaskScheduler.Default);
 }
-else PrepareWorkspace(null);
+// Packing the skills reads no data: never upgrade a workspace database for it (an older installed app may still use it).
+else if (command != "skills-plugin") PrepareWorkspace(null);
 // The AI tool behind an MCP session: --client (written by the installer), else the name the tool sends when it connects.
 ModelContextProtocol.Server.McpServer? mcpServer = null;
 var clientArg = opts.Get("client");
@@ -309,12 +312,15 @@ switch (command)
         try { McpCatalog.ParseToolsets(opts.Get("toolsets")); }
         catch (ArgumentException ex) { Console.Error.WriteLine(ex.Message); return 2; }
         var server = opts.Get("no-mcp") == "true" ? null
-            : MailVault.Core.Agent.McpServerSpec.ForWorkspace(Environment.ProcessPath!, workspace.Root,
+            : MailVault.Core.Agent.McpServerSpec.ForWorkspace(
+                opts.Get("exe") is { } exe && exe != "true" ? Path.GetFullPath(exe) : Environment.ProcessPath!, workspace.Root,
                 readOnly: opts.Get("read-only") == "true", toolsets: opts.Get("toolsets"));
         var outFolder = opts.Get("out") is { } o && o != "true" ? Path.GetFullPath(o) : Path.Combine(workspace.OutputRoot, "Plugin");
         var r = MailVault.Core.Agent.SkillInstaller.Current().ExportPlugin(outFolder, server);
         if (r.Error is not null) { Console.Error.WriteLine("ERROR " + r.Error); return 1; }
         Console.WriteLine(r.Changed ? $"plugin: {r.PluginFolder} ({r.Written.Count} file(s) written)" : $"plugin: {r.PluginFolder} (already up to date)");
+        Console.WriteLine($"zip:    {r.ZipPath}");
+        Console.WriteLine("Claude desktop app / claude.ai: Customize > Plugins > Add > Upload plugin, choose the zip.");
         Console.WriteLine("Install in Claude Code:");
         foreach (var c in r.InstallCommands) Console.WriteLine("  " + c);
         return 0;

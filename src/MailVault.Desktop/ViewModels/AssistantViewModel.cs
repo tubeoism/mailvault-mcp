@@ -222,7 +222,7 @@ public sealed partial class AssistantViewModel : ObservableObject
         var commands = string.Join("\n", r.InstallCommands);
         try { System.Windows.Clipboard.SetText(commands); }
         catch (System.Runtime.InteropServices.COMException) { }
-        _ui.Info("", Loc.F("Skill.PluginExported", r.PluginFolder, commands) + (McpSpec is null ? "\n\n" + Loc.T("Skill.PluginNoMcp") : ""));
+        _ui.Info("", Loc.F("Skill.PluginExported", r.PluginFolder, commands, r.ZipPath ?? "") + (McpSpec is null ? "\n\n" + Loc.T("Skill.PluginNoMcp") : ""));
         Process.Start(new ProcessStartInfo("explorer.exe", $"\"{r.MarketplaceRoot}\"") { UseShellExecute = true });
     }
 
