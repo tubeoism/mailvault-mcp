@@ -378,7 +378,7 @@
     <sys:String x:Key="Search.SortOldest">Cũ nhất</sys:String>
     <sys:String x:Key="Search.IncludeCold">Gồm email XÓA (tầng lạnh)</sys:String>
     <sys:String x:Key="Search.IncludeColdTip">Email bị đánh giá XÓA vẫn còn trong kho; mặc định bị ẩn khỏi kết quả.</sys:String>
-    <sys:String x:Key="Search.TypeSomething">Nhập từ cần tìm.</sys:String>
+    <sys:String x:Key="Search.TypeSomething">Nhập từ cần tìm, hoặc chọn người gửi/nhận, khách hàng, dự án, nhóm hay khoảng ngày.</sys:String>
     <sys:String x:Key="Search.NoResults">Không có kết quả — thử ít từ hơn, từ khác, phạm vi Luồng hoặc gồm cả email XÓA.</sys:String>
     <sys:String x:Key="Search.Count">{0:N0} kết quả · đang hiện {1:N0}</sys:String>
     <sys:String x:Key="Search.LoadMore">Tải thêm</sys:String>
@@ -721,4 +721,15 @@
     <sys:String x:Key="Fact.Kind.deliverable">Sản phẩm bàn giao</sys:String>
     <sys:String x:Key="Help.Criteria.Title">Tiêu chí và quy tắc giữ email</sys:String>
     <sys:String x:Key="Help.Criteria.Body" xml:space="preserve">Có hai cách tùy biến việc giữ email:&#10;&#10;1. Tiêu chí cho AI: viết lại ý nghĩa của từng mức 1–5, hoặc thêm tiêu chí riêng (vd. "email có tờ khai thuế đã nộp luôn 5 điểm"). AI dùng tiêu chí mới từ lần phân tích tới; app hỏi có muốn chấm lại các cuộc đã phân tích không.&#10;&#10;2. Quy tắc luôn giữ / luôn xóa: app tự áp, không cần AI, theo nhóm, khách hàng, dự án, người gửi, chữ trong tiêu đề hoặc tệp đính kèm. Ví dụ: luôn giữ mọi email của khách hàng ABC; luôn xóa bản tin từ news@delta.vn.&#10;&#10;Thứ tự quyết định cho mỗi email: chọn tay → quy tắc → điểm AI so với mức giữ. Khi hai quy tắc trái nhau, "Luôn giữ" thắng. Email đang giữ pháp lý không bao giờ bị dọn.</sys:String>
+    <sys:String x:Key="Filter.All">Tất cả</sys:String>
+    <sys:String x:Key="Filter.Selected">{0} đã chọn</sys:String>
+    <sys:String x:Key="Filter.Unlabeled">(Chưa gắn nhãn)</sys:String>
+    <sys:String x:Key="Filter.Clear">Bỏ chọn</sys:String>
+    <sys:String x:Key="Filter.Search">Lọc nhanh…</sys:String>
+    <sys:String x:Key="Search.Clients">Khách hàng</sys:String>
+    <sys:String x:Key="Search.Projects">Dự án</sys:String>
+    <sys:String x:Key="Search.Sender">Người gửi (tên hoặc domain)</sys:String>
+    <sys:String x:Key="Search.Recipient">Người nhận (tên hoặc domain)</sys:String>
+    <sys:String x:Key="Search.PeopleTip">Gõ một phần tên, địa chỉ hoặc domain (vd. acmefirm.com). Không cần nhập từ khoá: chỉ lọc theo người cũng được.</sys:String>
+    <sys:String x:Key="Search.AttachmentsNeedWords">Tìm trong tệp đính kèm cần có từ khoá.</sys:String>
 </ResourceDictionary>

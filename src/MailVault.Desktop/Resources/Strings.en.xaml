@@ -378,7 +378,7 @@
     <sys:String x:Key="Search.SortOldest">Oldest</sys:String>
     <sys:String x:Key="Search.IncludeCold">Include DELETE emails (cold tier)</sys:String>
     <sys:String x:Key="Search.IncludeColdTip">Emails assessed DELETE are still in the store; they are hidden from results by default.</sys:String>
-    <sys:String x:Key="Search.TypeSomething">Type something to search for.</sys:String>
+    <sys:String x:Key="Search.TypeSomething">Type words to find, or pick a sender/recipient, client, project, group or date range.</sys:String>
     <sys:String x:Key="Search.NoResults">No results — try fewer or other words, the Threads scope, or include DELETE emails.</sys:String>
     <sys:String x:Key="Search.Count">{0:N0} results · showing {1:N0}</sys:String>
     <sys:String x:Key="Search.LoadMore">Load more</sys:String>
@@ -721,4 +721,15 @@
     <sys:String x:Key="Fact.Kind.deliverable">Deliverable</sys:String>
     <sys:String x:Key="Help.Criteria.Title">Criteria and keep rules</sys:String>
     <sys:String x:Key="Help.Criteria.Body" xml:space="preserve">There are two ways to tailor what is kept:&#10;&#10;1. Criteria for the AI: reword what each score 1–5 means, or add your own criteria (e.g. "emails with a filed tax return always score 5"). The AI uses them from the next analysis; the app offers to re-score conversations already analysed.&#10;&#10;2. Always keep / always delete rules: applied by the app itself, without the AI, by group, client, project, sender, words in the subject or attachments. For example: always keep every email of client ABC; always delete newsletters from news@delta.vn.&#10;&#10;Order for each email: your manual choice → rule → AI score against the keep level. When two rules disagree, "Always keep" wins. Emails under a legal hold are never cleaned up.</sys:String>
+    <sys:String x:Key="Filter.All">All</sys:String>
+    <sys:String x:Key="Filter.Selected">{0} selected</sys:String>
+    <sys:String x:Key="Filter.Unlabeled">(Not labelled yet)</sys:String>
+    <sys:String x:Key="Filter.Clear">Clear</sys:String>
+    <sys:String x:Key="Filter.Search">Filter…</sys:String>
+    <sys:String x:Key="Search.Clients">Clients</sys:String>
+    <sys:String x:Key="Search.Projects">Projects</sys:String>
+    <sys:String x:Key="Search.Sender">Sender (name or domain)</sys:String>
+    <sys:String x:Key="Search.Recipient">Recipient (name or domain)</sys:String>
+    <sys:String x:Key="Search.PeopleTip">Type part of a name, address or domain (e.g. acmefirm.com). Words are optional: filtering by people alone works.</sys:String>
+    <sys:String x:Key="Search.AttachmentsNeedWords">Searching attachments needs words.</sys:String>
 </ResourceDictionary>

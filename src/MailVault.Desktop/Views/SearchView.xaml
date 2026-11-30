@@ -77,8 +77,8 @@
                     </ListBox>
                     <ComboBox ItemsSource="{Binding Groups}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding GroupFilter}"
                               Width="150" Margin="0,0,12,0" materialDesign:HintAssist.Hint="{DynamicResource Search.Group}" />
-                    <TextBox Text="{Binding Client, UpdateSourceTrigger=PropertyChanged}" Width="170" Margin="0,0,12,0"
-                             materialDesign:HintAssist.Hint="{DynamicResource Search.Client}" />
+                    <controls:MultiSelectDropDown DataContext="{Binding ClientFilter}" Width="190" Margin="0,0,12,0" VerticalAlignment="Bottom" />
+                    <controls:MultiSelectDropDown DataContext="{Binding ProjectFilter}" Width="190" Margin="0,0,12,0" VerticalAlignment="Bottom" />
                     <DatePicker SelectedDate="{Binding From}" Width="140" Margin="0,0,12,0" materialDesign:HintAssist.Hint="{DynamicResource Search.From}" />
                     <DatePicker SelectedDate="{Binding To}" Width="140" Margin="0,0,12,0" materialDesign:HintAssist.Hint="{DynamicResource Search.To}" />
                     <ComboBox ItemsSource="{Binding Sorts}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Sort}"
@@ -87,6 +87,24 @@
                               ToolTip="{DynamicResource Search.IncludeColdTip}" />
                     <CheckBox IsChecked="{Binding UseMeaning}" Content="{DynamicResource Search.UseMeaning}" VerticalAlignment="Center" Margin="16,0,0,0"
                               ToolTip="{DynamicResource Search.UseMeaningTip}" IsEnabled="{Binding SemanticReady}" />
+                </WrapPanel>
+                <WrapPanel Margin="0,8,0,0">
+                    <TextBox Text="{Binding Sender, UpdateSourceTrigger=PropertyChanged}" Width="260" Margin="0,0,12,0"
+                             materialDesign:HintAssist.Hint="{DynamicResource Search.Sender}" materialDesign:TextFieldAssist.HasClearButton="True"
+                             materialDesign:TextFieldAssist.LeadingIcon="AccountArrowRightOutline" materialDesign:TextFieldAssist.HasLeadingIcon="True"
+                             ToolTip="{DynamicResource Search.PeopleTip}">
+                        <TextBox.InputBindings>
+                            <KeyBinding Key="Enter" Command="{Binding RunCommand}" />
+                        </TextBox.InputBindings>
+                    </TextBox>
+                    <TextBox Text="{Binding Recipient, UpdateSourceTrigger=PropertyChanged}" Width="260" Margin="0,0,12,0"
+                             materialDesign:HintAssist.Hint="{DynamicResource Search.Recipient}" materialDesign:TextFieldAssist.HasClearButton="True"
+                             materialDesign:TextFieldAssist.LeadingIcon="AccountArrowLeftOutline" materialDesign:TextFieldAssist.HasLeadingIcon="True"
+                             ToolTip="{DynamicResource Search.PeopleTip}">
+                        <TextBox.InputBindings>
+                            <KeyBinding Key="Enter" Command="{Binding RunCommand}" />
+                        </TextBox.InputBindings>
+                    </TextBox>
                 </WrapPanel>
                 <WrapPanel Margin="0,6,0,0">
                     <materialDesign:PackIcon Kind="Brain" VerticalAlignment="Center" Margin="0,0,6,0" Opacity="0.7" />

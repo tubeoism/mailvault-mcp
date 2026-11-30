@@ -138,8 +138,9 @@ internal sealed class MailVaultTools(McpContext ctx)
 
     [McpServerTool(Name = "search_emails", ReadOnly = true), Description("List individual emails by sender, participant domain and date range (text = simple contains on subject/body, newest first). For ranked full-text search use `search`. Returns email and thread ids with a snippet.")]
     public string SearchEmails(string? text = null, string? sender = null, string? domain = null,
-        [Description("yyyy-MM-dd")] string? from = null, [Description("yyyy-MM-dd")] string? to = null, int limit = 50, int offset = 0, CancellationToken ct = default)
-        => McpContext.Run(() => Ops.SearchEmails(text, sender, domain, from, to, limit, offset), ct);
+        [Description("yyyy-MM-dd")] string? from = null, [Description("yyyy-MM-dd")] string? to = null, int limit = 50, int offset = 0,
+        [Description("A recipient (To/Cc/Bcc) name, address or domain contains this.")] string? recipient = null, CancellationToken ct = default)
+        => McpContext.Run(() => Ops.SearchEmails(text, sender, domain, from, to, limit, offset, recipient), ct);
 
     [McpServerTool(Name = "get_audit_log", ReadOnly = true), Description("Latest recorded changes: manual KEEP/DELETE, purges, rule changes, manual classifications, threshold changes.")]
     public string GetAuditLog([Description("Entries (1-1000).")] int limit = 100) => McpContext.Run(() => Ops.AuditLog(limit));
@@ -404,8 +405,9 @@ internal sealed class KnowledgeTools(McpContext ctx)
         [Description("relevance (default), newest or oldest.")] string? sort = null,
         [Description("Page size (1-200).")] int limit = 20,
         [Description("Rows to skip.")] int offset = 0,
-        [Description("threads only: auto (default: keywords + meaning when available), keyword, semantic or hybrid.")] string? mode = null, CancellationToken ct = default)
-        => McpContext.Run(() => Ops.Search(query, scope, group, client, project, from, to, sender, domain, hasAttachments, includeCold, sort, limit, offset, mode), ct);
+        [Description("threads only: auto (default: keywords + meaning when available), keyword, semantic or hybrid.")] string? mode = null,
+        [Description("A recipient (To/Cc/Bcc) name, address or domain contains this.")] string? recipient = null, CancellationToken ct = default)
+        => McpContext.Run(() => Ops.Search(query, scope, group, client, project, from, to, sender, domain, hasAttachments, includeCold, sort, limit, offset, mode, recipient), ct);
 
     [McpServerTool(Name = "semantic_status", ReadOnly = true),
      Description("Search by meaning: whether a local embedding model is configured and loads (setting semantic.model_dir), which model, and how many threads have a meaning vector.")]

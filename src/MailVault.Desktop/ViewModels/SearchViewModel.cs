@@ -49,8 +49,14 @@ public sealed partial class SearchViewModel : ObservableObject
     public IReadOnlyList<Option> Groups { get; } =
     [
         new("", Loc.T("Search.AllGroups")), new("CLIENT", Loc.T("Group.Client")), new("PROJECT", Loc.T("Group.Project")),
-        new("INTERNAL", Loc.T("Group.Internal")),
+        new("INTERNAL", Loc.T("Group.Internal")), new("UNCLASSIFIED", Loc.T("Group.Unclassified")),
     ];
+
+    /// <summary>Clients to search in (several; "not labelled yet" included).</summary>
+    public MultiSelectFilter ClientFilter { get; } = new("Search.Clients");
+    /// <summary>Projects to search in (several; "not labelled yet" included).</summary>
+    public MultiSelectFilter ProjectFilter { get; } = new("Search.Projects");
+    private bool _searched;
 
     public IReadOnlyList<Option> Sorts { get; } =
         [new("relevance", Loc.T("Search.SortRelevance")), new("newest", Loc.T("Search.SortNewest")), new("oldest", Loc.T("Search.SortOldest"))];
@@ -77,7 +83,8 @@ public sealed partial class SearchViewModel : ObservableObject
     public string ReaderBody => AttachmentBody ?? Email?.Body ?? "";
     public bool HasAttachmentHeader => AttachmentHeader.Length > 0;
     [ObservableProperty] public partial string GroupFilter { get; set; } = "";
-    [ObservableProperty] public partial string Client { get; set; } = "";
+    [ObservableProperty] public partial string Sender { get; set; } = "";
+    [ObservableProperty] public partial string Recipient { get; set; } = "";
     [ObservableProperty] public partial DateTime? From { get; set; }
     [ObservableProperty] public partial DateTime? To { get; set; }
     [ObservableProperty] public partial bool IncludeCold { get; set; }
@@ -114,12 +121,19 @@ public sealed partial class SearchViewModel : ObservableObject
         _state = state;
         _ui = ui;
         state.WorkspaceChanged += () => { Results.Clear(); Clear(); Refresh(); };
+        ClientFilter.Committed += RerunIfSearched;
+        ProjectFilter.Committed += RerunIfSearched;
+    }
+
+    private void RerunIfSearched()
+    {
+        if (_searched) Run();
     }
 
     private WorkspaceOperations Ops => new(_state.Repo, _state.Workspace);
 
     private sealed record StatusData(bool IndexComplete, int AttachmentsPending, Core.Semantic.SemanticProgress Semantic, bool ModelDirSet,
-        IReadOnlyList<Core.Evidence.HoldInfo> Holds);
+        IReadOnlyList<Core.Evidence.HoldInfo> Holds, Core.Data.ThreadLabels Labels);
 
     /// <summary>Index, attachment and meaning-search status plus open holds, loaded in the background.</summary>
     public void Refresh() => _status.Start("Search.Refresh", LoadStatus(), ApplyStatus);
@@ -134,7 +148,8 @@ public sealed partial class SearchViewModel : ObservableObject
             new Core.Attachments.AttachmentService(repo, ws).Progress().Pending,
             Core.Semantic.SemanticService.ForWorkspace(repo).Progress(),
             !string.IsNullOrEmpty(Core.Setup.WorkspaceSettings.Get(repo, Core.Setup.WorkspaceSettings.SemanticModelDir)),
-            new Core.Evidence.HoldService(repo).List(includeReleased: false));
+            new Core.Evidence.HoldService(repo).List(includeReleased: false),
+            repo.ListThreadLabels());
     }
 
     private void ApplyStatus(StatusData d)
@@ -155,6 +170,8 @@ public sealed partial class SearchViewModel : ObservableObject
         OpenHolds.Clear();
         foreach (var h in d.Holds) OpenHolds.Add(h);
         HoldForAdd = OpenHolds.FirstOrDefault(h => h.Id == keep) ?? OpenHolds.FirstOrDefault();
+        ClientFilter.Load(d.Labels.Clients);
+        ProjectFilter.Load(d.Labels.Projects);
     }
 
     /// <summary>Preserves the selected email, or the whole selected thread, under the chosen legal hold.</summary>
@@ -192,12 +209,13 @@ public sealed partial class SearchViewModel : ObservableObject
 
     private void LoadPage()
     {
-        if (string.IsNullOrWhiteSpace(Query)) { Summary = Loc.T("Search.TypeSomething"); return; }
-        var (repo, query, scope, meaning, offset) = (_state.Repo, Query, Scope, UseMeaning && SemanticReady, _offset);
-        var (group, client, from, to, cold, sortName) = (GroupFilter, Client, From, To, IncludeCold, Sort);
+        var filters = Filters();
+        if (string.IsNullOrWhiteSpace(Query) && !filters.Narrows) { Summary = Loc.T("Search.TypeSomething"); return; }
+        _searched = true;
+        var (repo, query, scope, meaning, offset, sortName) = (_state.Repo, Query, Scope, UseMeaning && SemanticReady, _offset, Sort);
         _page.Start("Search.Run", () =>
         {
-            try { return QueryPage(repo, query, scope, meaning, offset, group, client, from, to, cold, sortName); }
+            try { return QueryPage(repo, query, scope, meaning, offset, filters, sortName); }
             catch (ArgumentException ex) { return ex.Message; }
         }, result =>
         {
@@ -211,16 +229,40 @@ public sealed partial class SearchViewModel : ObservableObject
     }
 
     /// <summary>Runs the search (background thread); the returned action adds the result rows on the UI thread.</summary>
+    /// <summary>The filters set on the page (UI thread).</summary>
+    private SearchFilters Filters() => new(
+        GroupFilter switch
+        {
+            "CLIENT" => ThreadGroup.Client, "PROJECT" => ThreadGroup.Project, "INTERNAL" => ThreadGroup.Internal,
+            "UNCLASSIFIED" => ThreadGroup.Unclassified, _ => null,
+        },
+        From: From?.Date is { } f ? DateTime.SpecifyKind(f, DateTimeKind.Utc) : null,
+        To: To?.Date is { } t ? DateTime.SpecifyKind(t, DateTimeKind.Utc) : null,
+        Sender: Blank(Sender), Recipient: Blank(Recipient), IncludeCold: IncludeCold,
+        Clients: ClientFilter.SelectedValues, ClientUnlabeled: ClientFilter.UnlabeledSelected,
+        Projects: ProjectFilter.SelectedValues, ProjectUnlabeled: ProjectFilter.UnlabeledSelected);
+
+    private static string? Blank(string s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
     private object QueryPage(Core.Data.Repository repo, string query, int scope, bool meaning, int offset,
-        string groupFilter, string client, DateTime? from, DateTime? to, bool includeCold, string sortName)
+        SearchFilters filters, string sortName)
     {
         {
             var svc = new SearchService(repo);
-            var filters = new SearchFilters(
-                groupFilter switch { "CLIENT" => ThreadGroup.Client, "PROJECT" => ThreadGroup.Project, "INTERNAL" => ThreadGroup.Internal, _ => null },
-                client, null, from?.Date is { } f ? DateTime.SpecifyKind(f, DateTimeKind.Utc) : null,
-                to?.Date is { } t ? DateTime.SpecifyKind(t, DateTimeKind.Utc) : null, IncludeCold: includeCold);
             var sort = sortName switch { "newest" => SearchSort.Newest, "oldest" => SearchSort.Oldest, _ => SearchSort.Relevance };
+            // No words: list what the filters select (newest first unless "oldest"); attachments need words.
+            if (string.IsNullOrWhiteSpace(query))
+            {
+                if (scope == 2) return Loc.T("Search.AttachmentsNeedWords");
+                var browseSort = sort == SearchSort.Oldest ? SearchSort.Oldest : SearchSort.Newest;
+                if (scope == 1)
+                {
+                    var tp = svc.BrowseThreads(filters, browseSort, PageSize, offset);
+                    return new PageData(tp.Total, tp.IndexComplete, () => AddThreads(tp.Items));
+                }
+                var ep = svc.BrowseEmails(filters, browseSort, PageSize, offset);
+                return new PageData(ep.Total, ep.IndexComplete, () => AddEmails(ep.Items));
+            }
             if (scope == 2)
             {
                 var page = svc.SearchAttachments(query, filters, sort, PageSize, offset);
@@ -254,31 +296,35 @@ public sealed partial class SearchViewModel : ObservableObject
             if (scope == 1)
             {
                 var page = svc.SearchThreads(query, filters, sort, PageSize, offset);
-                return new PageData(page.Total, page.IndexComplete, () =>
-                {
-                foreach (var h in page.Items)
-                    Results.Add(new SearchResultItem
-                    {
-                        Title = h.Subject, Citation = h.Citation, ThreadId = h.ThreadId, Snippet = h.Snippet,
-                        Meta = $"{Entity(h.Group, h.Client, h.Project, h.Topic)} · {h.First:d} – {h.Last:d} · {Loc.F("Search.EmailCount", h.Emails)}",
-                        Badge = h.Analysed ? Loc.T("Search.AiBadge") : null,
-                    });
-                });
+                return new PageData(page.Total, page.IndexComplete, () => AddThreads(page.Items));
             }
             {
                 var page = svc.SearchEmails(query, filters, sort, PageSize, offset);
-                return new PageData(page.Total, page.IndexComplete, () =>
-                {
-                foreach (var h in page.Items)
-                    Results.Add(new SearchResultItem
-                    {
-                        Title = h.Subject, Citation = h.Citation, EmailId = h.EmailId, ThreadId = h.ThreadId, Snippet = h.Snippet,
-                        Meta = $"{h.From} · {h.Sent:g} · {Entity(h.Group, h.Client, h.Project, h.Topic)}",
-                        Badge = h.Disposition is null ? null : h.Disposition == "KEEP" ? Loc.T("Search.Keep") : Loc.T("Search.Delete"),
-                    });
-                });
+                return new PageData(page.Total, page.IndexComplete, () => AddEmails(page.Items));
             }
         }
+    }
+
+    private void AddThreads(IEnumerable<ThreadSearchHit> hits)
+    {
+        foreach (var h in hits)
+            Results.Add(new SearchResultItem
+            {
+                Title = h.Subject, Citation = h.Citation, ThreadId = h.ThreadId, Snippet = h.Snippet,
+                Meta = $"{Entity(h.Group, h.Client, h.Project, h.Topic)} · {h.First:d} – {h.Last:d} · {Loc.F("Search.EmailCount", h.Emails)}",
+                Badge = h.Analysed ? Loc.T("Search.AiBadge") : null,
+            });
+    }
+
+    private void AddEmails(IEnumerable<EmailSearchHit> hits)
+    {
+        foreach (var h in hits)
+            Results.Add(new SearchResultItem
+            {
+                Title = h.Subject, Citation = h.Citation, EmailId = h.EmailId, ThreadId = h.ThreadId, Snippet = h.Snippet,
+                Meta = $"{h.From} · {h.Sent:g} · {Entity(h.Group, h.Client, h.Project, h.Topic)}",
+                Badge = h.Disposition is null ? null : h.Disposition == "KEEP" ? Loc.T("Search.Keep") : Loc.T("Search.Delete"),
+            });
     }
 
     /// <summary>Group of the thread in the reader, in the interface language.</summary>

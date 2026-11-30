@@ -198,13 +198,14 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
     /// full-text index is incomplete.
     /// </summary>
     public Page<EmailHit> SearchEmails(string? text = null, string? sender = null, string? domain = null, string? from = null,
-        string? to = null, int limit = 50, int offset = 0)
+        string? to = null, int limit = 50, int offset = 0, string? recipient = null)
     {
         using var perfScope = Diagnostics.Perf.Measure("WorkspaceOperations.SearchEmails");
         var search = new MailVault.Core.Search.SearchService(repo);
         if (!string.IsNullOrWhiteSpace(text) && search.IndexComplete)
         {
-            var filters = new MailVault.Core.Search.SearchFilters(From: ParseDate(from), To: ParseDate(to), Sender: sender, Domain: domain, IncludeCold: true);
+            var filters = new MailVault.Core.Search.SearchFilters(From: ParseDate(from), To: ParseDate(to), Sender: sender, Domain: domain,
+                IncludeCold: true, Recipient: recipient);
             var page = search.SearchEmails(text, filters, MailVault.Core.Search.SearchSort.Newest, limit, offset);
             return new Page<EmailHit>(page.Total, page.Offset, page.Items.Select(h => new EmailHit(h.EmailId, h.ThreadId, h.Sent, h.From, h.Subject,
                 Text.TextNormalizer.Truncate(h.Snippet.Replace('\n', ' ').Replace('\r', ' '), 200))).ToList());
@@ -214,6 +215,11 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
         var bodies = !string.IsNullOrWhiteSpace(text);
         if (bodies) { where.Add("(e.subject LIKE @t OR e.body_delta LIKE @t)"); p.Add("t", "%" + text!.Trim() + "%"); }
         if (!string.IsNullOrWhiteSpace(sender)) { where.Add("(e.sender_address LIKE @s OR e.sender_name LIKE @s)"); p.Add("s", "%" + sender.Trim() + "%"); }
+        if (!string.IsNullOrWhiteSpace(recipient))
+        {
+            where.Add("(e.to_list LIKE @r OR e.cc_list LIKE @r OR e.bcc_list LIKE @r)");
+            p.Add("r", "%" + recipient.Trim().TrimStart('@') + "%");
+        }
         if (!string.IsNullOrWhiteSpace(domain))
         {
             where.Add("(e.sender_address LIKE @d OR e.to_list LIKE @d OR e.cc_list LIKE @d)");
