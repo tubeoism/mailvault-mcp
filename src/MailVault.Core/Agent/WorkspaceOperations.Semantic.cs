@@ -11,6 +11,8 @@ public sealed partial class WorkspaceOperations
         IReadOnlyList<string> next = !p.ModelReady
             ? ["Search by meaning needs a local embedding model: download multilingual-e5-small (ONNX + tokenizer.json) into a folder, then update_settings semantic.model_dir. Keyword search works without it."]
             : p.Pending > 0 ? [$"Run start_embed to compute {p.Pending:N0} missing vector(s)."] : ["Every eligible thread has a vector; search scope=threads ranks by keywords and meaning."];
+        if (p.Skipped > 0)
+            next = [.. next, $"{p.Skipped:N0} of {p.TotalThreads:N0} threads get no vector on purpose: every email in them is DELETE (cold tier) or purged. They are still found by keywords with include_cold=true."];
         return new ToolResult(p, p.Problem is null ? null : [p.Problem], next);
     }
 

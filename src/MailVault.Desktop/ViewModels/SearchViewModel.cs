@@ -146,7 +146,9 @@ public sealed partial class SearchViewModel : ObservableObject
         return () => new StatusData(
             new SearchService(repo).IndexComplete,
             new Core.Attachments.AttachmentService(repo, ws).Progress().Pending,
-            Core.Semantic.SemanticService.ForWorkspace(repo).Progress(),
+            // Status checks the model files without loading the model (seconds): opening Search or Settings stays quick;
+            // the model loads on the first search by meaning.
+            Core.Semantic.SemanticService.Status(repo),
             !string.IsNullOrEmpty(Core.Setup.WorkspaceSettings.Get(repo, Core.Setup.WorkspaceSettings.SemanticModelDir)),
             new Core.Evidence.HoldService(repo).List(includeReleased: false),
             repo.ListThreadLabels());
@@ -161,7 +163,8 @@ public sealed partial class SearchViewModel : ObservableObject
         SemanticPending = sp.Pending;
         SemanticText = !sp.ModelReady
             ? (sp.Problem is { } pr && d.ModelDirSet ? pr : Loc.T("Search.SemanticOff"))
-            : Loc.F("Search.SemanticOn", sp.Embedded, sp.Eligible, sp.Model);
+            : Loc.F("Search.SemanticOn", sp.Embedded, sp.Eligible, sp.Model)
+              + (sp.Skipped > 0 ? " " + Loc.F("Search.SemanticSkipped", sp.Skipped, sp.TotalThreads) : "");
         OnPropertyChanged(nameof(CanEmbed));
         OnPropertyChanged(nameof(NeedsModel));
         OnPropertyChanged(nameof(AttachmentsMissing));

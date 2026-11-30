@@ -19,8 +19,18 @@ public partial class App : Application
         DispatcherUnhandledException += OnUnhandled;
         Core.Diagnostics.Perf.UiThreadId = Environment.CurrentManagedThreadId;
         Core.Text.TextNormalizer.EnsureCodePages();
-        // Until the main window exists, closing the splash must not end the app.
+        // Until the main window exists, closing the splash must not end the app; afterwards closing the window ends it
+        // (Closed → Shutdown) unless the app keeps running in the notification area.
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
+
+        // One copy per user: starting it again brings the running window back.
+        _instance = new SingleInstance();
+        if (!_instance.TryClaim())
+        {
+            Shutdown();
+            return;
+        }
+        var minimized = e.Args.Contains(StartupRegistration.MinimizedArg, StringComparer.OrdinalIgnoreCase);
 
         var settings = AppSettings.Load();
         Loc.Load(settings.Language);
@@ -36,19 +46,19 @@ public partial class App : Application
 
         // Opening a large workspace (schema upgrade, statistics) can take a while: never do it on the UI thread.
         var splash = new SplashWindow(Loc.F("App.OpeningWorkspace", settings.WorkspaceFolder));
-        splash.Show();
+        if (!minimized) splash.Show();
 
         AppState state;
         try
         {
-            state = await Task.Run(() => new AppState(settings));
+            state = await Task.Run(() => { using var _ = Core.Diagnostics.Perf.Measure("startup.open-workspace"); return new AppState(settings); });
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.IO.IOException or UnauthorizedAccessException)
         {
             MessageBox.Show(splash, Loc.F("App.WorkspaceFallback", settings.WorkspaceFolder, ex.Message), "Mail Vault MCP",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
             settings.WorkspaceFolder = System.IO.Path.Combine(UserSettingsFile.Current().Folder, "workspace");
-            state = await Task.Run(() => new AppState(settings));
+            state = await Task.Run(() => { using var _ = Core.Diagnostics.Perf.Measure("startup.open-workspace"); return new AppState(settings); });
         }
 
         ConfigurePerf(state);
@@ -81,15 +91,72 @@ public partial class App : Application
 
         var window = Services.GetRequiredService<MainWindow>();
         MainWindow = window;
-        ShutdownMode = ShutdownMode.OnMainWindowClose;
-        window.Show();
+        _settings = settings;
+        window.Closing += (_, args) =>
+        {
+            if (_exiting || !settings.MinimizeToTray) return;
+            args.Cancel = true;                                   // keep running in the notification area
+            HideToTray();
+        };
+        window.StateChanged += (_, _) =>
+        {
+            if (window.WindowState == WindowState.Minimized && settings.MinimizeToTray && !_exiting) HideToTray();
+        };
+        window.Closed += (_, _) => Shutdown();
+        if (minimized || settings.MinimizeToTray) EnsureTray();
+        if (!minimized) window.Show();
         splash.Close();
         // Pages load their data in the background once visible: building the window runs no query.
         Services.GetRequiredService<MainViewModel>().ActivateCurrent();
-        MigrateMcpEntries();
+        _instance.ListenForShow(ShowMainWindow);
+        // Rewriting the AI tools' config files can wait until the window has drawn.
+        _ = Dispatcher.BeginInvoke(MigrateMcpEntries, DispatcherPriority.ApplicationIdle);
     }
 
     private UiResponsivenessMonitor? _monitor;
+    private SingleInstance? _instance;
+    private TrayIcon? _tray;
+    private AppSettings? _settings;
+    private bool _exiting, _trayHintShown;
+
+    private void EnsureTray() => _tray ??= new TrayIcon(ShowMainWindow, ExitApp);
+
+    private void HideToTray()
+    {
+        EnsureTray();
+        MainWindow?.Hide();
+        if (_trayHintShown) return;
+        _trayHintShown = true;
+        _tray!.Notify(Loc.T("Tray.StillRunning"));
+    }
+
+    /// <summary>Brings the window back from the notification area (or from a second start of the app).</summary>
+    public void ShowMainWindow()
+    {
+        if (MainWindow is not { } w) return;
+        w.Show();
+        if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal;
+        w.Activate();
+        Services.GetRequiredService<MainViewModel>().ActivateCurrent();
+    }
+
+    private void ExitApp()
+    {
+        _exiting = true;
+        Shutdown();
+    }
+
+    /// <summary>Settings changed: the tray icon is shown while the app may keep running in the notification area.</summary>
+    public static void ApplyBackgroundMode()
+    {
+        if (Current is not App app || app._settings is null) return;
+        if (app._settings.MinimizeToTray) app.EnsureTray();
+        else if (app.MainWindow?.IsVisible == true)
+        {
+            app._tray?.Dispose();
+            app._tray = null;
+        }
+    }
 
     private static void ConfigurePerf(AppState state) => Core.Diagnostics.Perf.Configure(state.Workspace.LogsRoot, "desktop");
 
@@ -114,6 +181,11 @@ public partial class App : Application
     /// <summary>Restarts the application (used after switching UI language).</summary>
     public static void Restart()
     {
+        if (Current is App app)
+        {
+            app._exiting = true;
+            app._instance?.Release();          // the new copy must not hand over to this one
+        }
         if (Environment.ProcessPath is { } exe)
             Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = AppContext.BaseDirectory });
         Current.Shutdown();
@@ -122,6 +194,8 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         _monitor?.Dispose();
+        _tray?.Dispose();
+        _instance?.Dispose();
         (Services as IDisposable)?.Dispose();
         base.OnExit(e);
     }

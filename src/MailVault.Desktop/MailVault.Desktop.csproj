@@ -17,6 +17,11 @@
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" />
     <PackageReference Include="MaterialDesignThemes" />
+    <PackageReference Include="H.NotifyIcon.Wpf" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Tray icon (Settings: keep running in the notification area) -->
+    <Resource Include="..\..\assets\icon\MailVault.ico" Link="Resources\MailVault.ico" />
   </ItemGroup>
 </Project>

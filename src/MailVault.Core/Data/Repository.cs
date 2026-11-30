@@ -18,6 +18,8 @@ public sealed class SourceInfo
     public long DuplicateItems { get; set; }
     public long ErrorItems { get; set; }
     public string? LastError { get; set; }
+    /// <summary>File size in GB (for display).</summary>
+    public double SizeGb => SizeBytes / 1_073_741_824.0;
 }
 
 /// <summary>Something read from a source that is not (yet) stored: a folder or message that failed, or a missing .eml.</summary>

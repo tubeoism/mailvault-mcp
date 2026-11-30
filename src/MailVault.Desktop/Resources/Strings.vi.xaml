@@ -509,7 +509,7 @@
     <sys:String x:Key="Search.UseMeaning">Theo ý nghĩa</sys:String>
     <sys:String x:Key="Search.UseMeaningTip">Phạm vi Luồng: xếp hạng theo cả từ khoá và ý nghĩa (tìm được cách diễn đạt khác, tiếng Anh ↔ tiếng Việt). Chạy hoàn toàn trên máy.</sys:String>
     <sys:String x:Key="Search.SemanticOff">Tìm theo ý nghĩa đang tắt — cần một mô hình nhúng cục bộ (vd. multilingual-e5-small bản ONNX, ~120 MB, tự tải về rồi chọn thư mục).</sys:String>
-    <sys:String x:Key="Search.SemanticOn">Tìm theo ý nghĩa: {0:N0}/{1:N0} luồng đã có vector ({2}).</sys:String>
+    <sys:String x:Key="Search.SemanticOn">Tìm theo ý nghĩa: {0:N0}/{1:N0} luồng cần vector đã có vector ({2}).</sys:String>
     <sys:String x:Key="Search.PickModel">Chọn thư mục mô hình…</sys:String>
     <sys:String x:Key="Search.PickModelTip">Thư mục chứa tokenizer.json và file .onnx của mô hình (vd. onnx/model_quantized.onnx)</sys:String>
     <sys:String x:Key="Search.Embed">Tạo vector còn thiếu</sys:String>
@@ -780,4 +780,16 @@
     <sys:String x:Key="Help.ServiceLines.Body" xml:space="preserve">Mảng dịch vụ là các lĩnh vực của công ty (thuế, kiểm toán, M&amp;A, pháp lý…). Chúng giúp lọc tiền lệ và lập hồ sơ theo mảng.&#10;&#10;Mỗi mảng có:&#10;• từ khoá — tìm trong tiêu đề và nội dung;&#10;• từ khoá thư mục — khớp tên thư mục Outlook;&#10;• ghi chú.&#10;&#10;Bấm "Dùng danh sách gợi ý" để bắt đầu nhanh rồi sửa lại. Lưu một mảng sẽ áp lại quy tắc cho mọi luồng; AI cũng gắn mảng trong lượt insight.</sys:String>
     <sys:String x:Key="Profiles.ExportPdf">Xuất PDF</sys:String>
     <sys:String x:Key="Profiles.CitationTip">Mở email gốc (.eml); trích dẫn luồng thì được sao chép</sys:String>
+    <sys:String x:Key="Search.SemanticSkipped">{0:N0}/{1:N0} luồng không cần vector vì mọi email đều XÓA hoặc đã dọn (vẫn tìm được bằng từ khoá khi bật "Gồm email XÓA").</sys:String>
+    <sys:String x:Key="Ingest.Col.Size">GB</sys:String>
+    <sys:String x:Key="Ingest.Col.Skipped">Bỏ qua</sys:String>
+    <sys:String x:Key="Ingest.Totals">Tổng {0:N0} file ({7:N0} quét xong) · {1:N2} GB · {2:N0} mục · đã xử lý {3:N0} · trùng {4:N0} · bỏ qua (không phải email) {5:N0} · lỗi {6:N0}</sys:String>
+    <sys:String x:Key="Settings.Background">Chạy nền</sys:String>
+    <sys:String x:Key="Settings.StartWithWindows">Mở Mail Vault khi khởi động Windows</sys:String>
+    <sys:String x:Key="Settings.StartWithWindowsHelp">Mở sẵn, thu nhỏ ở khay hệ thống (góc phải thanh tác vụ), để lần mở sau không phải chờ nạp kho. Chỉ cho tài khoản Windows này.</sys:String>
+    <sys:String x:Key="Settings.MinimizeToTray">Đóng/thu nhỏ thì chạy nền ở khay hệ thống</sys:String>
+    <sys:String x:Key="Settings.MinimizeToTrayHelp">Bấm X hoặc thu nhỏ sẽ ẩn cửa sổ thay vì thoát; mở lại bằng biểu tượng ở khay, thoát hẳn bằng menu chuột phải → Thoát.</sys:String>
+    <sys:String x:Key="Tray.Open">Mở Mail Vault</sys:String>
+    <sys:String x:Key="Tray.Exit">Thoát</sys:String>
+    <sys:String x:Key="Tray.StillRunning">Mail Vault vẫn chạy ở đây. Bấm biểu tượng để mở lại; chuột phải → Thoát để tắt hẳn.</sys:String>
 </ResourceDictionary>

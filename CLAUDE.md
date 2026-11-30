@@ -64,6 +64,14 @@ docs/design/              Thiết kế "Email Knowledge Vault" (lộ trình GĐ0
     workspace); gỡ cài đặt không xoá. Ngưỡng KEEP chỉ lưu trong DB (`ai.threshold`). `WorkspaceMover` chép có kiểm SHA-256 từng
     file trước khi xoá thư mục cũ; đích phải trống và nằm ngoài nguồn; không "di chuyển" khi có nguồn nằm trong workspace cũ hoặc DB đang bị chương trình khác mở.
   - Bộ cài (`installer/MailVault.iss`) gỡ sản phẩm cũ "Mail Vault CLI" (AppId `{7C4E2B8A-…}`) trước khi cài; không xoá dữ liệu người dùng.
+    Gỡ cài đặt xoá mục Run "Mail Vault MCP" (chạy cùng Windows do app ghi ở HKCU, `StartupRegistration`).
+  - Desktop chạy một bản mỗi người dùng (`SingleInstance`; mở lần hai thì gọi cửa sổ cũ lên). `--minimized` mở ẩn ở khay;
+    `AppSettings.MinimizeToTray` khiến đóng/thu nhỏ chỉ ẩn xuống khay (`TrayIcon`, H.NotifyIcon.Wpf). `App.Restart` nhả mutex trước.
+  - Nguồn đọc được: `.pst`, `.ost` (XstReader) và `.mbox` (`MboxMailSource`, MimeKit; khoá item = byte offset dòng "From ",
+    cả file là một thư mục). Dùng `MailSourceFactory` (không dùng thẳng `PstMailSourceFactory`). Xuất: thư mục `.eml`, `.pst`,
+    `.mbox` (mboxrd, `MboxExportService`) — cùng bộ lọc GIỮ.
+  - PDF hồ sơ: Markdig → MigraDoc (`Knowledge/MarkdownPdf`). **PDFsharp-MigraDoc giữ ở 6.2.x (MIT)** — từ 6.5 là AGPL-3.0
+    và đòi license lúc chạy; không nâng cấp.
   - Logic tool MCP nằm trong `Core/Agent` (có test trong `WorkspaceOperationsTests`). Thao tác chạy lâu đi qua `JobManager`, giữ `WorkspaceLock`. Thao tác ghi đều được audit.
   - Chạy tự động (skill `mailvault-start`, scheduled task của công cụ AI): chỉ các việc `Recommendation.Unattended`
     (chấm điểm, insight, job attachments/embed/reindex). Giới hạn nằm trong `WorkspaceSettings` (`autorun.*`, mặc định tắt);

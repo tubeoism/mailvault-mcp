@@ -246,6 +246,37 @@ public sealed partial class SettingsViewModel : ObservableObject
         KeepDirty = true;
     }
 
+    /// <summary>Start Mail Vault when Windows starts (per-user Run entry, opens in the notification area).</summary>
+    public bool StartWithWindows
+    {
+        get => Services.StartupRegistration.IsEnabled();
+        set
+        {
+            try { Services.StartupRegistration.Set(value); }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or System.IO.IOException)
+            {
+                _ui.Error(Loc.T("Settings.Title"), ex.Message);
+            }
+            // Starting hidden needs the tray icon to come back.
+            if (value && !MinimizeToTray) MinimizeToTray = true;
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>Closing or minimising the window keeps the app running in the notification area.</summary>
+    public bool MinimizeToTray
+    {
+        get => _state.Settings.MinimizeToTray;
+        set
+        {
+            if (_state.Settings.MinimizeToTray == value) return;
+            _state.Settings.MinimizeToTray = value;
+            _state.Settings.Save();
+            App.ApplyBackgroundMode();
+            OnPropertyChanged();
+        }
+    }
+
     /// <summary>The theme applies at once.</summary>
     partial void OnThemeChanged(ThemeOption? value)
     {

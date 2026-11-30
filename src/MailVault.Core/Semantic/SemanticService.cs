@@ -10,7 +10,13 @@ using MailVault.Core.Text;
 
 namespace MailVault.Core.Semantic;
 
-public sealed record SemanticProgress(bool ModelReady, string? Model, string? Problem, int Eligible, int Embedded, int Pending);
+/// <param name="Eligible">Threads that get a vector: live, and not entirely in the cold tier (every assessed email DELETE).</param>
+/// <param name="TotalThreads">All threads; TotalThreads − Eligible are skipped on purpose (all DELETE, or every email purged).</param>
+public sealed record SemanticProgress(bool ModelReady, string? Model, string? Problem, int Eligible, int Embedded, int Pending, int TotalThreads = 0)
+{
+    /// <summary>Threads left out on purpose: every email DELETE (cold tier) or purged.</summary>
+    public int Skipped => Math.Max(0, TotalThreads - Eligible);
+}
 
 public sealed record SemanticRunResult(int Embedded, int Unchanged, int Remaining, double Seconds);
 
@@ -81,10 +87,11 @@ public sealed class SemanticService(Repository repo, IEmbeddingProvider? provide
     {
         using var c = repo.Db.Open();
         var eligible = c.ExecuteScalar<int>($"SELECT COUNT(*) FROM threads t WHERE {Eligible}");
-        if (model is null) return new SemanticProgress(false, null, problem, eligible, 0, eligible);
+        var total = c.ExecuteScalar<int>("SELECT COUNT(*) FROM threads");
+        if (model is null) return new SemanticProgress(false, null, problem, eligible, 0, eligible, total);
         var embedded = c.ExecuteScalar<int>($"SELECT COUNT(*) FROM threads t JOIN embeddings m ON m.kind = @Kind AND m.ref_id = t.id AND m.model = @model WHERE {Eligible}",
             new { Kind, model });
-        return new SemanticProgress(true, model, null, eligible, embedded, eligible - embedded);
+        return new SemanticProgress(true, model, null, eligible, embedded, eligible - embedded, total);
     }
 
     /// <summary>Embeds the threads with no vector or whose text changed (all, or the first <paramref name="max"/>).</summary>
@@ -139,6 +146,12 @@ public sealed class SemanticService(Repository repo, IEmbeddingProvider? provide
             if (i % 64 == 0) progress?.Report(new Ingestion.PipelineProgress("embed", "Computing meaning vectors", i, candidates.Count));
         }
         Flush();
+        // Vectors of threads that no longer exist or whose emails were all purged only cost memory at search time.
+        using (var c = repo.Db.Open())
+            c.Execute("""
+                DELETE FROM embeddings WHERE kind = @Kind AND model = @model AND ref_id NOT IN
+                  (SELECT t.id FROM threads t WHERE EXISTS (SELECT 1 FROM emails e INDEXED BY ix_emails_stats WHERE e.purged = 0 AND e.thread_id = t.id))
+                """, new { Kind, model = p.ModelId });
         VectorIndex.Invalidate(repo.Db.Path);
         if (embedded > 0) repo.RecordAudit("semantic.embed", "threads", "", $"{embedded} vector(s), model {p.ModelId}");
         return new SemanticRunResult(embedded, unchanged, Progress().Pending, sw.Elapsed.TotalSeconds);

@@ -25,6 +25,8 @@ public sealed partial class IngestViewModel : ObservableObject
     private readonly BackgroundLoader _estimate = new();
 
     public ObservableCollection<SourceInfo> Sources { get; } = [];
+    /// <summary>The totals row under the per-file results.</summary>
+    [ObservableProperty] public partial string SourcesTotal { get; set; } = "";
 
     /// <summary>The sources to read (shown on this page above the scan progress).</summary>
     public SourceListViewModel SourceList => _sources;
@@ -76,6 +78,9 @@ public sealed partial class IngestViewModel : ObservableObject
     {
         Sources.Clear();
         foreach (var s in loaded.Sources) Sources.Add(s);
+        var l = loaded.Sources;
+        SourcesTotal = Loc.F("Ingest.Totals", l.Count, l.Sum(s => s.SizeGb), l.Sum(s => s.TotalItems), l.Sum(s => s.ProcessedItems),
+            l.Sum(s => s.DuplicateItems), l.Sum(s => s.SkippedItems), l.Sum(s => s.ErrorItems), l.Count(s => s.Status == "done"));
         Stats = loaded.Stats;
         UpdateEstimate();
     }

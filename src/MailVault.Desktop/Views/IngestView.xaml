@@ -187,9 +187,11 @@
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="{DynamicResource Src.File}" Binding="{Binding Path}" Width="2*" />
                                     <DataGridTextColumn Header="{DynamicResource Ingest.Col.Status}" Binding="{Binding Status}" Width="90" />
+                                    <DataGridTextColumn Header="{DynamicResource Ingest.Col.Size}" Binding="{Binding SizeGb, StringFormat={}{0:N2}}" Width="80" />
                                     <DataGridTextColumn Header="{DynamicResource Ingest.Col.Total}" Binding="{Binding TotalItems, StringFormat={}{0:N0}}" Width="90" />
                                     <DataGridTextColumn Header="{DynamicResource Ingest.Col.Processed}" Binding="{Binding ProcessedItems, StringFormat={}{0:N0}}" Width="100" />
                                     <DataGridTextColumn Header="{DynamicResource Ingest.Col.Duplicates}" Binding="{Binding DuplicateItems, StringFormat={}{0:N0}}" Width="90" />
+                                    <DataGridTextColumn Header="{DynamicResource Ingest.Col.Skipped}" Binding="{Binding SkippedItems, StringFormat={}{0:N0}}" Width="80" />
                                     <DataGridTextColumn Header="{DynamicResource Ingest.Col.Errors}" Binding="{Binding ErrorItems, StringFormat={}{0:N0}}" Width="70" />
                                     <DataGridTextColumn Header="{DynamicResource Ingest.Col.Note}" Binding="{Binding LastError}" Width="3*" />
                                 </DataGrid.Columns>
@@ -200,6 +202,12 @@
                                 <TextBlock Text="{DynamicResource Ingest.EmptySources}" TextAlignment="Center" Opacity="0.7" Margin="0,8,0,0" TextWrapping="Wrap" MaxWidth="480" />
                             </StackPanel>
                         </Grid>
+                        <!-- Totals of every file, kept under the grid -->
+                        <Border Margin="0,6,0,0" Padding="10,6" CornerRadius="6" Background="{DynamicResource MaterialDesign.Brush.Primary.Light}"
+                                Visibility="{Binding Sources.Count, Converter={StaticResource ZeroToVis}, ConverterParameter=Invert}">
+                            <TextBlock Text="{Binding SourcesTotal}" FontWeight="SemiBold" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource MaterialDesign.Brush.Primary.Light.Foreground}" />
+                        </Border>
                         <WrapPanel Margin="0,12,0,0">
                             <Button Style="{StaticResource SecondaryButton}" Command="{Binding VerifyCommand}" ToolTip="{DynamicResource Ingest.VerifyTooltip}">
                                 <StackPanel Orientation="Horizontal">
