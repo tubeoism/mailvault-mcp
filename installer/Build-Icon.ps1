@@ -52,6 +52,10 @@ function Paint([string]$v) {
 
 # --- shapes -> one DrawingGroup in viewBox units
 $drawing = New-Object Windows.Media.DrawingGroup
+$unsupported = $doc.DocumentElement.SelectNodes('s:g|s:ellipse|s:line|s:polyline|s:polygon|s:text|s:use|s:image', $ns)
+if ($unsupported.Count -gt 0) {
+    throw "Unsupported SVG element(s) at the top level: $(($unsupported | ForEach-Object LocalName | Sort-Object -Unique) -join ', '). Only rect, circle and path are drawn."
+}
 foreach ($el in $doc.DocumentElement.SelectNodes('s:rect|s:circle|s:path', $ns)) {
     switch ($el.LocalName) {
         'rect' {
@@ -63,7 +67,11 @@ foreach ($el in $doc.DocumentElement.SelectNodes('s:rect|s:circle|s:path', $ns))
             $r = Num $el.GetAttribute('r')
             $geo = New-Object Windows.Media.EllipseGeometry (New-Object Windows.Point (Num $el.GetAttribute('cx')), (Num $el.GetAttribute('cy'))), $r, $r
         }
-        'path' { $geo = [Windows.Media.Geometry]::Parse($el.GetAttribute('d')) }
+        'path' {
+            # WPF path markup defaults to EvenOdd ("F0"); SVG's default fill-rule is nonzero ("F1").
+            $rule = if ($el.GetAttribute('fill-rule') -eq 'evenodd') { 'F0 ' } else { 'F1 ' }
+            $geo = [Windows.Media.Geometry]::Parse($rule + $el.GetAttribute('d'))
+        }
     }
     $fillAttr = $el.GetAttribute('fill'); if (-not $el.HasAttribute('fill')) { $fillAttr = '#000000' }
     $pen = $null
@@ -101,7 +109,7 @@ function EncodeBytes($encoder, $bmp) {
     $encoder.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($bmp))
     $ms = New-Object IO.MemoryStream
     $encoder.Save($ms)
-    $ms.ToArray()
+    , $ms.ToArray()   # the comma keeps byte[] (PowerShell would unroll it into object[])
 }
 function SaveBmp($bmp, [string]$path) {
     # 24-bit BMP (Inno Setup wizard images have no alpha)
@@ -144,6 +152,7 @@ foreach ($sz in @(@(55, 55), @(83, 80), @(110, 106))) {
     SaveBmp $bmp (Join-Path $wizardDir "WizardSmall-${w}x$h.bmp")
 }
 $bg = $gradients['bg']
+if (-not $bg) { throw "The SVG needs a linearGradient with id='bg' for the wizard side image." }
 foreach ($sz in @(@(164, 314), @(246, 459), @(328, 604))) {
     $w = $sz[0]; $h = $sz[1]
     $bmp = Render $w $h { param($dc)

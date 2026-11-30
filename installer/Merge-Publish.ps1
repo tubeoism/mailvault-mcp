@@ -13,16 +13,24 @@ function Get-Sha256([string] $Path) {
     $stream = [IO.File]::OpenRead($Path)
     try { [BitConverter]::ToString($sha.ComputeHash($stream)) } finally { $stream.Dispose(); $sha.Dispose() }
 }
+# Absolute, without a trailing separator: relative paths are cut from $file.FullName below.
+# (Resolved against the PowerShell location, not the process directory as [IO.Path]::GetFullPath would.)
+$Target = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Target).TrimEnd('\', '/')
+$Source = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Source).TrimEnd('\', '/')
 $conflicts = @()
 $copied = 0
 foreach ($file in Get-ChildItem -LiteralPath $Source -Recurse -File) {
-    $rel = $file.FullName.Substring($Source.TrimEnd('\').Length + 1)
+    $rel = $file.FullName.Substring($Source.Length + 1)
     $dest = Join-Path $Target $rel
     if (Test-Path -LiteralPath $dest) {
         if ($file.Extension -eq '.dll') {
             $a = [Diagnostics.FileVersionInfo]::GetVersionInfo($dest).FileVersion
             $b = [Diagnostics.FileVersionInfo]::GetVersionInfo($file.FullName).FileVersion
             if ($a -ne $b) { $conflicts += "$rel ($a vs $b)" }
+            # No version resource (some native DLLs): equal empty versions prove nothing, compare the content.
+            elseif ([string]::IsNullOrWhiteSpace($a) -and (Get-Sha256 $dest) -ne (Get-Sha256 $file.FullName)) {
+                $conflicts += "$rel (no file version, content differs)"
+            }
         }
         elseif ((Get-Sha256 $dest) -ne (Get-Sha256 $file.FullName)) {
             $conflicts += "$rel (content differs)"
