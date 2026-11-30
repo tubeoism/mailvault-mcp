@@ -150,4 +150,38 @@ public class ClaimQueueTests
         Assert.Single(again.EmailIds);
         Assert.Contains("chờ duyệt", again.Prompt);
     }
+
+    [Fact]
+    public async Task Scoring_can_write_the_insight_in_the_same_call_without_ever_losing_the_scores()
+    {
+        using var ws = await SeedAsync(threadsPerClient: 1);
+        var bridge = new AgentBridge(ws.Repo);
+        var insights = new MailVault.Core.Knowledge.InsightService(ws.Repo);
+        Assert.True(bridge.CombineInsights);                                            // on by default
+        Assert.Contains("\"Insight\"", bridge.Instructions);
+
+        var claim = bridge.Claim(2, null, "a", maxChars: 400_000);
+        Assert.Equal(2, claim.Threads.Count);
+        var (good, bad) = (claim.Threads[0], claim.Threads[1]);
+
+        ThreadAnalysis With(AgentBridge.ClaimedThread t, long citedEmail) => new()
+        {
+            ProblemContext = "Hồ sơ thuế.", ProfessionalExchange = ["Đã nhận hồ sơ"],
+            EmailAssessments = t.EmailIds.Select(id => new EmailAssessmentDto { EmailId = id, RetentionScore = 5, Disposition = "KEEP", Rationale = "x" }).ToList(),
+            Insight = new() { Issue = "Khách hàng gửi hồ sơ thuế.", Topics = ["hồ sơ thuế"], Facts = [new() { Kind = "deliverable", Text = "Gửi hồ sơ", EmailId = citedEmail }] },
+        };
+
+        Assert.Contains("Insight saved", bridge.Submit(good.ThreadId, With(good, good.EmailIds[0])));
+        Assert.NotNull(insights.Get(good.ThreadId));
+
+        // A fact citing an email of another thread: scores saved, insight not, the thread waits for the insight pass.
+        var reply = bridge.Submit(bad.ThreadId, With(bad, good.EmailIds[0]));
+        Assert.StartsWith("OK", reply);
+        Assert.Contains("Insight NOT saved", reply);
+        Assert.Null(insights.Get(bad.ThreadId));
+        Assert.Equal(1, insights.Progress().Pending);                                    // only the bad one is left
+
+        ws.Repo.SetSetting(MailVault.Core.Setup.WorkspaceSettings.CombineInsights, "false");
+        Assert.DoesNotContain("\"Insight\"", bridge.Instructions);
+    }
 }

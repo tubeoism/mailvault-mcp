@@ -707,6 +707,16 @@ public sealed class Repository
         finally { if (conn is null) c.Dispose(); }
     }
 
+    /// <summary>True when at least one email of the thread is decided KEEP (manual > rule > AI).</summary>
+    public bool ThreadHasKeep(long threadId)
+    {
+        using var c = Db.Open();
+        return c.ExecuteScalar<int>("""
+            SELECT EXISTS (SELECT 1 FROM assessments a WHERE a.thread_id = @threadId
+                           AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition) = 0)
+            """, new { threadId }) == 1;
+    }
+
     /// <summary>Live email ids of a thread in prompt order (sent, id), read from the people index only (v17).</summary>
     public IReadOnlyList<long> GetThreadEmailIds(long threadId, IDbConnection? conn = null)
     {

@@ -98,7 +98,9 @@ docs/design/              Thiết kế "Email Knowledge Vault" (lộ trình GĐ0
     release mới xoá được (`HoldService.Delete`, audit giữ bản tóm tắt); release, gỡ khỏi hold và xoá hold là ghi hai pha qua MCP.
     Giữ cả luồng theo `holds.thread_scope` (all = cả luồng kể cả email đến sau; keep = chỉ email GIỮ/chưa chấm lúc thêm). Gói bằng chứng không bao giờ ghi vào thư mục nguồn (`WorkspaceGuard`).
   - Tri thức: lượt insight (`Knowledge/InsightService`) tách khỏi chấm điểm, có `InsightService.Version` riêng — đổi prompt
-    insight thì nâng nó (không nâng `AnalysisPrompt.Version`). Mọi fact phải dẫn `EmailId` thuộc luồng; mọi trích dẫn trong hồ sơ
+    insight thì nâng nó (không nâng `AnalysisPrompt.Version`). `ai.combine_insights` (mặc định bật) chỉ nối phần INSIGHT vào
+    hướng dẫn claim (không vào system prompt chấm điểm, nên `EffectiveVersion` không đổi); `submit_analysis` lưu `Insight` qua
+    `InsightService.Submit` chỉ khi luồng chấm đủ, có email GIỮ và prompt không bị cắt — insight lỗi không làm mất điểm. Mọi fact phải dẫn `EmailId` thuộc luồng; mọi trích dẫn trong hồ sơ
     phải thuộc phạm vi đối tượng (`ProfileService.Submit` kiểm tra). Lưu hồ sơ luôn giữ bản trước trong `profile_versions`.
     Truy vấn Dapper có cột tính toán thì map vào lớp có setter (`Knowledge/Rows`), không map thẳng vào record vị trí.
   - Tệp đính kèm: chỉ đọc từ `.eml` trong kho, trong bộ nhớ (không ghi file tạm). Nội dung khử trùng lặp theo SHA-256
