@@ -196,22 +196,6 @@ public sealed partial class AssistantViewModel : ObservableObject
         _ui.Info("", r.Changed ? Loc.F("Skill.Installed", r.Written.Count) : Loc.T("Skill.UpToDate"));
     }
 
-    [RelayCommand]
-    private void ExportSkills()
-    {
-        var folder = Path.Combine(_state.Workspace.OutputRoot, "Skills");
-        try
-        {
-            var files = _skills.ExportPackages(folder);
-            _ui.Info("", Loc.F("Skill.Exported", files.Count, folder));
-            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{folder}\"") { UseShellExecute = true });
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            _ui.Error(Loc.T("Skill.Title"), ex.Message);
-        }
-    }
-
     /// <summary>One plugin (every skill + the MCP server for this workspace) in Output\Plugin; the install commands are copied.</summary>
     [RelayCommand]
     private void ExportPlugin()

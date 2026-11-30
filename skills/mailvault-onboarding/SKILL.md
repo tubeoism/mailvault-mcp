@@ -59,12 +59,11 @@ Kho lớn có thể chạy theo lô (`max_emails`). File lớn hơn `attachments
 
 ### 3d. `semantic` — Tìm theo ý nghĩa (tuỳ chọn)
 Cho phép tìm được cả cách diễn đạt khác và tiếng Anh/Việt lẫn nhau ("transfer pricing" ↔ "giao dịch liên kết"), chạy hoàn toàn
-trên máy. Cần một mô hình nhúng cục bộ (~120 MB) — **ứng dụng không tự tải; chỉ tải khi người dùng đồng ý**:
-1. Giải thích lợi ích và dung lượng; hỏi người dùng có muốn dùng không (mặc định: để sau, tìm theo từ khoá vẫn đủ dùng).
-2. Người dùng đồng ý: hướng dẫn tải mô hình `multilingual-e5-small` bản ONNX (giấy phép MIT) gồm `tokenizer.json` và
-   `onnx/model_quantized.onnx` từ Hugging Face (kho Xenova/multilingual-e5-small) vào một thư mục, vd.
-   `<workspace>\models\multilingual-e5-small` (không đặt trong thư mục chứa file .pst).
-3. `update_settings` (`semantic.model_dir`) hai pha → `semantic_status` phải báo `ModelReady` → `start_embed` (job nền).
+trên máy bằng mô hình `multilingual-e5-small` **đi kèm bộ cài** (không cần tải, không gửi văn bản ra ngoài):
+1. `semantic_status` → nếu `ModelReady` là false: mô hình đi kèm bị thiếu — đề nghị người dùng cài lại app (tìm theo từ khoá vẫn
+   dùng được). Chỉ dùng `update_settings` (`semantic.model_dir`, hai pha) khi người dùng muốn trỏ sang mô hình khác.
+2. Giải thích lợi ích, rồi `start_embed` (job nền) và `get_job waitSeconds=45`. Mặc định bỏ qua luồng mà mọi email đều XÓA;
+   chỉ khi người dùng muốn tìm cả trong các luồng đó mới chạy `start_embed includeDeleted=true` (lâu hơn).
 
 ### 4. `tag_domains` — Khách hàng và bên trung lập
 1. `list_domains` với `tag: NONE` (mặc định `minEmails: 2`, tăng lên nếu danh sách quá dài).

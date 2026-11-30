@@ -20,11 +20,13 @@ public sealed partial class FilterOption : ObservableObject
 
 /// <summary>
 /// State of a multi-select drop-down (client, project, internal topic…): the labels in use with their counts, a quick text
-/// filter, and the checked values. Nothing checked means "all". <see cref="Changed"/> fires when the selection changes.
+/// filter, the boxes ticked in the open drop-down, and the selection in effect. Ticking only changes the drop-down; the
+/// selection takes effect when the user clicks Apply (<see cref="Committed"/>). Closing without Apply puts the ticks back.
+/// Nothing applied means "all". A disabled filter (it means nothing for the chosen group) selects nothing.
 /// </summary>
 public sealed partial class MultiSelectFilter : ObservableObject
 {
-    private bool _silent;
+    private HashSet<string> _applied = [];
 
     public MultiSelectFilter(string hintKey)
     {
@@ -41,81 +43,91 @@ public sealed partial class MultiSelectFilter : ObservableObject
     [ObservableProperty] public partial string Search { get; set; } = "";
     [ObservableProperty] public partial bool IsOpen { get; set; }
 
-    /// <summary>The selection changed (each click).</summary>
+    /// <summary>False when the filter means nothing for the chosen group: shown greyed out and not applied.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Summary))] public partial bool IsEnabled { get; set; } = true;
+
+    /// <summary>The selection in effect changed (Apply, Clear, or choices that disappeared).</summary>
     public event Action? Changed;
 
-    /// <summary>The drop-down closed after its selection changed: the moment to re-run a query.</summary>
+    /// <summary>The user applied a new selection: the moment to re-run a query.</summary>
     public event Action? Committed;
-
-    private bool _dirty;
 
     partial void OnIsOpenChanged(bool value)
     {
-        if (value || !_dirty) return;
-        _dirty = false;
-        Committed?.Invoke();
+        if (value) { Search = ""; return; }
+        // Closed without Apply: the ticks go back to the selection in effect.
+        foreach (var o in Options) o.IsChecked = _applied.Contains(o.Value);
     }
 
-    public IReadOnlyList<string> SelectedValues => Options.Where(o => o.IsChecked && !o.IsUnlabeled).Select(o => o.Value).ToList();
-    public bool UnlabeledSelected => Options.Any(o => o.IsChecked && o.IsUnlabeled);
-    public bool HasSelection => Options.Any(o => o.IsChecked);
+    partial void OnIsEnabledChanged(bool value)
+    {
+        if (!value) IsOpen = false;
+    }
 
-    /// <summary>"All", the one value checked, or "N selected".</summary>
+    public IReadOnlyList<string> SelectedValues => IsEnabled ? Options.Where(o => !o.IsUnlabeled && _applied.Contains(o.Value)).Select(o => o.Value).ToList() : [];
+    public bool UnlabeledSelected => IsEnabled && _applied.Contains("");
+    public bool HasSelection => _applied.Count > 0;
+
+    /// <summary>Applied values including "" for "not labelled yet" (empty when disabled).</summary>
+    public IReadOnlyCollection<string> AppliedValues => IsEnabled ? _applied : [];
+
+    /// <summary>"All", the one value applied, or "N selected".</summary>
     public string Summary
     {
         get
         {
-            var on = Options.Where(o => o.IsChecked).ToList();
+            if (!IsEnabled) return Loc.T("Filter.NotApplicable");
+            var on = Options.Where(o => _applied.Contains(o.Value)).ToList();
             return on.Count switch { 0 => Loc.T("Filter.All"), 1 => on[0].Label, _ => Loc.F("Filter.Selected", on.Count) };
         }
     }
 
     partial void OnSearchChanged(string value) => View.Refresh();
 
-    /// <summary>Replaces the choices with <paramref name="labels"/>, keeping what was checked when it still exists.</summary>
-    public void Load(IEnumerable<LabelCount> labels)
+    /// <summary>
+    /// Replaces the choices with <paramref name="labels"/>. Applied values that no longer exist are dropped; returns true
+    /// when that changed the selection in effect (the caller's query must then run again).
+    /// </summary>
+    public bool Load(IEnumerable<LabelCount> labels)
     {
-        var keep = Options.Where(o => o.IsChecked).Select(o => o.Value).ToHashSet();
-        _silent = true;
-        foreach (var o in Options) o.PropertyChanged -= OnOptionChanged;
+        var list = labels.ToList();
+        var names = list.Select(l => l.Name).ToHashSet(StringComparer.Ordinal);
+        var before = _applied.Count;
+        _applied.RemoveWhere(v => !names.Contains(v));
+        var pruned = _applied.Count != before;
         Options.Clear();
         // The "not labelled yet" entry always comes first.
-        foreach (var l in labels.OrderBy(l => l.Name.Length == 0 ? 0 : 1).ThenBy(l => l.Name, StringComparer.CurrentCultureIgnoreCase))
-        {
-            var o = new FilterOption
+        foreach (var l in list.OrderBy(l => l.Name.Length == 0 ? 0 : 1).ThenBy(l => l.Name, StringComparer.CurrentCultureIgnoreCase))
+            Options.Add(new FilterOption
             {
-                Value = l.Name, Count = l.Threads, IsChecked = keep.Contains(l.Name),
+                Value = l.Name, Count = l.Threads, IsChecked = _applied.Contains(l.Name),
                 Label = l.Name.Length == 0 ? Loc.T("Filter.Unlabeled") : l.Name,
-            };
-            o.PropertyChanged += OnOptionChanged;
-            Options.Add(o);
-        }
-        _silent = false;
+            });
         Notify();
+        if (pruned) Changed?.Invoke();
+        return pruned;
     }
 
+    /// <summary>The ticked boxes become the selection in effect.</summary>
+    [RelayCommand]
+    private void Apply()
+    {
+        var ticked = Options.Where(o => o.IsChecked).Select(o => o.Value).ToHashSet(StringComparer.Ordinal);
+        var changed = !ticked.SetEquals(_applied);
+        _applied = ticked;
+        IsOpen = false;
+        if (!changed) return;
+        Notify();
+        Changed?.Invoke();
+        Committed?.Invoke();
+    }
+
+    /// <summary>Clears the selection and applies at once ("all").</summary>
     [RelayCommand]
     private void ClearAll()
     {
-        if (!HasSelection) return;
-        _silent = true;
         foreach (var o in Options) o.IsChecked = false;
-        _silent = false;
-        Raise();
-    }
-
-    private void OnOptionChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName != nameof(FilterOption.IsChecked) || _silent) return;
-        Raise();
-    }
-
-    private void Raise()
-    {
-        Notify();
-        Changed?.Invoke();
-        if (IsOpen) _dirty = true;
-        else Committed?.Invoke();
+        Apply();
     }
 
     private void Notify()

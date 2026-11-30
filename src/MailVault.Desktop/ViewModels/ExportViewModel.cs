@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -20,12 +21,16 @@ public sealed partial class ExportViewModel : ObservableObject
     [ObservableProperty] public partial bool ExtractAttachments { get; set; } = true;
     [ObservableProperty] public partial bool IncludePending { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(AnalysedPercent))] public partial PipelineStats Stats { get; set; } = new();
-    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(ExportCommand), nameof(PurgeCommand), nameof(ExportPstCommand), nameof(ExportMboxCommand))]
+    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(ExportCommand), nameof(PurgeCommand), nameof(ExportKeepCommand))]
     public partial bool IsBusy { get; set; }
     [ObservableProperty] public partial string ResultText { get; set; } = "";
     [ObservableProperty] public partial double ProgressValue { get; set; }
 
     public double AnalysedPercent => Stats.Threads == 0 ? 0 : 100.0 * Stats.ThreadsAnalyzed / Stats.Threads;
+
+    /// <summary>Classification tree for the folder + Excel export: what is ticked is exported (all by default).</summary>
+    public ObservableCollection<ExportTreeItem> Tree { get; } = [];
+    [ObservableProperty] public partial string ScopeSummary { get; set; } = "";
 
     public ExportViewModel(AppState state, IUiDialogs ui)
     {
@@ -41,7 +46,54 @@ public sealed partial class ExportViewModel : ObservableObject
     public Task RefreshAsync()
     {
         var repo = _state.Repo;
-        return _loader.RunAsync("Export.Refresh", repo.GetStats, s => Stats = s);
+        return _loader.RunAsync("Export.Refresh", () => (Stats: repo.GetStats(), Tree: ExportTree.Build(repo)), d =>
+        {
+            Stats = d.Stats;
+            ApplyTree(d.Tree);
+        });
+    }
+
+    private void ApplyTree(IReadOnlyList<ExportTreeNode> nodes)
+    {
+        // Keep what the user unticked (and what was expanded) across refreshes.
+        var unticked = Tree.SelectMany(t => t.Unticked()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var expanded = Tree.Where(t => t.IsExpanded).Select(t => t.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var t in Tree) t.Changed -= UpdateScopeSummary;
+        Tree.Clear();
+        foreach (var n in nodes)
+        {
+            var item = new ExportTreeItem(n, null);
+            item.Restore(unticked);
+            item.IsExpanded = expanded.Contains(item.Key);
+            item.Changed += UpdateScopeSummary;
+            Tree.Add(item);
+        }
+        UpdateScopeSummary();
+    }
+
+    private void UpdateScopeSummary()
+    {
+        var all = Tree.Sum(t => t.Threads);
+        var chosen = Tree.Sum(Count);
+        ScopeSummary = Tree.All(t => t.IsChecked == true) ? Loc.F("Export.ScopeAll", all) : Loc.F("Export.ScopeSome", chosen, all);
+
+        static int Count(ExportTreeItem i) => i.IsChecked == true ? i.Threads : i.IsChecked == false ? 0 : i.Children.Sum(Count);
+    }
+
+    /// <summary>The ticked branches; null when everything is ticked (no filter).</summary>
+    private IReadOnlyList<ExportScopeItem>? Scope()
+    {
+        if (Tree.All(t => t.IsChecked == true)) return null;
+        var list = new List<ExportScopeItem>();
+        foreach (var t in Tree) t.Collect(list);
+        return list;
+    }
+
+    [RelayCommand]
+    private void TickAll(string? value)
+    {
+        var on = value != "false";
+        foreach (var t in Tree) t.IsChecked = on;
     }
 
     [RelayCommand]
@@ -55,11 +107,13 @@ public sealed partial class ExportViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(NotBusy))]
     private async Task ExportAsync()
     {
+        var scope = Scope();
+        if (scope is { Count: 0 }) { _ui.Info("", Loc.T("Export.ScopeNone")); return; }
         IsBusy = true;
         var progress = new Progress<PipelineProgress>(p => ProgressValue = p.Total > 0 ? 100.0 * p.Done / p.Total : 0);
         try
         {
-            var options = new ExportOptions(OutputFolder, ExtractAttachments, IncludePending);
+            var options = new ExportOptions(OutputFolder, ExtractAttachments, IncludePending, scope);
             var (repo, ws) = (_state.Repo, _state.Workspace);
             var s = await Task.Run(() =>
             {
@@ -77,7 +131,16 @@ public sealed partial class ExportViewModel : ObservableObject
         finally { IsBusy = false; await RefreshAsync(); }
     }
 
+    /// <summary>KEEP emails in the format the user picks: PST (Outlook) or mbox (Thunderbird, Apple Mail…).</summary>
     [RelayCommand(CanExecute = nameof(NotBusy))]
+    private async Task ExportKeepAsync()
+    {
+        var choice = _ui.Choose(Loc.T("Export.KeepTitle"), Loc.T("Export.KeepAsk"), Loc.T("Export.KeepContinue"),
+            [(Loc.T("Export.FormatPst"), Loc.T("Export.FormatPstHelp")), (Loc.T("Export.FormatMbox"), Loc.T("Export.FormatMboxHelp"))]);
+        if (choice == 0) await ExportPstAsync();
+        else if (choice == 1) await ExportMboxAsync();
+    }
+
     private async Task ExportPstAsync()
     {
         await RefreshAsync();
@@ -108,7 +171,6 @@ public sealed partial class ExportViewModel : ObservableObject
     }
 
     /// <summary>KEEP emails as .mbox files (Thunderbird, Apple Mail…), one per client / project / topic, in a new folder.</summary>
-    [RelayCommand(CanExecute = nameof(NotBusy))]
     private async Task ExportMboxAsync()
     {
         await RefreshAsync();

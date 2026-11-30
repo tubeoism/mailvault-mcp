@@ -285,7 +285,7 @@ internal sealed class MailVaultTools(McpContext ctx)
 
     // ------------------------------------------------------------------ jobs
     [McpServerTool(Name = "start_scan"),
-     Description("Background job: read .pst, .ost and .mbox files (read-only) into the workspace store, then rebuild threads and classify. Default: the workspace source list (folders searched with sub-folders, single files; unticked entries skipped), set in the desktop app (Sources & scan). Only new mail is read on a rescan. Returns a job id for get_job.")]
+     Description("Background job: read .pst, .ost and .mbox files (read-only) into the workspace store, then rebuild threads and classify. Default: the workspace source list (folders searched with sub-folders, single files; unticked entries skipped), set in the desktop app (Import data). Only new mail is read on a rescan. Returns a job id for get_job.")]
     public string StartScan([Description("Specific .pst/.ost files or folders, searched with sub-folders (default: the source list).")] string[]? paths = null,
         [Description("Skip files whose name contains this (e.g. Calendar).")] string? exclude = null)
         => McpContext.Run(() => Ops.StartScan(ctx.Jobs, ctx.Sources, ctx.SourceFolder, paths, exclude));
@@ -299,10 +299,11 @@ internal sealed class MailVaultTools(McpContext ctx)
     public string StartVerify(bool live = true, bool checkFiles = true) => McpContext.Run(() => Ops.StartVerify(ctx.Jobs, ctx.Sources, live, checkFiles));
 
     [McpServerTool(Name = "start_export"),
-     Description("Background job: export KEEP emails into folders (CLIENT/<client>/<project|Chung>, PROJECT/<project>, INTERNAL/<topic>) with Thread_Digest.md, plus Email_Catalog.xlsx and Disposition_Audit_Log.xlsx.")]
+     Description("Background job: export KEEP emails into folders (CLIENT/<client>/<project|Chung>, PROJECT/<project>, INTERNAL/<topic>) with Thread_Digest.md, plus Email_Catalog.xlsx and Disposition_Audit_Log.xlsx. scope limits folders and reports to branches of the classification tree.")]
     public string StartExport([Description("Output folder (default: workspace Output).")] string? outputFolder = null,
-        bool includePending = false, bool extractAttachments = true)
-        => McpContext.Run(() => Ops.StartExport(ctx.Jobs, outputFolder, includePending, extractAttachments));
+        bool includePending = false, bool extractAttachments = true,
+        [Description("Branches to export, ';'-separated: GROUP[/client|project|topic[/project]], e.g. \"CLIENT/Acme;INTERNAL/HR\". Default: everything.")] string? scope = null)
+        => McpContext.Run(() => Ops.StartExport(ctx.Jobs, outputFolder, includePending, extractAttachments, scope));
 
     [McpServerTool(Name = "start_export_pst"),
      Description("Background job: pack KEEP emails into new PST files, one per group (…_KhachHang.pst, …_DuAn.pst, …_NoiBo.pst) with client/project/topic folders.")]
@@ -416,13 +417,14 @@ internal sealed class KnowledgeTools(McpContext ctx)
         => McpContext.Run(() => Ops.Search(query, scope, group, client, project, from, to, sender, domain, hasAttachments, includeCold, sort, limit, offset, mode, recipient), ct);
 
     [McpServerTool(Name = "semantic_status", ReadOnly = true),
-     Description("Search by meaning: whether a local embedding model is configured and loads (setting semantic.model_dir), which model, and how many threads have a meaning vector.")]
+     Description("Search by meaning: whether the local embedding model (shipped with the app, or the folder in setting semantic.model_dir) loads, which model, and how many threads have a meaning vector.")]
     public string SemanticStatus() => McpContext.Run(() => Ops.SemanticStatus());
 
     [McpServerTool(Name = "start_embed"),
-     Description("Background job: compute meaning vectors (local model, nothing leaves the computer) for threads without one or whose summary changed; threads fully in the cold tier are skipped. max limits one run. Returns a job id for get_job.")]
-    public string StartEmbed([Description("Stop after this many threads (default: all).")] int? max = null)
-        => McpContext.Run(() => Ops.StartEmbed(ctx.Jobs, max));
+     Description("Background job: compute meaning vectors (local model, nothing leaves the computer) for threads without one or whose summary changed; threads fully in the cold tier are skipped unless includeDeleted=true. max limits one run. Returns a job id for get_job.")]
+    public string StartEmbed([Description("Stop after this many threads (default: all).")] int? max = null,
+        [Description("Also compute vectors for threads whose emails are all DELETE (only found with include_cold). Default false.")] bool includeDeleted = false)
+        => McpContext.Run(() => Ops.StartEmbed(ctx.Jobs, max, includeDeleted));
 
     [McpServerTool(Name = "get_email", ReadOnly = true),
      Description("One email in full: Message-ID, date, from/to/cc, subject, Outlook folder, attachment names, body (with the quoted earlier messages unless include_quoted=false), its thread and classification, AI score/decision, and the source .pst file(s), folder and item key it was read from.")]

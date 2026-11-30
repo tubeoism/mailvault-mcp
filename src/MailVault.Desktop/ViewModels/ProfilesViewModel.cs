@@ -36,6 +36,8 @@ public sealed partial class ProfilesViewModel : ObservableObject
         [new("client", Loc.T("Profiles.Kind.client")), new("project", Loc.T("Profiles.Kind.project")), new("service_line", Loc.T("Profiles.Kind.service_line"))];
 
     public ObservableCollection<ProfileItem> Items { get; } = [];
+    /// <summary>Every name of the chosen kind, for the name drop-down.</summary>
+    public ObservableCollection<string> Names { get; } = [];
 
     [ObservableProperty] public partial string Kind { get; set; } = "client";
     [ObservableProperty] public partial string Filter { get; set; } = "";
@@ -76,6 +78,8 @@ public sealed partial class ProfilesViewModel : ObservableObject
         _list.Start("Profiles.Candidates", () => new ProfileService(repo).Candidates(kind), c =>
         {
             _candidates = c;
+            Names.Clear();
+            foreach (var n in c.Select(x => x.Name).Order(StringComparer.CurrentCultureIgnoreCase)) Names.Add(n);
             ApplyFilter();
         });
     }
@@ -87,7 +91,9 @@ public sealed partial class ProfilesViewModel : ObservableObject
         Items.Clear();
         foreach (var c in _candidates.Where(c => filter.Length == 0 || c.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)))
             Items.Add(new ProfileItem { Candidate = c });
-        Selected = Items.FirstOrDefault(i => i.Name == keep);
+        // A name picked from the drop-down (or typed in full) opens that profile.
+        Selected = Items.FirstOrDefault(i => string.Equals(i.Name, filter, StringComparison.OrdinalIgnoreCase))
+                   ?? Items.FirstOrDefault(i => i.Name == keep);
     }
 
     partial void OnSelectedChanged(ProfileItem? value)

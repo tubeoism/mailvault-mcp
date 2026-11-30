@@ -1,6 +1,6 @@
 # Mail Vault MCP
 
-Ứng dụng Windows chắt lọc kho lưu trữ Outlook `.pst`: **trích xuất → khử trùng lặp → dựng luồng hội thoại → phân nhóm
+Hợp nhất, phân loại lưu trữ và tổng hợp nội dung email qua MCP. Ứng dụng Windows chắt lọc kho lưu trữ Outlook `.pst`: **trích xuất → khử trùng lặp → dựng luồng hội thoại → phân nhóm
 (KHÁCH HÀNG / DỰ ÁN / NỘI BỘ) → AI tóm tắt & chấm điểm lưu trữ 1–5 → kiểm duyệt → xuất bộ lưu trữ đã tinh lọc**.
 File `.pst` gốc chỉ được đọc, không bao giờ bị sửa.
 
@@ -23,7 +23,7 @@ Lần chạy đầu, app hỏi nơi đặt **thư mục làm việc** (mặc đ�
 các bước (cùng danh sách trợ lý AI đọc qua `get_setup_status`) được gập lại ở cuối trang. Mọi trang có nút **?** mở phần
 giải thích; nút **Trợ giúp** trên thanh tiêu đề mở mục lục.
 
-1. **Nguồn & Quét** — thêm thư mục (gồm thư mục con) hoặc từng file `.pst/.ost` từ nhiều nơi, bấm **Quét**: trích xuất, khử trùng lặp (SHA-256), dựng cuộc hội thoại, phân nhóm.
+1. **Nhập dữ liệu vào kho** — thêm thư mục (gồm thư mục con) hoặc từng file `.pst/.ost` từ nhiều nơi, bấm **Quét**: trích xuất, khử trùng lặp (SHA-256), dựng cuộc hội thoại, phân nhóm.
    Có Tạm dừng/Tiếp tục/Hủy; tiến độ lưu liên tục. **Phân nhóm lại** áp dụng quy tắc mới không cần quét lại;
    **Kiểm tra dữ liệu** đối chiếu file `.pst` với kho.
 2. **Phân nhóm** — tên miền nội bộ, khách hàng (tên miền **hoặc địa chỉ cụ thể**), dự án (từ khóa/regex, các bên liên quan),
@@ -50,15 +50,16 @@ lần dù được gửi nhiều lần; tệp quá `attachments.max_mb` (mặc �
 không bỏ qua im lặng. Chạy tiếp được nếu dừng giữa chừng; email mới được đọc ở lần chạy sau. Phạm vi *Tệp đính kèm* trên
 trang Tìm kiếm tìm bên trong tệp (trích dẫn `E<id>/T<id>#A<n>`); tìm theo luồng cũng tính cả tệp đính kèm, và lượt tri thức
 đưa đoạn đầu nội dung tệp của email GIỮ cho AI. Dọn email sẽ xoá luôn nội dung tệp đã trích (trừ khi email khác còn dùng).
-**Tìm theo ý nghĩa (tuỳ chọn, chạy hoàn toàn trên máy):** với một mô hình nhúng cục bộ, phạm vi *Luồng* xếp hạng theo cả
+**Tìm theo ý nghĩa (chạy hoàn toàn trên máy):** với mô hình nhúng cục bộ đi kèm bộ cài, phạm vi *Luồng* xếp hạng theo cả
 từ khoá lẫn ý nghĩa (gộp bằng Reciprocal Rank Fusion), nên tìm được cách diễn đạt khác và tiếng Anh ↔ tiếng Việt
-("transfer pricing" ↔ "giao dịch liên kết"); `find_precedents` cũng dùng ý nghĩa. Ứng dụng **không tự tải mô hình**:
-1. Tự tải `multilingual-e5-small` bản ONNX (giấy phép MIT; kho Hugging Face `Xenova/multilingual-e5-small`): `tokenizer.json`
-   và `onnx/model_quantized.onnx` (~120 MB) vào một thư mục, vd. `<workspace>\models\multilingual-e5-small`.
-2. Trang Tra cứu → *Chọn thư mục mô hình…* (hoặc setting `semantic.model_dir`).
-3. *Tạo vector còn thiếu* (hoặc `mailvault-mcp.exe embed`, tool `start_embed`): mỗi luồng một vector (tiêu đề, khách hàng/dự án,
+("transfer pricing" ↔ "giao dịch liên kết"); `find_precedents` cũng dùng ý nghĩa.
+1. Bộ cài kèm sẵn `multilingual-e5-small` bản ONNX int8 (giấy phép MIT; kho Hugging Face `Xenova/multilingual-e5-small`,
+   ~135 MB) trong `models\multilingual-e5-small` cạnh chương trình — `build.bat` tải đúng một revision, kiểm SHA-256 và lưu
+   đệm ở `.cache\`. Ứng dụng không bao giờ tự tải mô hình lúc chạy. Setting `semantic.model_dir` (nâng cao) trỏ sang mô hình khác.
+2. *Tạo vector còn thiếu* (hoặc `mailvault-mcp.exe embed`, tool `start_embed`): mỗi luồng một vector (tiêu đề, khách hàng/dự án,
    insight hoặc tóm tắt AI, nếu chưa có thì vài email đầu), lưu 8-bit trong DB; luồng đổi nội dung thì tính lại; luồng toàn
-   email XÓA được bỏ qua. Kết quả chỉ khớp theo ý nghĩa có nhãn *≈ ý nghĩa*.
+   email XÓA được bỏ qua — *Tạo vector cho cả email XÓA* (Cài đặt → Nâng cao; `embed --include-deleted`, `start_embed
+   includeDeleted=true`) tạo cả cho các luồng này. Kết quả chỉ khớp theo ý nghĩa có nhãn *≈ ý nghĩa*.
 
 Workspace tạo trước phiên bản này cần **Dựng chỉ mục** một lần (nút trên trang, `mailvault-mcp.exe reindex` hoặc tool
 `start_reindex`); email mới được đưa vào chỉ mục tự động.
@@ -173,7 +174,7 @@ chỉ khi gọi lại đúng các thay đổi đó kèm token (sau khi bạn đ�
 |---|---|
 | Claude Code | Cài đặt → Kết nối AI → **Cài cho Claude Code** (hoặc `mailvault-mcp.exe skills-install`): ghi vào `~/.claude/skills/mailvault-*`; bản khác được sao lưu vào `~/.claude/skills/.mailvault-backups/` trước |
 | Claude Code (plugin) | **Xuất plugin** (hoặc `mailvault-mcp.exe skills-plugin [--out <thư mục>]`): một plugin `mailvault` gồm đủ 7 skill và máy chủ `mailvault-mcp` của workspace, kèm marketplace cục bộ `mailvault-local` trong `Output\Plugin`. Cài: `claude plugin marketplace add "<thư mục>"` rồi `claude plugin install mailvault@mailvault-local`. Plugin đã có máy chủ MCP nên có thể gỡ mục `mailvault-mcp` cài riêng để khỏi trùng tool |
-| Claude Desktop (chat) | **Xuất gói cho Claude Desktop** (hoặc `mailvault-mcp.exe skills-install --zip <thư mục>`) rồi tải từng `.zip` lên *Settings → Capabilities → Skills*; hoặc chọn prompt cùng tên |
+| Claude Desktop (chat) | **Xuất plugin** rồi tải `mailvault.zip` lên *Customize → Plugins → Upload plugin* (hoặc `mailvault-mcp.exe skills-install --zip <thư mục>` rồi tải từng `.zip` lên *Settings → Capabilities → Skills*); hoặc chọn prompt cùng tên |
 | Antigravity / công cụ khác | Prompt MCP cùng tên, tool `get_guide`, resource `mailvault://guide/<tên>` |
 
 Prompt khác: `analyze_batch` (phân tích một lô luồng). Resource: `mailvault://setup` (trạng thái thiết lập),
@@ -219,7 +220,7 @@ mailvault-mcp.exe verify                     # kiểm tra toàn vẹn, xuất Ou
 mailvault-mcp.exe setup-status               # các bước thiết lập và bước tiếp theo (JSON)
 mailvault-mcp.exe reindex                    # dựng lại chỉ mục tìm kiếm toàn văn
 mailvault-mcp.exe extract-attachments        # đọc nội dung tệp đính kèm chưa đọc (--max N: theo lô)
-mailvault-mcp.exe embed                      # vector ý nghĩa cho các luồng (cần semantic.model_dir; --max N)
+mailvault-mcp.exe embed                      # vector ý nghĩa cho các luồng (mô hình đi kèm; --max N, --include-deleted)
 mailvault-mcp.exe fingerprint --verify       # ghi/đối chiếu SHA-256 các file .eml trong kho (exit 4 nếu có file đã đổi)
 mailvault-mcp.exe verify-evidence "D:\MailVault\Output\Evidence\Evidence_..."   # kiểm tra gói bằng chứng
 mailvault-mcp.exe perf --repeat 3           # đo thời gian các truy vấn của các trang (mở DB chỉ đọc, không nâng cấp);

@@ -43,7 +43,7 @@
                                         <TextBlock Text="{DynamicResource Rules.Import}" />
                                     </StackPanel>
                                 </Button>
-                                <Button Style="{StaticResource TextButton}" Command="{Binding ExportRulesTemplateCommand}">
+                                <Button Style="{StaticResource TextButton}" Command="{Binding ExportRulesCommand}">
                                     <StackPanel Orientation="Horizontal">
                                         <materialDesign:PackIcon Kind="FileExportOutline" Margin="0,0,6,0" />
                                         <TextBlock Text="{DynamicResource Rules.Export}" />
@@ -59,7 +59,7 @@
                         </DockPanel>
                         <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Text="{DynamicResource Rules.Precedence}" />
 
-                        <TabControl Style="{StaticResource MaterialDesignTabControl}" Height="520" materialDesign:ColorZoneAssist.Mode="Standard"
+                        <TabControl Style="{StaticResource MaterialDesignTabControl}" MinHeight="520" VerticalAlignment="Stretch" materialDesign:ColorZoneAssist.Mode="Standard"
                                     HorizontalContentAlignment="Left">
                             <!-- Discovery -->
                             <TabItem DataContext="{Binding Discovery}">

@@ -52,10 +52,8 @@ public sealed partial class SearchViewModel : ObservableObject
         new("INTERNAL", Loc.T("Group.Internal")), new("UNCLASSIFIED", Loc.T("Group.Unclassified")),
     ];
 
-    /// <summary>Clients to search in (several; "not labelled yet" included).</summary>
-    public MultiSelectFilter ClientFilter { get; } = new("Search.Clients");
-    /// <summary>Projects to search in (several; "not labelled yet" included).</summary>
-    public MultiSelectFilter ProjectFilter { get; } = new("Search.Projects");
+    /// <summary>Clients and projects to search in (several; "not labelled yet" included), depending on the group and each other.</summary>
+    public DependentLabelFilters Labels { get; } = new();
     private bool _searched;
 
     public IReadOnlyList<Option> Sorts { get; } =
@@ -76,8 +74,11 @@ public sealed partial class SearchViewModel : ObservableObject
     [ObservableProperty] public partial bool SemanticReady { get; set; }
     [ObservableProperty] public partial string SemanticText { get; set; } = "";
     [ObservableProperty] public partial int SemanticPending { get; set; }
+    /// <summary>Threads entirely DELETE without a vector (embedded only on request).</summary>
+    [ObservableProperty] public partial int SemanticColdPending { get; set; }
     public bool CanEmbed => SemanticReady && SemanticPending > 0;
-    public bool NeedsModel => !SemanticReady;
+    public bool CanEmbedAll => SemanticReady && SemanticPending + SemanticColdPending > 0;
+    public string EmbedAllText => Loc.F("Search.EmbedAllCount", SemanticPending + SemanticColdPending);
     public bool AttachmentsMissing => AttachmentsPending > 0;
     public string AttachmentsPendingText => Loc.F("Search.AttachmentsPending", AttachmentsPending);
     public string ReaderBody => AttachmentBody ?? Email?.Body ?? "";
@@ -121,9 +122,16 @@ public sealed partial class SearchViewModel : ObservableObject
         _state = state;
         _ui = ui;
         state.WorkspaceChanged += () => { Results.Clear(); Clear(); Refresh(); };
-        ClientFilter.Committed += RerunIfSearched;
-        ProjectFilter.Committed += RerunIfSearched;
+        Labels.Committed += RerunIfSearched;
     }
+
+    partial void OnGroupFilterChanged(string value) => Labels.SetGroup(GroupOf(value));
+
+    private static ThreadGroup? GroupOf(string value) => value switch
+    {
+        "CLIENT" => ThreadGroup.Client, "PROJECT" => ThreadGroup.Project, "INTERNAL" => ThreadGroup.Internal,
+        "UNCLASSIFIED" => ThreadGroup.Unclassified, _ => null,
+    };
 
     private void RerunIfSearched()
     {
@@ -132,8 +140,8 @@ public sealed partial class SearchViewModel : ObservableObject
 
     private WorkspaceOperations Ops => new(_state.Repo, _state.Workspace);
 
-    private sealed record StatusData(bool IndexComplete, int AttachmentsPending, Core.Semantic.SemanticProgress Semantic, bool ModelDirSet,
-        IReadOnlyList<Core.Evidence.HoldInfo> Holds, Core.Data.ThreadLabels Labels);
+    private sealed record StatusData(bool IndexComplete, int AttachmentsPending, Core.Semantic.SemanticProgress Semantic,
+        IReadOnlyList<Core.Evidence.HoldInfo> Holds, Core.Data.ThreadLabelIndex Labels);
 
     /// <summary>Index, attachment and meaning-search status plus open holds, loaded in the background.</summary>
     public void Refresh() => _status.Start("Search.Refresh", LoadStatus(), ApplyStatus);
@@ -149,9 +157,8 @@ public sealed partial class SearchViewModel : ObservableObject
             // Status checks the model files without loading the model (seconds): opening Search or Settings stays quick;
             // the model loads on the first search by meaning.
             Core.Semantic.SemanticService.Status(repo),
-            !string.IsNullOrEmpty(Core.Setup.WorkspaceSettings.Get(repo, Core.Setup.WorkspaceSettings.SemanticModelDir)),
             new Core.Evidence.HoldService(repo).List(includeReleased: false),
-            repo.ListThreadLabels());
+            repo.ListThreadLabelCombos());
     }
 
     private void ApplyStatus(StatusData d)
@@ -161,20 +168,21 @@ public sealed partial class SearchViewModel : ObservableObject
         var sp = d.Semantic;
         SemanticReady = sp.ModelReady;
         SemanticPending = sp.Pending;
+        SemanticColdPending = sp.ColdPending;
         SemanticText = !sp.ModelReady
-            ? (sp.Problem is { } pr && d.ModelDirSet ? pr : Loc.T("Search.SemanticOff"))
+            ? Loc.T("Search.SemanticOff")
             : Loc.F("Search.SemanticOn", sp.Embedded, sp.Eligible, sp.Model)
               + (sp.Skipped > 0 ? " " + Loc.F("Search.SemanticSkipped", sp.Skipped, sp.TotalThreads) : "");
         OnPropertyChanged(nameof(CanEmbed));
-        OnPropertyChanged(nameof(NeedsModel));
+        OnPropertyChanged(nameof(CanEmbedAll));
+        OnPropertyChanged(nameof(EmbedAllText));
         OnPropertyChanged(nameof(AttachmentsMissing));
         OnPropertyChanged(nameof(AttachmentsPendingText));
         var keep = HoldForAdd?.Id;
         OpenHolds.Clear();
         foreach (var h in d.Holds) OpenHolds.Add(h);
         HoldForAdd = OpenHolds.FirstOrDefault(h => h.Id == keep) ?? OpenHolds.FirstOrDefault();
-        ClientFilter.Load(d.Labels.Clients);
-        ProjectFilter.Load(d.Labels.Projects);
+        if (Labels.SetIndex(d.Labels)) RerunIfSearched();
     }
 
     /// <summary>Preserves the selected email, or the whole selected thread, under the chosen legal hold.</summary>
@@ -234,16 +242,12 @@ public sealed partial class SearchViewModel : ObservableObject
     /// <summary>Runs the search (background thread); the returned action adds the result rows on the UI thread.</summary>
     /// <summary>The filters set on the page (UI thread).</summary>
     private SearchFilters Filters() => new(
-        GroupFilter switch
-        {
-            "CLIENT" => ThreadGroup.Client, "PROJECT" => ThreadGroup.Project, "INTERNAL" => ThreadGroup.Internal,
-            "UNCLASSIFIED" => ThreadGroup.Unclassified, _ => null,
-        },
+        GroupOf(GroupFilter),
         From: From?.Date is { } f ? DateTime.SpecifyKind(f, DateTimeKind.Utc) : null,
         To: To?.Date is { } t ? DateTime.SpecifyKind(t, DateTimeKind.Utc) : null,
         Sender: Blank(Sender), Recipient: Blank(Recipient), IncludeCold: IncludeCold,
-        Clients: ClientFilter.SelectedValues, ClientUnlabeled: ClientFilter.UnlabeledSelected,
-        Projects: ProjectFilter.SelectedValues, ProjectUnlabeled: ProjectFilter.UnlabeledSelected);
+        Clients: Labels.Client.SelectedValues, ClientUnlabeled: Labels.Client.UnlabeledSelected,
+        Projects: Labels.Project.SelectedValues, ProjectUnlabeled: Labels.Project.UnlabeledSelected);
 
     private static string? Blank(string s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 
@@ -425,30 +429,19 @@ public sealed partial class SearchViewModel : ObservableObject
         _ui.Info("", Loc.F("Search.CitationCopied", Selected.Citation));
     }
 
-    /// <summary>Points the workspace at a local embedding model folder (validated) for search by meaning.</summary>
+    /// <summary>Computes the missing meaning vectors in the background (local model); DELETE-only threads are skipped.</summary>
     [RelayCommand]
-    private async Task PickModel()
+    private Task Embed() => EmbedAsync(includeDeleted: false);
+
+    /// <summary>Also gives the threads whose emails are all DELETE a vector (after a confirmation: it can take a while).</summary>
+    [RelayCommand]
+    private async Task EmbedAll()
     {
-        var folder = _ui.PickFolder(Loc.T("Search.PickModel"), Path.Combine(_state.Workspace.Root, "models"));
-        if (folder is null) return;
-        try
-        {
-            var value = Core.Setup.WorkspaceSettings.Normalize(Core.Setup.WorkspaceSettings.Find(Core.Setup.WorkspaceSettings.SemanticModelDir), folder);
-            var repo = _state.Repo;
-            if (!await UiTask.TryWriteAsync(_ui, Loc.T("Search.Title"), _state.Workspace, "Search.PickModel", () =>
-                {
-                    repo.SetSetting(Core.Setup.WorkspaceSettings.SemanticModelDir, value);
-                    repo.RecordAudit("settings.update", "setting", Core.Setup.WorkspaceSettings.SemanticModelDir, value);
-                })) return;
-        }
-        catch (ArgumentException ex) { _ui.Error(Loc.T("Search.Title"), ex.Message); }
-        await RefreshAsync();
-        if (!SemanticReady) _ui.Error(Loc.T("Search.Title"), SemanticText);
+        if (!_ui.Confirm(Loc.T("Search.EmbedAll"), Loc.F("Search.EmbedAllConfirm", SemanticPending + SemanticColdPending))) return;
+        await EmbedAsync(includeDeleted: true);
     }
 
-    /// <summary>Computes the missing meaning vectors in the background (local model).</summary>
-    [RelayCommand]
-    private async Task Embed()
+    private async Task EmbedAsync(bool includeDeleted)
     {
         if (IsBusy) return;
         IsBusy = true;
@@ -458,7 +451,7 @@ public sealed partial class SearchViewModel : ObservableObject
             var r = await Task.Run(() =>
             {
                 using var lck = WorkspaceLock.Acquire(_state.Workspace, "desktop: meaning vectors");
-                return Core.Semantic.SemanticService.ForWorkspace(_state.Repo).Run();
+                return Core.Semantic.SemanticService.ForWorkspace(_state.Repo).Run(includeDeleted: includeDeleted);
             });
             Summary = Loc.F("Search.Embedded", r.Embedded, r.Seconds);
         }

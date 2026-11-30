@@ -109,7 +109,7 @@ public sealed partial class SourceRulesViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void ExportRulesTemplate()
+    private void ExportRules()
     {
         if (_ui.SaveFile(Loc.T("Rules.ExportTitle"), "Excel (*.xlsx)|*.xlsx", "MailVault_Rules.xlsx") is not { } path) return;
         RulesExcel.Export(CurrentRules(), path);
@@ -123,6 +123,8 @@ public sealed partial class SourceRulesViewModel : ObservableObject
         try
         {
             var r = RulesExcel.Import(path);
+            if (!_ui.Confirm(Loc.T("Rules.ImportTitle"), Loc.F("Rules.ImportConfirm",
+                    r.InternalDomains.Count, r.ClientDomains.Count, r.Projects.Count, r.InternalTopics.Count, r.Neutral.Count))) return;
             Reset(InternalDomains, r.InternalDomains);
             Reset(ClientDomains, r.ClientDomains);
             Reset(ProjectRules, r.Projects);

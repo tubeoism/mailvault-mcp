@@ -27,9 +27,9 @@ public static class RulesExcel
         help.Cell(1, 1).Value = "Hướng dẫn / Instructions";
         help.Cell(2, 1).Value = "InternalDomains: tên miền nội bộ (vd: congty.com). ClientDomains: tên miền khách hàng → tên khách hàng.";
         help.Cell(3, 1).Value = "ProjectRules: Pattern là danh sách từ khóa cách nhau bởi dấu phẩy/chấm phẩy, hoặc regex nếu IsRegex = TRUE (có thể để trống nếu dự án nhận diện bằng ProjectParties). Kind: recurring = dự án của khách hàng thường xuyên (CLIENT/<khách hàng>/<dự án>), oneoff = dự án đơn lẻ như M&A/DD (PROJECT/<dự án>), internal = dự án nội bộ. ClientName: khách hàng của dự án. StartDate/EndDate (yyyy-mm-dd, tùy chọn): thời gian thực hiện.";
-        help.Cell(6, 1).Value = "ProjectParties: các bên liên quan của từng dự án (domain hoặc địa chỉ), Role = client | target | advisor | counterparty | other. Chỉ có hiệu lực cho dự án đó, trong thời gian dự án.";
-        help.Cell(4, 1).Value = "InternalTopics: Keywords khớp tiêu đề/nội dung; FolderKeywords khớp đường dẫn thư mục Outlook.";
-        help.Cell(5, 1).Value = "ClientDomains/Neutral: có thể nhập tên miền (abc.com.vn) hoặc địa chỉ cụ thể (ketoan.abc@gmail.com). Neutral = bên thứ ba (kiểm toán, nhà cung cấp, máy scan…) không tính khi xét luồng nội bộ.";
+        help.Cell(4, 1).Value = "ProjectParties: các bên liên quan của từng dự án (domain hoặc địa chỉ), Role = client | target | advisor | counterparty | other. Chỉ có hiệu lực cho dự án đó, trong thời gian dự án.";
+        help.Cell(5, 1).Value = "InternalTopics: Keywords khớp tiêu đề/nội dung; FolderKeywords khớp đường dẫn thư mục Outlook.";
+        help.Cell(6, 1).Value = "ClientDomains/Neutral: có thể nhập tên miền (abc.com.vn) hoặc địa chỉ cụ thể (ketoan.abc@gmail.com). Neutral = bên thứ ba (kiểm toán, nhà cung cấp, máy scan…) không tính khi xét luồng nội bộ.";
         help.Column(1).Width = 140;
         wb.SaveAs(path);
     }

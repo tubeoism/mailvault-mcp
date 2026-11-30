@@ -7,6 +7,7 @@ rem
 rem  Output:
 rem    artifacts\publish\app\mailvault.exe       (WPF app, framework-dependent)
 rem    artifacts\publish\app\mailvault-mcp.exe   (CLI + MCP server, framework-dependent)
+rem    artifacts\publish\app\models\multilingual-e5-small  (embedding model for search by meaning, ~135 MB, cached in .cache\)
 rem  Both executables share one folder and one copy of the libraries (~60 MB instead of ~165 MB as two single files);
 rem  installer\Merge-Publish.ps1 fails the build if the two apps would need different versions of a shared file.
 rem  The .NET runtime is NOT bundled: target machines need the .NET 10 Desktop Runtime (x64),
@@ -18,7 +19,8 @@ rem
 rem  Requirements: .NET 10 SDK; Inno Setup 6 or 7 for the installer (https://jrsoftware.org/isdl.php).
 rem  ISCC.exe is looked up in %ISCC%, PATH, the default Inno Setup 7/6 folders, then the uninstall registry.
 rem ===========================================================================
-setlocal EnableExtensions EnableDelayedExpansion
+rem No EnableDelayedExpansion: nothing needs it and it would strip "!" from paths.
+setlocal EnableExtensions
 cd /d "%~dp0"
 
 set "CONFIG=Release"
@@ -81,6 +83,8 @@ rem (Get-FileHash, Write-Host...) fail to load: let 5.1 rebuild its default modu
 set "PSModulePath="
 powershell -NoProfile -ExecutionPolicy Bypass -File "installer\Merge-Publish.ps1" -Target "%PUBLISH%\app" -Source "%PUBLISH%\cli-staging" || goto :fail
 rmdir /s /q "%PUBLISH%\cli-staging"
+rem Search by meaning: the embedding model ships with the app (downloaded once at build time, pinned + SHA-256 checked).
+powershell -NoProfile -ExecutionPolicy Bypass -File "installer\Get-Model.ps1" -Destination "%PUBLISH%\app\models\multilingual-e5-small" -Cache "%ROOT%.cache\models\multilingual-e5-small" || goto :fail
 echo     %PUBLISH%\app\mailvault.exe
 echo     %PUBLISH%\app\mailvault-mcp.exe
 
@@ -94,6 +98,7 @@ echo.
 echo [4/4] Create installer (Inno Setup)
 set "ISCC_EXE="
 if defined ISCC if exist "%ISCC%" set "ISCC_EXE=%ISCC%"
+if defined ISCC if not defined ISCC_EXE echo [WARN] ISCC=%ISCC% does not exist - looking for Inno Setup elsewhere.
 if not defined ISCC_EXE for /f "delims=" %%i in ('where iscc 2^>nul') do if not defined ISCC_EXE set "ISCC_EXE=%%i"
 rem Default install folders (Inno Setup 7, then 6; machine-wide or per-user)
 for %%V in (7 6) do (
@@ -126,10 +131,11 @@ endlocal
 exit /b 0
 
 :fail
+set "RC=%errorlevel%"
+if "%RC%"=="0" set "RC=1"
 echo.
-echo === Build FAILED (exit code %errorlevel%) ===
-endlocal
-exit /b 1
+echo === Build FAILED (exit code %RC%) ===
+endlocal & exit /b %RC%
 
 :usage
 echo Usage: build.bat [--skip-tests] [--no-installer] [--debug]

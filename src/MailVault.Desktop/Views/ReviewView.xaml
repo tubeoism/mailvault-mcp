@@ -14,39 +14,45 @@
             </StackPanel>
         </Border>
 
+        <!-- Filter bar across the page: group, then the labels that depend on it (each drop-down has its own Apply) -->
+        <materialDesign:Card DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="16,8,16,4" Margin="24,4,24,4">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="3*" MinWidth="200" />
+                    <ColumnDefinition Width="2*" MinWidth="150" />
+                    <ColumnDefinition Width="2*" MinWidth="150" />
+                    <ColumnDefinition Width="2*" MinWidth="150" />
+                    <ColumnDefinition Width="2*" MinWidth="150" />
+                </Grid.ColumnDefinitions>
+                <TextBox Grid.Column="0" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,16,6" VerticalAlignment="Bottom"
+                         materialDesign:HintAssist.Hint="{DynamicResource Review.Search}"
+                         materialDesign:TextFieldAssist.LeadingIcon="Magnify" materialDesign:TextFieldAssist.HasLeadingIcon="True"
+                         materialDesign:TextFieldAssist.HasClearButton="True">
+                    <TextBox.InputBindings>
+                        <KeyBinding Key="Enter" Command="{Binding ReloadCommand}" />
+                    </TextBox.InputBindings>
+                </TextBox>
+                <ComboBox Grid.Column="1" ItemsSource="{Binding GroupFilterOptions}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedGroupFilter}"
+                          Margin="0,0,16,6" VerticalAlignment="Bottom" materialDesign:HintAssist.Hint="{DynamicResource Search.Group}"
+                          Style="{StaticResource MaterialDesignFloatingHintComboBox}" />
+                <controls:MultiSelectDropDown Grid.Column="2" DataContext="{Binding Labels.Client}" Margin="0,0,16,6" VerticalAlignment="Bottom" />
+                <controls:MultiSelectDropDown Grid.Column="3" DataContext="{Binding Labels.Project}" Margin="0,0,16,6" VerticalAlignment="Bottom" />
+                <controls:MultiSelectDropDown Grid.Column="4" DataContext="{Binding Labels.Topic}" Margin="0,0,0,6" VerticalAlignment="Bottom" />
+            </Grid>
+        </materialDesign:Card>
+
         <Grid Margin="16,0,16,16">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="4*" MinWidth="300" />
+                <ColumnDefinition Width="5*" MinWidth="300" />
                 <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="5*" MinWidth="340" />
+                <ColumnDefinition Width="6*" MinWidth="340" />
                 <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="4*" MinWidth="300" />
+                <ColumnDefinition Width="5*" MinWidth="300" />
             </Grid.ColumnDefinitions>
 
             <!-- Left: thread list -->
             <materialDesign:Card Grid.Column="0" Style="{StaticResource Card}" Padding="12">
                 <DockPanel>
-                    <StackPanel DockPanel.Dock="Top">
-                        <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,4"
-                                 materialDesign:HintAssist.Hint="{DynamicResource Review.Search}"
-                                 materialDesign:TextFieldAssist.LeadingIcon="Magnify" materialDesign:TextFieldAssist.HasLeadingIcon="True"
-                                 materialDesign:TextFieldAssist.HasClearButton="True">
-                            <TextBox.InputBindings>
-                                <KeyBinding Key="Enter" Command="{Binding ReloadCommand}" />
-                            </TextBox.InputBindings>
-                        </TextBox>
-                        <UniformGrid Columns="2" Margin="0,0,0,4">
-                            <ComboBox ItemsSource="{Binding GroupFilterOptions}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedGroupFilter}"
-                                      Margin="0,0,8,6" VerticalAlignment="Bottom" materialDesign:HintAssist.Hint="{DynamicResource Search.Group}"
-                                      Style="{StaticResource MaterialDesignFloatingHintComboBox}" />
-                            <controls:MultiSelectDropDown DataContext="{Binding ClientFilter}" Margin="0,0,0,6" VerticalAlignment="Bottom"
-                                                          Visibility="{Binding DataContext.ShowClientFilter, RelativeSource={RelativeSource AncestorType=UniformGrid}, Converter={StaticResource BoolToVis}}" />
-                            <controls:MultiSelectDropDown DataContext="{Binding ProjectFilter}" Margin="0,0,8,6" VerticalAlignment="Bottom"
-                                                          Visibility="{Binding DataContext.ShowProjectFilter, RelativeSource={RelativeSource AncestorType=UniformGrid}, Converter={StaticResource BoolToVis}}" />
-                            <controls:MultiSelectDropDown DataContext="{Binding TopicFilter}" Margin="0,0,0,6" VerticalAlignment="Bottom"
-                                                          Visibility="{Binding DataContext.ShowTopicFilter, RelativeSource={RelativeSource AncestorType=UniformGrid}, Converter={StaticResource BoolToVis}}" />
-                        </UniformGrid>
-                    </StackPanel>
                     <!-- Count / "showing the first N" at the bottom, out of the way of the filters -->
                     <TextBlock DockPanel.Dock="Bottom" Text="{Binding ListStatus}" Margin="4,8,4,0" TextWrapping="Wrap"
                                Style="{StaticResource MaterialDesignBodySmallTextBlock}" Opacity="0.7" />
@@ -97,7 +103,7 @@
             <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Stretch" Background="Transparent" />
 
             <!-- Center: AI summary + per-email decisions -->
-            <materialDesign:Card Grid.Column="2" Style="{StaticResource Card}">
+            <materialDesign:Card Grid.Column="2" Style="{StaticResource Card}" Padding="16">
                 <Grid>
                     <ScrollViewer VerticalScrollBarVisibility="Auto" Visibility="{Binding HasSelection, Converter={StaticResource BoolToVis}}">
                         <StackPanel>
@@ -319,7 +325,7 @@
             <GridSplitter Grid.Column="3" Width="6" HorizontalAlignment="Stretch" Background="Transparent" />
 
             <!-- Right: original email -->
-            <materialDesign:Card Grid.Column="4" Style="{StaticResource Card}">
+            <materialDesign:Card Grid.Column="4" Style="{StaticResource Card}" Padding="16">
                 <Grid>
                     <DockPanel Visibility="{Binding SelectedEmail, Converter={StaticResource EmptyToVis}, ConverterParameter=Invert}">
                         <StackPanel DockPanel.Dock="Top">

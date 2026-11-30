@@ -639,7 +639,7 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
             .ToList();
         var missing = files.Where(f => !File.Exists(f)).ToList();
         if (missing.Count > 0) throw new ArgumentException("Not found: " + string.Join(", ", missing));
-        if (files.Count == 0) throw new ArgumentException("No .pst, .ost or .mbox files to scan: add files or folders to the source list (desktop app, Sources & scan) or pass paths.");
+        if (files.Count == 0) throw new ArgumentException("No .pst, .ost or .mbox files to scan: add files or folders to the source list (desktop app, Import data) or pass paths.");
         return jobs.Start("scan", (progress, ct) =>
         {
             var p = new IngestionPipeline(repo, workspace, factory);
@@ -673,12 +673,13 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
         };
     });
 
-    public JobInfo StartExport(JobManager jobs, string? outputFolder, bool includePending, bool extractAttachments)
+    public JobInfo StartExport(JobManager jobs, string? outputFolder, bool includePending, bool extractAttachments, string? scope = null)
     {
+        var branches = ExportScopeItem.ParseList(scope);
         var root = string.IsNullOrWhiteSpace(outputFolder) ? workspace.OutputRoot : Path.GetFullPath(outputFolder);
         WorkspaceGuard.EnsureOutsideSources(root, Sources.SourceList.ProtectedRoots(repo));
         return jobs.Start("export", (progress, ct) =>
-            new ExportService(repo, workspace).Export(new ExportOptions(root, extractAttachments, includePending), progress, ct));
+            new ExportService(repo, workspace).Export(new ExportOptions(root, extractAttachments, includePending, branches), progress, ct));
     }
 
     public JobInfo StartExportPst(JobManager jobs, string? path, bool includePending)

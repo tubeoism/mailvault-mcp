@@ -13,9 +13,19 @@ public partial class App : Application
 {
     public static IServiceProvider Services { get; private set; } = null!;
 
-    protected override async void OnStartup(StartupEventArgs e)
+    protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        // Language and culture are set here, before any await: culture changed inside an async method is undone for the
+        // UI thread when the method first yields, and every number/date the code formats ("20,138" instead of "20.138")
+        // would then follow the Windows culture instead of the app language.
+        var settings = AppSettings.Load();
+        Loc.Load(settings.Language);
+        StartAsync(e, settings);
+    }
+
+    private async void StartAsync(StartupEventArgs e, AppSettings settings)
+    {
         DispatcherUnhandledException += OnUnhandled;
         Core.Diagnostics.Perf.UiThreadId = Environment.CurrentManagedThreadId;
         Core.Text.TextNormalizer.EnsureCodePages();
@@ -32,8 +42,6 @@ public partial class App : Application
         }
         var minimized = e.Args.Contains(StartupRegistration.MinimizedArg, StringComparer.OrdinalIgnoreCase);
 
-        var settings = AppSettings.Load();
-        Loc.Load(settings.Language);
         var theme = new ThemeService();
         theme.Apply(settings.Theme);
 

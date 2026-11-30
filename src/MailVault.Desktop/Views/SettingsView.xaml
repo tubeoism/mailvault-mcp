@@ -71,7 +71,7 @@
                             <StackPanel>
                                 <TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Settings.Background}" />
                                 <DockPanel Margin="0,10,0,0">
-                                    <ToggleButton DockPanel.Dock="Left" IsChecked="{Binding StartWithWindows}" Style="{StaticResource MaterialDesignSwitchToggleButton}"
+                                    <ToggleButton DockPanel.Dock="Left" IsChecked="{Binding StartWithWindows}" Style="{StaticResource Switch}"
                                                   VerticalAlignment="Top" Margin="0,2,12,0" AutomationProperties.Name="{DynamicResource Settings.StartWithWindows}" />
                                     <StackPanel>
                                         <TextBlock Text="{DynamicResource Settings.StartWithWindows}" FontWeight="Medium" />
@@ -79,7 +79,7 @@
                                     </StackPanel>
                                 </DockPanel>
                                 <DockPanel Margin="0,12,0,0">
-                                    <ToggleButton DockPanel.Dock="Left" IsChecked="{Binding MinimizeToTray}" Style="{StaticResource MaterialDesignSwitchToggleButton}"
+                                    <ToggleButton DockPanel.Dock="Left" IsChecked="{Binding MinimizeToTray}" Style="{StaticResource Switch}"
                                                   VerticalAlignment="Top" Margin="0,2,12,0" AutomationProperties.Name="{DynamicResource Settings.MinimizeToTray}" />
                                     <StackPanel>
                                         <TextBlock Text="{DynamicResource Settings.MinimizeToTray}" FontWeight="Medium" />
@@ -317,10 +317,14 @@
                                     <TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Combine.Title}" VerticalAlignment="Center" />
                                     <controls:HelpButton Topic="Insight" />
                                 </StackPanel>
-                                <CheckBox IsChecked="{Binding CombineInsights}" Margin="0,8,0,0" Style="{StaticResource MaterialDesignSwitchToggleButton}"
-                                          HorizontalAlignment="Left" AutomationProperties.Name="{DynamicResource Combine.Switch}" />
-                                <TextBlock Text="{DynamicResource Combine.Switch}" FontWeight="Medium" Margin="0,4,0,0" />
-                                <TextBlock Text="{DynamicResource Combine.Help}" Style="{StaticResource Hint}" TextWrapping="Wrap" />
+                                <DockPanel Margin="0,10,0,0">
+                                    <ToggleButton DockPanel.Dock="Left" IsChecked="{Binding CombineInsights}" Style="{StaticResource Switch}"
+                                                  VerticalAlignment="Top" Margin="0,2,12,0" AutomationProperties.Name="{DynamicResource Combine.Switch}" />
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource Combine.Switch}" FontWeight="Medium" />
+                                        <TextBlock Text="{DynamicResource Combine.Help}" Style="{StaticResource Hint}" Margin="0" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DockPanel>
                             </StackPanel>
                         </materialDesign:Card>
 
@@ -436,9 +440,20 @@
                                 <TextBlock Style="{StaticResource Hint}" Text="{DynamicResource Advanced.SemanticHelp}" />
                                 <TextBlock Text="{Binding SemanticText}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 <WrapPanel Margin="0,8,0,0">
-                                    <Button Style="{StaticResource SecondaryButton}" Command="{Binding PickModelCommand}" Content="{DynamicResource Advanced.PickModel}" />
-                                    <Button Style="{StaticResource TextButton}" Command="{Binding EmbedCommand}" Content="{DynamicResource Search.Embed}"
-                                            IsEnabled="{Binding IsBusy, Converter={StaticResource InvBool}}" />
+                                    <Button Style="{StaticResource SecondaryButton}" Command="{Binding EmbedCommand}" Margin="0,0,8,8"
+                                            IsEnabled="{Binding CanEmbed}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <materialDesign:PackIcon Kind="VectorPolyline" Margin="0,0,8,0" />
+                                            <TextBlock Text="{DynamicResource Search.Embed}" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource SecondaryButton}" Command="{Binding EmbedAllCommand}" Margin="0,0,8,8"
+                                            IsEnabled="{Binding CanEmbedAll}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <materialDesign:PackIcon Kind="VectorCombine" Margin="0,0,8,0" />
+                                            <TextBlock Text="{Binding EmbedAllText}" />
+                                        </StackPanel>
+                                    </Button>
                                 </WrapPanel>
                             </StackPanel>
                         </materialDesign:Card>

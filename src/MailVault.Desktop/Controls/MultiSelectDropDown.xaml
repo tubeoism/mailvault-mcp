@@ -4,8 +4,8 @@
              xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes">
     <!-- DataContext: a ViewModels.MultiSelectFilter -->
     <Grid>
-        <ToggleButton x:Name="Toggle" IsChecked="{Binding IsOpen}" Style="{StaticResource MaterialDesignFlatToggleButton}"
-                      HorizontalContentAlignment="Stretch" Height="Auto" MinHeight="40" Padding="0" Cursor="Hand"
+        <ToggleButton x:Name="Toggle" IsChecked="{Binding IsOpen}" Style="{StaticResource MaterialDesignFlatToggleButton}" IsEnabled="{Binding IsEnabled}"
+                      HorizontalContentAlignment="Stretch" Width="Auto" Height="Auto" MinHeight="40" Padding="0" Cursor="Hand"
                       AutomationProperties.Name="{Binding Hint}" ToolTip="{Binding Summary}">
             <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource MaterialDesign.Brush.ForegroundLight}" Padding="2,2,0,4">
                 <DockPanel>
@@ -21,9 +21,12 @@
                AllowsTransparency="True" PopupAnimation="Fade" MinWidth="{Binding ActualWidth, ElementName=Toggle}">
             <materialDesign:Card Margin="4" Padding="8" MaxWidth="420" materialDesign:ElevationAssist.Elevation="Dp4">
                 <DockPanel>
+                    <!-- The ticks take effect only on Apply; closing the drop-down without it puts them back. -->
+                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
+                        <Button Style="{StaticResource TextButton}" Command="{Binding ClearAllCommand}" Content="{DynamicResource Filter.Clear}" />
+                        <Button Style="{StaticResource PrimaryButton}" Command="{Binding ApplyCommand}" Content="{DynamicResource Filter.Apply}" />
+                    </StackPanel>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
-                        <Button DockPanel.Dock="Right" Style="{StaticResource TextButton}" Command="{Binding ClearAllCommand}"
-                                Content="{DynamicResource Filter.Clear}" />
                         <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" MinWidth="180"
                                  materialDesign:HintAssist.Hint="{DynamicResource Filter.Search}"
                                  materialDesign:TextFieldAssist.HasClearButton="True" />

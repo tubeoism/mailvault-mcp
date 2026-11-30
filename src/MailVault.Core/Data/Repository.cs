@@ -1163,6 +1163,18 @@ public sealed class Repository
         return new ThreadLabels(Of("client_name"), Of("project_name"), Of("internal_topic"));
     }
 
+    /// <summary>Each (group, client, project, topic) combination in use with its thread count: the basis of filters that depend on each other.</summary>
+    public ThreadLabelIndex ListThreadLabelCombos()
+    {
+        using var perfScope = Diagnostics.Perf.Measure("Repository.ListThreadLabelCombos");
+        using var c = Db.Open();
+        return new ThreadLabelIndex(c.Query<ThreadLabelCombo>("""
+            SELECT "group" AS "Group", COALESCE(client_name, '') AS client, COALESCE(project_name, '') AS project,
+                   COALESCE(internal_topic, '') AS topic, COUNT(*) AS threads
+            FROM threads GROUP BY 1, 2, 3, 4
+            """).ToList());
+    }
+
     public IReadOnlyList<EmailWithAssessment> GetThreadEmailsWithAssessments(long threadId)
     {
         using var perfScope = Diagnostics.Perf.Measure("Repository.GetThreadEmailsWithAssessments");

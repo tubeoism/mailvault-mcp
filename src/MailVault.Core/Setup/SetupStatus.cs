@@ -138,8 +138,7 @@ public static class SetupStatus
         var sp = MailVault.Core.Semantic.SemanticService.Status(repo);
         steps.Add(new(Semantic, "Search by meaning (local model)",
             !sp.ModelReady ? SetupStepState.Pending : sp.Pending == 0 ? SetupStepState.Done : SetupStepState.Pending,
-            !sp.ModelReady ? (string.IsNullOrEmpty(WorkspaceSettings.Get(repo, WorkspaceSettings.SemanticModelDir))
-                    ? "Optional: set semantic.model_dir to a local embedding model folder (keyword search works without it)." : sp.Problem ?? "Model not ready.")
+            !sp.ModelReady ? sp.Problem ?? "Model not ready."
                 : $"{sp.Embedded:N0}/{sp.Eligible:N0} eligible threads have a meaning vector ({sp.Model}); {sp.Skipped:N0} of {sp.TotalThreads:N0} threads are skipped on purpose (every email DELETE or purged).",
             false, false, ResearchSkill, ["update_settings", "start_embed", "get_job"]));
 

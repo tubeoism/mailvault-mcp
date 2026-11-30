@@ -117,16 +117,11 @@ public sealed partial class ReviewViewModel : ObservableObject
         [.. IngestViewModel.GroupFilterOptions, new(ThreadGroup.Unclassified, Loc.T("Group.Unclassified"))];
 
     [ObservableProperty] public partial string SearchText { get; set; } = "";
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowClientFilter), nameof(ShowProjectFilter), nameof(ShowTopicFilter))]
+    [ObservableProperty]
     public partial GroupFilterOption SelectedGroupFilter { get; set; } = IngestViewModel.GroupFilterOptions[0];
 
-    /// <summary>Clients, projects and internal topics to show (several each; "not labelled yet" included).</summary>
-    public MultiSelectFilter ClientFilter { get; } = new("Search.Clients");
-    public MultiSelectFilter ProjectFilter { get; } = new("Search.Projects");
-    public MultiSelectFilter TopicFilter { get; } = new("Review.Topics");
-    public bool ShowClientFilter => SelectedGroupFilter?.Value is null or ThreadGroup.Client or ThreadGroup.Project;
-    public bool ShowProjectFilter => SelectedGroupFilter?.Value is null or ThreadGroup.Client or ThreadGroup.Project;
-    public bool ShowTopicFilter => SelectedGroupFilter?.Value is null or ThreadGroup.Internal;
+    /// <summary>Clients, projects and internal topics to show (several each; "not labelled yet" included), depending on the group.</summary>
+    public DependentLabelFilters Labels { get; } = new();
 
     // ------------------------------------------------------------------ legal hold
     public ObservableCollection<Core.Evidence.HoldInfo> OpenHolds { get; } = [];
@@ -217,9 +212,7 @@ public sealed partial class ReviewViewModel : ObservableObject
         _ui = ui;
         ThreadsView = MakeView(_threads);
         state.WorkspaceChanged += Reload;
-        ClientFilter.Committed += Reload;
-        ProjectFilter.Committed += Reload;
-        TopicFilter.Committed += Reload;
+        Labels.Committed += Reload;
     }
 
     /// <summary>Nested groups render as two header levels (group, then client/project/topic).</summary>
@@ -231,25 +224,28 @@ public sealed partial class ReviewViewModel : ObservableObject
         return view;
     }
 
-    partial void OnSelectedGroupFilterChanged(GroupFilterOption value) => Reload();
+    partial void OnSelectedGroupFilterChanged(GroupFilterOption value)
+    {
+        Labels.SetGroup(value?.Value);
+        Reload();
+    }
 
     [RelayCommand]
     public void Reload() => _list.Start("Review.Reload", LoadList(), ApplyList);
 
     public Task ReloadAsync() => _list.RunAsync("Review.Reload", LoadList(), ApplyList);
 
-    private sealed record ListData(IReadOnlyList<ThreadListItem> Items, ThreadLabels Labels, IReadOnlyList<Core.Evidence.HoldInfo> Holds);
+    private sealed record ListData(IReadOnlyList<ThreadListItem> Items, ThreadLabelIndex Labels, IReadOnlyList<Core.Evidence.HoldInfo> Holds);
 
     private Func<ListData> LoadList()
     {
         var group = SelectedGroupFilter?.Value;
-        // Hidden drop-downs do not filter (e.g. topics while looking at clients).
+        // Greyed-out drop-downs select nothing (e.g. clients while looking at internal threads).
+        var (cl, pr, tp) = (Labels.Client, Labels.Project, Labels.Topic);
         var q = new ThreadQuery(SearchText, group,
-            ShowClientFilter ? ClientFilter.SelectedValues : null, ShowClientFilter && ClientFilter.UnlabeledSelected,
-            ShowProjectFilter ? ProjectFilter.SelectedValues : null, ShowProjectFilter && ProjectFilter.UnlabeledSelected,
-            ShowTopicFilter ? TopicFilter.SelectedValues : null, ShowTopicFilter && TopicFilter.UnlabeledSelected);
+            cl.SelectedValues, cl.UnlabeledSelected, pr.SelectedValues, pr.UnlabeledSelected, tp.SelectedValues, tp.UnlabeledSelected);
         var repo = _state.Repo;
-        return () => new ListData(repo.QueryThreads(q), repo.ListThreadLabels(), new Core.Evidence.HoldService(repo).List(includeReleased: false));
+        return () => new ListData(repo.QueryThreads(q), repo.ListThreadLabelCombos(), new Core.Evidence.HoldService(repo).List(includeReleased: false));
     }
 
     private void ApplyList(ListData d)
@@ -259,9 +255,8 @@ public sealed partial class ReviewViewModel : ObservableObject
         ListStatus = d.Items.Count >= Repository.ReviewListLimit
             ? Loc.F("Review.Truncated", Repository.ReviewListLimit)
             : Loc.F("Review.ThreadCount", d.Items.Count);
-        ClientFilter.Load(d.Labels.Clients);
-        ProjectFilter.Load(d.Labels.Projects);
-        TopicFilter.Load(d.Labels.Topics);
+        // A choice that no longer exists was dropped from the selection: list again without it.
+        if (Labels.SetIndex(d.Labels)) Reload();
         var keep = HoldForAdd?.Id;
         OpenHolds.Clear();
         foreach (var h in d.Holds) OpenHolds.Add(h);

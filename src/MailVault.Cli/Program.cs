@@ -45,7 +45,7 @@ using MailVault.Ingestion;
 //   mailvault-mcp setup-status                    → setup checklist and the next step (JSON)
 //   mailvault-mcp reindex                         → (re)build the full-text search index (once after upgrading)
 //   mailvault-mcp extract-attachments [--max N]   → read the text of attachments not read yet (PDF, Office, text; no OCR)
-//   mailvault-mcp embed [--max N]                 → meaning vectors for search by meaning (needs semantic.model_dir)
+//   mailvault-mcp embed [--max N] [--include-deleted] → meaning vectors for search by meaning (model shipped with the app)
 //   mailvault-mcp fingerprint [--verify]          → record missing .eml SHA-256 fingerprints (--verify: re-check all)
 //   mailvault-mcp perf [--repeat N] [--db file.db] [--copy-to snapshot.db]
 //                                             → time the queries behind the desktop pages (database opened read-only, never
@@ -232,7 +232,7 @@ switch (command)
     case "export":
     {
         var svc = new ExportService(repo, workspace);
-        var summary = svc.Export(new ExportOptions(opts.Get("out") ?? workspace.OutputRoot), null, CancellationToken.None);
+        var summary = svc.Export(new ExportOptions(opts.Get("out") ?? workspace.OutputRoot, Scope: ExportScopeItem.ParseList(opts.Get("scope"))), null, CancellationToken.None);
         Console.WriteLine(JsonSerializer.Serialize(summary, AgentBridge.Json));
         return 0;
     }
@@ -348,7 +348,7 @@ switch (command)
         if (!sem.Ready) { Console.Error.WriteLine(MailVault.Core.Semantic.SemanticService.Configured(repo).Problem); return 2; }
         int? max = int.TryParse(opts.Get("max"), out var mx) && mx > 0 ? mx : null;
         var progress = new Progress<PipelineProgress>(p => Console.Error.Write($"\r{p.Stage}: {p.Done:N0}/{p.Total:N0}   "));
-        var r = sem.Run(max, progress);
+        var r = sem.Run(max, progress, includeDeleted: opts.Get("include-deleted") == "true");
         Console.Error.WriteLine();
         Console.WriteLine($"Vectors {r.Embedded:N0} new/changed, {r.Unchanged:N0} unchanged, {r.Remaining:N0} remaining ({r.Seconds:N0} s).");
         return 0;
