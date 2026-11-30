@@ -2,6 +2,25 @@
 
 All notable changes to Mail Vault MCP. Versions follow SemVer; this file is updated by release.bat.
 
+## v0.8.0 — 2026-11-30
+
+### Features
+- bundled embedding model, export by branch, dependent label filters and clearer page names (fc5728f)
+- clearer meaning-vector counts, scan totals row, faster page opening, start with Windows and tray mode (0ded152)
+- formatted profile view with clickable citations, PDF export, service lines moved to Settings (b2ee954)
+- optional insight in the same call as scoring (ai.combine_insights, on by default) (f673a8d)
+- read .mbox archives as sources and export KEEP emails as mbox files (31599d1)
+- review filters by client/project/topic, legal hold from the review page, thread hold scope and deleting released holds (5bb9996)
+- search by sender, recipient and several clients/projects without keywords (6fd782c)
+- export the plugin as a zip for Upload plugin in the Claude desktop app (6ab3a88)
+- scoring queue and tool hints that keep AI agents moving (5395170)
+- export the guided skills as one Claude Code plugin (9b5caac)
+- add app icon for executables and installer (c9fe787)
+
+### Fixes
+- harden release and installer scripts (b2e5c6e)
+- installer build works when started from PowerShell 7 and the desktop/CLI share one Logging.Abstractions (0947563)
+
 ## v0.7.2 — 2026-11-29
 
 ### Fixes
