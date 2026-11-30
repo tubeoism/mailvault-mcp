@@ -765,4 +765,19 @@
     <sys:String x:Key="Export.MboxPick">Choose where to create the .mbox folder</sys:String>
     <sys:String x:Key="Export.MboxTitle">Export .mbox</sys:String>
     <sys:String x:Key="Export.MboxDone">Wrote {0:N0} emails into {1:N0} .mbox files.</sys:String>
+    <sys:String x:Key="Settings.Tab.ServiceLines">Service lines</sys:String>
+    <sys:String x:Key="Lines.Summary">{0:N0} service lines · {1:N0} thread links</sys:String>
+    <sys:String x:Key="Lines.New">Add service line</sys:String>
+    <sys:String x:Key="Lines.Edit">Service line rule</sys:String>
+    <sys:String x:Key="Lines.Help">A thread belongs to a service line when its subject/body contains a keyword or its Outlook folder contains a folder word; the AI (insight pass) and manual choices add more. A thread can be in several. Saving re-applies the rule to every thread.</sys:String>
+    <sys:String x:Key="Lines.KeywordsHelp">e.g. tax, tax return, refund, transfer pricing</sys:String>
+    <sys:String x:Key="Lines.Folders">Outlook folder words, comma-separated</sys:String>
+    <sys:String x:Key="Lines.FoldersHelp">Threads in a folder whose name contains one of these (e.g. "Tax", "Audit") belong to the line</sys:String>
+    <sys:String x:Key="Lines.Note">Note (scope, owner…)</sys:String>
+    <sys:String x:Key="Lines.ThreadsUnit">threads</sys:String>
+    <sys:String x:Key="Lines.Saved">Saved "{0}" and re-applied it to every thread.</sys:String>
+    <sys:String x:Key="Help.ServiceLines.Title">Service lines</sys:String>
+    <sys:String x:Key="Help.ServiceLines.Body" xml:space="preserve">Service lines are the firm's practice areas (tax, audit, M&amp;A, legal…). They filter precedents and drive service-line profiles.&#10;&#10;Each line has:&#10;• keywords — matched in subject and body;&#10;• folder words — matched against Outlook folder names;&#10;• a note.&#10;&#10;Click "Use the suggested list" to start quickly, then edit. Saving a line re-applies it to every thread; the AI also tags lines in the insight pass.</sys:String>
+    <sys:String x:Key="Profiles.ExportPdf">Export PDF</sys:String>
+    <sys:String x:Key="Profiles.CitationTip">Open the original email (.eml); a thread citation is copied</sys:String>
 </ResourceDictionary>

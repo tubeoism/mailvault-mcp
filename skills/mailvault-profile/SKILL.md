@@ -38,7 +38,7 @@ ngoài phạm vi, sửa đúng các trích dẫn được nêu rồi gửi lại
 
 ## 4. Bàn giao
 - `get_profile` để xác nhận đã lưu (phiên bản, trạng thái).
-- Đề nghị `export_profile` (file Markdown trong `Output\Profiles`) hoặc chuyển thành tài liệu Word nếu người dùng cần gửi nội bộ.
+- Đề nghị `export_profile` (Markdown, hoặc `format: pdf` cho bản PDF có định dạng, trong `Output\Profiles`) hoặc chuyển thành tài liệu Word nếu người dùng cần gửi nội bộ.
 - Nhắc: hồ sơ chứa dữ liệu khách hàng — chỉ chia sẻ trong phạm vi được phép.
 
 ## Không được làm

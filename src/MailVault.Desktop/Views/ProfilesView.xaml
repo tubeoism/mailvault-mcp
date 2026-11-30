@@ -29,36 +29,8 @@
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
-            <!-- Entities + service lines -->
+            <!-- Clients / projects / service lines (service lines are set up in Settings) -->
             <DockPanel>
-                <materialDesign:Card DockPanel.Dock="Bottom" Style="{StaticResource Card}">
-                    <StackPanel>
-                        <DockPanel>
-                            <Button DockPanel.Dock="Right" Style="{StaticResource TextButton}" Command="{Binding AddSuggestedCommand}" Margin="0"
-                                    ToolTip="{DynamicResource Profiles.SuggestedTip}" Content="{DynamicResource Profiles.Suggested}" />
-                            <TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Profiles.LinesTitle}" VerticalAlignment="Center" />
-                        </DockPanel>
-                        <ListBox ItemsSource="{Binding ServiceLines}" SelectedItem="{Binding SelectedLine}" MaxHeight="150" Margin="0,4,0,0">
-                            <ListBox.ItemTemplate>
-                                <DataTemplate>
-                                    <DockPanel ToolTip="{Binding Keywords}">
-                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Threads}" Style="{StaticResource Hint}" Margin="8,0,0,0" />
-                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                                    </DockPanel>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
-                        <TextBox Text="{Binding LineName, UpdateSourceTrigger=PropertyChanged}" Margin="0,8,0,0"
-                                 materialDesign:HintAssist.Hint="{DynamicResource Profiles.LineName}" />
-                        <TextBox Text="{Binding LineKeywords, UpdateSourceTrigger=PropertyChanged}" Margin="0,8,0,0"
-                                 materialDesign:HintAssist.Hint="{DynamicResource Profiles.LineKeywords}" TextWrapping="Wrap" />
-                        <WrapPanel Margin="0,8,0,0">
-                            <Button Style="{StaticResource SecondaryButton}" Command="{Binding SaveLineCommand}" Content="{DynamicResource Profiles.SaveLine}" />
-                            <Button Style="{StaticResource TextButton}" Command="{Binding RemoveLineCommand}" Content="{DynamicResource Profiles.RemoveLine}" />
-                        </WrapPanel>
-                    </StackPanel>
-                </materialDesign:Card>
-
                 <materialDesign:Card Style="{StaticResource Card}">
                     <DockPanel>
                         <StackPanel DockPanel.Dock="Top">
@@ -112,14 +84,20 @@
                                         <TextBlock Text="{DynamicResource Profiles.Export}" />
                                     </StackPanel>
                                 </Button>
+                                <Button Style="{StaticResource TextButton}" Command="{Binding ExportPdfCommand}"
+                                        Visibility="{Binding HasProfile, Converter={StaticResource BoolToVis}}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <materialDesign:PackIcon Kind="FilePdfBox" Margin="0,0,8,0" />
+                                        <TextBlock Text="{DynamicResource Profiles.ExportPdf}" />
+                                    </StackPanel>
+                                </Button>
                             </WrapPanel>
                             <TextBlock Text="{DynamicResource Profiles.NoProfile}" Style="{StaticResource Hint}" TextWrapping="Wrap"
                                        Visibility="{Binding HasProfile, Converter={StaticResource InvBoolToVis}}" />
                         </StackPanel>
-                        <TextBox Text="{Binding ProfileText, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True"
-                                 VerticalScrollBarVisibility="Auto" BorderThickness="0" Style="{x:Null}" FontSize="13"
-                                 Background="Transparent" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"
-                                 Visibility="{Binding HasProfile, Converter={StaticResource BoolToVis}}" />
+                        <controls:MarkdownView Markdown="{Binding ProfileText}" CitationCommand="{Binding OpenCitationCommand}"
+                                               Visibility="{Binding HasProfile, Converter={StaticResource BoolToVis}}"
+                                               AutomationProperties.Name="{DynamicResource Profiles.Title}" />
                     </DockPanel>
                 </Grid>
             </materialDesign:Card>

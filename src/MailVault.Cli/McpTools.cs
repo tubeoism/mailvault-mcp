@@ -517,8 +517,9 @@ internal sealed class KnowledgeTools(McpContext ctx)
     public string GetProfile(string kind, string name) => McpContext.Run(() => Ops.GetProfile(kind, name));
 
     [McpServerTool(Name = "export_profile"),
-     Description("Write a saved profile as a Markdown file (default folder: workspace Output\\Profiles). Returns the path.")]
-    public string ExportProfile(string kind, string name, string? folder = null) => McpContext.Run(() => new { Path = Ops.ExportProfile(kind, name, folder) });
+     Description("Write a saved profile as a Markdown file or a formatted PDF (default folder: workspace Output\\Profiles). Returns the path.")]
+    public string ExportProfile(string kind, string name, string? folder = null,
+        [Description("md (default) or pdf.")] string? format = null) => McpContext.Run(() => new { Path = Ops.ExportProfile(kind, name, folder, format) });
 
     [McpServerTool(Name = "get_attachment_text", ReadOnly = true),
      Description("Attachments of an email. Without ordinal: each attachment's name, type, size and text status (ok, empty = no text layer/no OCR, unsupported, too_large, failed, pending = not read yet). With ordinal (the #A<n> of a citation): the attachment's extracted text.")]

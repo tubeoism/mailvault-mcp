@@ -313,7 +313,72 @@
                 </ScrollViewer>
             </TabItem>
 
-            <!-- 3. Connect the AI tools -->
+            <!-- 3. Service lines: list on the left, the selected line's rule on the right -->
+            <TabItem Header="{DynamicResource Settings.Tab.ServiceLines}">
+                <Grid DataContext="{Binding ServiceLines}" Margin="0,8,0,16" MaxWidth="1100" HorizontalAlignment="Left">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="360" />
+                        <ColumnDefinition Width="*" MinWidth="380" />
+                    </Grid.ColumnDefinitions>
+                    <materialDesign:Card Style="{StaticResource Card}">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Top">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Profiles.LinesTitle}" VerticalAlignment="Center" />
+                                    <controls:HelpButton Topic="ServiceLines" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding Summary}" Style="{StaticResource Hint}" />
+                                <WrapPanel Margin="0,4,0,4">
+                                    <Button Style="{StaticResource TextButton}" Command="{Binding NewCommand}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <materialDesign:PackIcon Kind="Plus" Margin="0,0,6,0" />
+                                            <TextBlock Text="{DynamicResource Lines.New}" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource TextButton}" Command="{Binding AddSuggestedCommand}"
+                                            ToolTip="{DynamicResource Profiles.SuggestedTip}" Content="{DynamicResource Profiles.Suggested}" />
+                                </WrapPanel>
+                            </StackPanel>
+                            <ListBox ItemsSource="{Binding Lines}" SelectedItem="{Binding Selected}" HorizontalContentAlignment="Stretch" MinHeight="200"
+                                     AutomationProperties.Name="{DynamicResource Profiles.LinesTitle}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel Margin="2,3" ToolTip="{Binding Keywords}">
+                                            <TextBlock DockPanel.Dock="Right" Style="{StaticResource Hint}" Margin="8,0,0,0" VerticalAlignment="Center">
+                                                <Run Text="{Binding Threads, Mode=OneWay, StringFormat={}{0:N0}}" /><Run Text=" " /><Run Text="{DynamicResource Lines.ThreadsUnit}" />
+                                            </TextBlock>
+                                            <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </DockPanel>
+                    </materialDesign:Card>
+                    <materialDesign:Card Grid.Column="1" Style="{StaticResource Card}" VerticalAlignment="Top">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Lines.Edit}" />
+                            <TextBlock Text="{DynamicResource Lines.Help}" Style="{StaticResource Hint}" TextWrapping="Wrap" />
+                            <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Margin="0,12,0,0"
+                                     materialDesign:HintAssist.Hint="{DynamicResource Profiles.LineName}" />
+                            <TextBox Text="{Binding Keywords, UpdateSourceTrigger=PropertyChanged}" Margin="0,12,0,0" TextWrapping="Wrap" AcceptsReturn="False"
+                                     materialDesign:HintAssist.Hint="{DynamicResource Profiles.LineKeywords}"
+                                     materialDesign:HintAssist.HelperText="{DynamicResource Lines.KeywordsHelp}" />
+                            <TextBox Text="{Binding FolderKeywords, UpdateSourceTrigger=PropertyChanged}" Margin="0,24,0,0" TextWrapping="Wrap"
+                                     materialDesign:HintAssist.Hint="{DynamicResource Lines.Folders}"
+                                     materialDesign:HintAssist.HelperText="{DynamicResource Lines.FoldersHelp}" />
+                            <TextBox Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}" Margin="0,24,0,0" TextWrapping="Wrap"
+                                     materialDesign:HintAssist.Hint="{DynamicResource Lines.Note}" />
+                            <WrapPanel Margin="0,16,0,0">
+                                <Button Style="{StaticResource PrimaryButton}" Command="{Binding SaveCommand}" Content="{DynamicResource Profiles.SaveLine}" Margin="0,0,8,0" />
+                                <Button Style="{StaticResource TextButton}" Command="{Binding RemoveCommand}" Content="{DynamicResource Profiles.RemoveLine}"
+                                        Visibility="{Binding IsEditing, Converter={StaticResource BoolToVis}}" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </materialDesign:Card>
+                </Grid>
+            </TabItem>
+
+            <!-- 4. Connect the AI tools -->
             <TabItem Header="{DynamicResource Settings.Tab.Ai}">
                 <views:AssistantView DataContext="{Binding Assistant}" />
             </TabItem>

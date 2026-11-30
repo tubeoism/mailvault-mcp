@@ -37,7 +37,7 @@ public sealed record LanguageOption(string Value, string Label);
 /// </summary>
 public sealed partial class SettingsViewModel : ObservableObject
 {
-    public const int GeneralSection = 0, KeepSection = 1, AiSection = 2, AdvancedSection = 3;
+    public const int GeneralSection = 0, KeepSection = 1, ServiceLinesSection = 2, AiSection = 3, AdvancedSection = 4;
 
     private readonly AppState _state;
     private readonly IUiDialogs _ui;
@@ -48,6 +48,8 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public AssistantViewModel Assistant { get; }
     public SearchViewModel Search { get; }
+    /// <summary>Settings → Service lines (moved here from the Profiles page).</summary>
+    public ServiceLinesViewModel ServiceLines { get; }
 
     [ObservableProperty] public partial int SelectedSection { get; set; }
 
@@ -98,7 +100,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     public string NewRuleHint => Loc.T("Rules2.Hint." + (NewRuleKind?.Value ?? "group"));
 
     public SettingsViewModel(AppState state, IUiDialogs ui, ThemeService theme, AssistantViewModel assistant, SearchViewModel search,
-        IngestViewModel ingest, ExportViewModel export)
+        IngestViewModel ingest, ExportViewModel export, ServiceLinesViewModel serviceLines)
     {
         _state = state;
         _ui = ui;
@@ -107,6 +109,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _export = export;
         Assistant = assistant;
         Search = search;
+        ServiceLines = serviceLines;
         foreach (var l in Levels)
             l.PropertyChanged += (_, e) =>
             {

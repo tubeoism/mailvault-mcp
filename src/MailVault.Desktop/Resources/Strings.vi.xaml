@@ -765,4 +765,19 @@
     <sys:String x:Key="Export.MboxPick">Chọn nơi tạo thư mục .mbox</sys:String>
     <sys:String x:Key="Export.MboxTitle">Xuất .mbox</sys:String>
     <sys:String x:Key="Export.MboxDone">Đã ghi {0:N0} email vào {1:N0} file .mbox.</sys:String>
+    <sys:String x:Key="Settings.Tab.ServiceLines">Mảng dịch vụ</sys:String>
+    <sys:String x:Key="Lines.Summary">{0:N0} mảng · {1:N0} lượt gắn vào luồng</sys:String>
+    <sys:String x:Key="Lines.New">Thêm mảng</sys:String>
+    <sys:String x:Key="Lines.Edit">Quy tắc của mảng</sys:String>
+    <sys:String x:Key="Lines.Help">Luồng thuộc một mảng khi tiêu đề/nội dung chứa từ khoá, hoặc thư mục Outlook chứa từ khoá thư mục; AI (lượt insight) và gán tay cũng thêm được. Một luồng có thể thuộc nhiều mảng. Lưu sẽ áp lại quy tắc cho mọi luồng.</sys:String>
+    <sys:String x:Key="Lines.KeywordsHelp">vd. thuế, quyết toán, hoàn thuế, chuyển giá</sys:String>
+    <sys:String x:Key="Lines.Folders">Từ khoá thư mục Outlook, ngăn cách bằng dấu phẩy</sys:String>
+    <sys:String x:Key="Lines.FoldersHelp">Luồng nằm trong thư mục có tên chứa từ này (vd. "Thue", "Audit") thuộc mảng</sys:String>
+    <sys:String x:Key="Lines.Note">Ghi chú (phạm vi, người phụ trách…)</sys:String>
+    <sys:String x:Key="Lines.ThreadsUnit">luồng</sys:String>
+    <sys:String x:Key="Lines.Saved">Đã lưu mảng "{0}" và áp lại cho mọi luồng.</sys:String>
+    <sys:String x:Key="Help.ServiceLines.Title">Mảng dịch vụ</sys:String>
+    <sys:String x:Key="Help.ServiceLines.Body" xml:space="preserve">Mảng dịch vụ là các lĩnh vực của công ty (thuế, kiểm toán, M&amp;A, pháp lý…). Chúng giúp lọc tiền lệ và lập hồ sơ theo mảng.&#10;&#10;Mỗi mảng có:&#10;• từ khoá — tìm trong tiêu đề và nội dung;&#10;• từ khoá thư mục — khớp tên thư mục Outlook;&#10;• ghi chú.&#10;&#10;Bấm "Dùng danh sách gợi ý" để bắt đầu nhanh rồi sửa lại. Lưu một mảng sẽ áp lại quy tắc cho mọi luồng; AI cũng gắn mảng trong lượt insight.</sys:String>
+    <sys:String x:Key="Profiles.ExportPdf">Xuất PDF</sys:String>
+    <sys:String x:Key="Profiles.CitationTip">Mở email gốc (.eml); trích dẫn luồng thì được sao chép</sys:String>
 </ResourceDictionary>

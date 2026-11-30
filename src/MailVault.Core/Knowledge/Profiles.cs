@@ -274,14 +274,23 @@ public sealed partial class ProfileService(Repository repo)
     }
 
     /// <summary>Writes the profile as Markdown under <paramref name="folder"/>; returns the file path.</summary>
-    public string Export(string kind, string name, string folder)
+    /// <summary>Writes the saved profile as Markdown (<paramref name="format"/> md, default) or as a formatted PDF (pdf).</summary>
+    public string Export(string kind, string name, string folder, string? format = null)
     {
+        var pdf = format?.Trim().ToLowerInvariant() switch
+        {
+            null or "" or "md" or "markdown" => false,
+            "pdf" => true,
+            _ => throw new ArgumentException("format must be md or pdf."),
+        };
         var p = Get(kind, name) ?? throw new ArgumentException($"No profile for {kind} '{name}' yet.");
         WorkspaceGuard.EnsureOutsideSources(folder, Sources.SourceList.ProtectedRoots(repo));
         Directory.CreateDirectory(folder);
         var safe = new string(p.Name.Select(ch => char.IsLetterOrDigit(ch) || ch is '-' or '_' ? ch : '_').ToArray()).Trim('_');
-        var path = Path.Combine(folder, $"{p.Kind}_{(safe.Length == 0 ? "profile" : safe)}_v{p.Version}.md");
-        File.WriteAllText(path, ToMarkdown(p, Setup.WorkspaceSettings.Get(repo, Setup.WorkspaceSettings.FirmName)), new UTF8Encoding(false));
+        var path = Path.Combine(folder, $"{p.Kind}_{(safe.Length == 0 ? "profile" : safe)}_v{p.Version}.{(pdf ? "pdf" : "md")}");
+        var markdown = ToMarkdown(p, Setup.WorkspaceSettings.Get(repo, Setup.WorkspaceSettings.FirmName));
+        if (pdf) MarkdownPdf.Write(markdown, path, p.Name);
+        else File.WriteAllText(path, markdown, new UTF8Encoding(false));
         return path;
     }
 }

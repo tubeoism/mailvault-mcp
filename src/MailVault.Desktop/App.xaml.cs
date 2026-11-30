@@ -67,6 +67,7 @@ public partial class App : Application
         services.AddSingleton<SearchViewModel>();
         services.AddSingleton<EvidenceViewModel>();
         services.AddSingleton<ProfilesViewModel>();
+        services.AddSingleton<ServiceLinesViewModel>();
         services.AddSingleton<SourceRulesViewModel>();
         services.AddSingleton<SourceListViewModel>();
         services.AddSingleton<IngestViewModel>();
