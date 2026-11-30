@@ -26,6 +26,7 @@ using MailVault.Ingestion;
 //   MailVault.Cli classify                    → rebuild threads + classification
 //   MailVault.Cli export [--out <folder>]
 //   MailVault.Cli export-pst [--out file.pst] [--include-pending]  → KEEP emails into a new PST
+//   MailVault.Cli export-mbox [--out folder] [--include-pending]  → KEEP emails as mbox files
 //   MailVault.Cli domains [--min N]           → external domains/addresses found, for rule tagging
 //   mailvault-mcp tag --key <domain|address> --tag CLIENT|INTERNAL|NEUTRAL|PROJECT_PARTY|NONE [--name <client/party name>]
 //                 [--project <name> --role client|target|advisor|counterparty|other]
@@ -68,7 +69,7 @@ if (args.Length > 0 && args[0] is "--help" or "-h" or "/?" or "help")
 {
     Console.WriteLine($"Mail Vault MCP {appVersion}");
     Console.WriteLine("Usage: mailvault-mcp <command> [--workspace <folder>] [options]   (no command = MCP server over stdio)");
-    Console.WriteLine("Commands: mcp, mcp-install, skills-install, skills-plugin, setup-status, reindex, extract-attachments, embed, fingerprint, verify-evidence, progress, claim, submit, release, ingest, classify, domains, tag, set-group, export, export-pst, verify, perf");
+    Console.WriteLine("Commands: mcp, mcp-install, skills-install, skills-plugin, setup-status, reindex, extract-attachments, embed, fingerprint, verify-evidence, progress, claim, submit, release, ingest, classify, domains, tag, set-group, export, export-pst, export-mbox, verify, perf");
     return 0;
 }
 var opts = Cli.Parse(args);
@@ -110,7 +111,7 @@ string Channel() => command == "mcp"
 var bridge = new AgentBridge(repo, Channel);
 
 WorkspaceLock? jobLock = null;
-if (command is "ingest" or "classify" or "export" or "export-pst" or "reindex" or "fingerprint" or "extract-attachments" or "embed")
+if (command is "ingest" or "classify" or "export" or "export-pst" or "export-mbox" or "reindex" or "fingerprint" or "extract-attachments" or "embed")
 {
     try { jobLock = WorkspaceLock.Acquire(workspace, "cli: " + command); }
     catch (WorkspaceBusyException ex)
@@ -134,7 +135,7 @@ switch (command)
         catch (ArgumentException ex) { Console.Error.WriteLine(ex.Message); return 2; }
         var readOnly = opts.Get("read-only") == "true";
         var ctx = new McpContext(bridge, new MailVault.Core.Agent.WorkspaceOperations(repo, workspace) { Channel = Channel },
-            new MailVault.Core.Agent.JobManager(workspace), new PstMailSourceFactory(), sourceFolder);
+            new MailVault.Core.Agent.JobManager(workspace), new MailSourceFactory(), sourceFolder);
         McpContext.Upgrade = upgrade;
         builder.Services.AddSingleton(ctx);
         builder.Services
@@ -179,7 +180,7 @@ switch (command)
     case "ingest":
     case "classify":
     {
-        var pipeline = new IngestionPipeline(repo, workspace, new PstMailSourceFactory());
+        var pipeline = new IngestionPipeline(repo, workspace, new MailSourceFactory());
         var progress = new Progress<PipelineProgress>(p =>
             Console.Error.Write($"\r[{p.Stage}] {p.Done:N0}/{p.Total:N0} {Truncate(p.Detail, 70),-70}"));
         using var cts = new CancellationTokenSource();
@@ -191,7 +192,7 @@ switch (command)
                 ? given.Split(';', StringSplitOptions.RemoveEmptyEntries).SelectMany(s => Directory.Exists(s) ? SourceList.FilesOf(s) : [s]).ToList()
                 : SourceList.Load(repo).Count > 0 ? SourceList.FilesToScan(SourceList.Load(repo)).ToList()
                 : sourceFolder is null ? [] : SourceList.FilesOf(sourceFolder).ToList();
-            if (sources.Count == 0) { Console.Error.WriteLine("No .pst files: pass --source <file|folder>[;…] or add sources in the desktop app."); return 2; }
+            if (sources.Count == 0) { Console.Error.WriteLine("No .pst/.ost/.mbox files: pass --source <file|folder>[;…] or add sources in the desktop app."); return 2; }
             if (opts.Get("exclude") is { } ex)
                 sources = sources.Where(s => !Path.GetFileName(s).Contains(ex, StringComparison.OrdinalIgnoreCase)).ToList();
             await pipeline.IngestAsync(sources, progress, null, cts.Token);
@@ -217,6 +218,14 @@ switch (command)
         var outPath = opts.Get("out") ?? Path.Combine(workspace.OutputRoot, $"MailVault_Keep_{DateTime.Now:yyyyMMdd_HHmm}.pst");
         var r = new PstExportService(repo, workspace).Export(
             new PstExportOptions(outPath, IncludePending: opts.Get("include-pending") == "true"), null, CancellationToken.None);
+        Console.WriteLine(JsonSerializer.Serialize(r, AgentBridge.Json));
+        return 0;
+    }
+    case "export-mbox":
+    {
+        var outDir = opts.Get("out") ?? Path.Combine(workspace.OutputRoot, $"MailVault_Keep_{DateTime.Now:yyyyMMdd_HHmm}_mbox");
+        var r = new MboxExportService(repo, workspace).Export(
+            new MboxExportOptions(outDir, IncludePending: opts.Get("include-pending") == "true"), null, CancellationToken.None);
         Console.WriteLine(JsonSerializer.Serialize(r, AgentBridge.Json));
         return 0;
     }
@@ -379,7 +388,7 @@ switch (command)
         return 0;
     case "verify":
     {
-        var svc = new MailVault.Core.Integrity.IntegrityService(repo, workspace, new PstMailSourceFactory());
+        var svc = new MailVault.Core.Integrity.IntegrityService(repo, workspace, new MailSourceFactory());
         var report = svc.Run(new MailVault.Core.Integrity.IntegrityOptions(
             CheckEmlFiles: opts.Get("files") != "false", LiveSources: opts.Get("live") != "false"));
         var outPath = opts.Get("out") ?? Path.Combine(workspace.OutputRoot, $"Reconciliation_Report_{DateTime.Now:yyyyMMdd_HHmm}.xlsx");
@@ -391,7 +400,7 @@ switch (command)
         return report.IsClean ? 0 : 4;
     }
     default:
-        Console.Error.WriteLine($"Unknown command '{command}'. Commands: mcp, mcp-install, skills-install, skills-plugin, setup-status, reindex, extract-attachments, embed, fingerprint, verify-evidence, progress, claim, submit, release, ingest, classify, domains, tag, set-group, export, export-pst, verify");
+        Console.Error.WriteLine($"Unknown command '{command}'. Commands: mcp, mcp-install, skills-install, skills-plugin, setup-status, reindex, extract-attachments, embed, fingerprint, verify-evidence, progress, claim, submit, release, ingest, classify, domains, tag, set-group, export, export-pst, export-mbox, verify");
         return 2;
 }
 

@@ -21,7 +21,8 @@ lưu trước khi dọn). Mục tiêu là chỉ xoá những gì người dùng 
 - Lấy mẫu 5–10 luồng có email XÓA (`search_threads`, `get_thread`), cho người dùng xem tiêu đề/tóm tắt/lý do. Email nào cần
   giữ → `set_disposition` (`KEEP`, kèm `reason`). Nếu thấy cả một nhóm bị chấm thấp sai, đề nghị chỉnh ngưỡng hoặc phân tích lại.
 - Khuyên xuất báo cáo trước (`start_export` tạo `Disposition_Audit_Log.xlsx`) để có hồ sơ những gì đã xoá; nếu người dùng
-  muốn mở lại email GIỮ trong Outlook, `start_export_pst` đóng gói chúng thành file `.pst` mới. Chờ job bằng `get_job`
+  muốn mở lại email GIỮ trong Outlook, `start_export_pst` đóng gói chúng thành file `.pst` mới; dùng Thunderbird/Apple
+  Mail thì `start_export_mbox` ghi chúng thành các file `.mbox` (mỗi khách hàng/dự án một file). Chờ job bằng `get_job`
   (`waitSeconds: 45`).
 - Kiểm tra toàn vẹn trước khi xoá: `start_verify` (đối chiếu từng thư mục PST với kho, file `.eml`, luồng, độ phủ AI; tạo
   `Reconciliation_Report_*.xlsx`) — có lỗi mở thì xử lý trước, đừng dọn.

@@ -20,7 +20,7 @@ public sealed partial class ExportViewModel : ObservableObject
     [ObservableProperty] public partial bool ExtractAttachments { get; set; } = true;
     [ObservableProperty] public partial bool IncludePending { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(AnalysedPercent))] public partial PipelineStats Stats { get; set; } = new();
-    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(ExportCommand), nameof(PurgeCommand), nameof(ExportPstCommand))]
+    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(ExportCommand), nameof(PurgeCommand), nameof(ExportPstCommand), nameof(ExportMboxCommand))]
     public partial bool IsBusy { get; set; }
     [ObservableProperty] public partial string ResultText { get; set; } = "";
     [ObservableProperty] public partial double ProgressValue { get; set; }
@@ -103,6 +103,36 @@ public sealed partial class ExportViewModel : ObservableObject
         catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException)
         {
             _ui.Error(Loc.T("Export.PstTitle"), ex.Message);
+        }
+        finally { IsBusy = false; }
+    }
+
+    /// <summary>KEEP emails as .mbox files (Thunderbird, Apple Mail…), one per client / project / topic, in a new folder.</summary>
+    [RelayCommand(CanExecute = nameof(NotBusy))]
+    private async Task ExportMboxAsync()
+    {
+        await RefreshAsync();
+        if (Stats.Keep == 0 && !IncludePending) { _ui.Info("", Loc.T("Export.PstNothing")); return; }
+        Directory.CreateDirectory(OutputFolder);
+        if (_ui.PickFolder(Loc.T("Export.MboxPick"), OutputFolder) is not { } parent) return;
+        var folder = Path.Combine(parent, $"MailVault_Keep_{DateTime.Now:yyyyMMdd_HHmm}_mbox");
+        IsBusy = true;
+        var progress = new Progress<PipelineProgress>(p => ProgressValue = p.Total > 0 ? 100.0 * p.Done / p.Total : 0);
+        try
+        {
+            var (repo, ws, pending) = (_state.Repo, _state.Workspace, IncludePending);
+            var r = await Task.Run(() =>
+            {
+                using var jobLock = WorkspaceLock.Acquire(ws, "desktop: export mbox");
+                return new MboxExportService(repo, ws).Export(new MboxExportOptions(folder, pending), progress, CancellationToken.None);
+            });
+            ResultText = Loc.F("Export.MboxDone", r.Emails, r.Files) + (r.Skipped > 0 ? " " + Loc.F("Export.PstSkipped", r.Skipped) : "") + "\n" + r.Folder;
+            ProgressValue = 100;
+            _ui.Info("", Loc.F("Export.MboxDone", r.Emails, r.Files));
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            _ui.Error(Loc.T("Export.MboxTitle"), ex.Message);
         }
         finally { IsBusy = false; }
     }

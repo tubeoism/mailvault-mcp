@@ -76,12 +76,20 @@
                                                          Foreground="{DynamicResource MaterialDesign.Brush.Primary}" />
                                 <TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Export.PstCard}" />
                             </StackPanel>
-                            <Button DockPanel.Dock="Bottom" Style="{StaticResource PrimaryButton}" Command="{Binding ExportPstCommand}" HorizontalAlignment="Left" Margin="0,12,0,0">
-                                <StackPanel Orientation="Horizontal">
-                                    <materialDesign:PackIcon Kind="PackageVariantClosed" Margin="0,0,8,0" />
-                                    <TextBlock Text="{DynamicResource Export.PstButton}" />
-                                </StackPanel>
-                            </Button>
+                            <WrapPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+                                <Button Style="{StaticResource PrimaryButton}" Command="{Binding ExportPstCommand}" Margin="0,0,8,0">
+                                    <StackPanel Orientation="Horizontal">
+                                        <materialDesign:PackIcon Kind="PackageVariantClosed" Margin="0,0,8,0" />
+                                        <TextBlock Text="{DynamicResource Export.PstButton}" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Style="{StaticResource SecondaryButton}" Command="{Binding ExportMboxCommand}" ToolTip="{DynamicResource Export.MboxTip}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <materialDesign:PackIcon Kind="EmailMultipleOutline" Margin="0,0,8,0" />
+                                        <TextBlock Text="{DynamicResource Export.MboxButton}" />
+                                    </StackPanel>
+                                </Button>
+                            </WrapPanel>
                             <TextBlock Text="{DynamicResource Export.PstHelp}" TextWrapping="Wrap" Opacity="0.8" />
                         </DockPanel>
                     </materialDesign:Card>

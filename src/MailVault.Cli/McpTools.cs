@@ -285,7 +285,7 @@ internal sealed class MailVaultTools(McpContext ctx)
 
     // ------------------------------------------------------------------ jobs
     [McpServerTool(Name = "start_scan"),
-     Description("Background job: read .pst files (read-only) into the workspace store, then rebuild threads and classify. Default: the workspace source list (folders searched with sub-folders, single files; unticked entries skipped), set in the desktop app (Sources & scan). Only new mail is read on a rescan. Returns a job id for get_job.")]
+     Description("Background job: read .pst, .ost and .mbox files (read-only) into the workspace store, then rebuild threads and classify. Default: the workspace source list (folders searched with sub-folders, single files; unticked entries skipped), set in the desktop app (Sources & scan). Only new mail is read on a rescan. Returns a job id for get_job.")]
     public string StartScan([Description("Specific .pst/.ost files or folders, searched with sub-folders (default: the source list).")] string[]? paths = null,
         [Description("Skip files whose name contains this (e.g. Calendar).")] string? exclude = null)
         => McpContext.Run(() => Ops.StartScan(ctx.Jobs, ctx.Sources, ctx.SourceFolder, paths, exclude));
@@ -309,6 +309,12 @@ internal sealed class MailVaultTools(McpContext ctx)
     public string StartExportPst([Description("Base .pst path (default: workspace Output\\MailVault_Keep_<time>.pst).")] string? path = null,
         bool includePending = false)
         => McpContext.Run(() => Ops.StartExportPst(ctx.Jobs, path, includePending));
+
+    [McpServerTool(Name = "start_export_mbox"),
+     Description("Background job: write KEEP emails as standard mbox files (mboxrd) for Thunderbird, Apple Mail or Gmail-style tools — one folder per group and one .mbox file per client / project / topic, in an empty folder.")]
+    public string StartExportMbox([Description("Empty output folder (default: workspace Output\\MailVault_Keep_<time>_mbox).")] string? folder = null,
+        bool includePending = false)
+        => McpContext.Run(() => Ops.StartExportMbox(ctx.Jobs, folder, includePending));
 
     [McpServerTool(Name = "get_job", ReadOnly = true),
      Description("Status of a job: Running/Succeeded/Failed/Cancelled, stage, done/total, detail, result or error. wait_seconds (1-50) blocks until the job ends or that time passes — call it again while Status is Running; never wait with sleep commands.")]

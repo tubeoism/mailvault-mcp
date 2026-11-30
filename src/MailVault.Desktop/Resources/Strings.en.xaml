@@ -639,12 +639,12 @@
     <sys:String x:Key="Search.DispScore">{0} · score {1}</sys:String>
     <sys:String x:Key="Evidence.EmailsAndDate">{0} emails · {1}</sys:String>
     <sys:String x:Key="Sources.Title">Email sources</sys:String>
-    <sys:String x:Key="Sources.Help">Add whole folders (with sub-folders) or single .pst/.ost files, from anywhere. Untick to skip for now. Removing from the list never deletes the file.</sys:String>
+    <sys:String x:Key="Sources.Help">Add whole folders (with sub-folders) or single .pst/.ost (Outlook) or .mbox files (Gmail Takeout, Thunderbird, Apple Mail), from anywhere. Untick to skip for now. Removing from the list never deletes the file.</sys:String>
     <sys:String x:Key="Sources.AddFolder">Add folder…</sys:String>
     <sys:String x:Key="Sources.AddFiles">Add files…</sys:String>
     <sys:String x:Key="Sources.AddFolderTitle">Choose a folder with .pst files</sys:String>
     <sys:String x:Key="Sources.AddFilesTitle">Choose .pst or .ost files</sys:String>
-    <sys:String x:Key="Sources.FileFilter">Outlook data files (.pst, .ost)</sys:String>
+    <sys:String x:Key="Sources.FileFilter">Mail archives (.pst, .ost, .mbox)</sys:String>
     <sys:String x:Key="Sources.Kind.Folder">Folder</sys:String>
     <sys:String x:Key="Sources.Kind.File">File</sys:String>
     <sys:String x:Key="Sources.Details">{0:N0} files · {1:N2} GB</sys:String>
@@ -654,7 +654,7 @@
     <sys:String x:Key="Sources.EnabledTip">Scan this item</sys:String>
     <sys:String x:Key="Sources.RemoveTip">Remove from the list (the file is not deleted)</sys:String>
     <sys:String x:Key="Sources.Removed">Removed {0} from the list. The file itself is untouched.</sys:String>
-    <sys:String x:Key="Sources.NothingAdded">Nothing new: already in the list or not a .pst/.ost file.</sys:String>
+    <sys:String x:Key="Sources.NothingAdded">Nothing new: already in the list or not a .pst/.ost/.mbox file.</sys:String>
     <sys:String x:Key="Sources.WorkspaceInside">Cannot add {0}: the working folder is inside it. Sources are read-only, so move the working folder elsewhere first (Settings → General).</sys:String>
     <sys:String x:Key="Criteria.Title">How the AI scores</sys:String>
     <sys:String x:Key="Criteria.Help">By default the AI uses the scale above. You can reword any level or add your firm's own criteria; the AI uses them from the next analysis.</sys:String>
@@ -760,4 +760,9 @@
     <sys:String x:Key="Combine.Title">AI passes</sys:String>
     <sys:String x:Key="Combine.Switch">Write the insight while scoring</sys:String>
     <sys:String x:Key="Combine.Help">On: while scoring, the AI also writes the insight (issue → approach → outcome, cited facts) for threads with KEEP emails, so each thread is read once — fewer tokens and turns. Off: insights are a separate pass after scoring. Threads scored before still get their insight in the separate pass.</sys:String>
+    <sys:String x:Key="Export.MboxButton">Export .mbox</sys:String>
+    <sys:String x:Key="Export.MboxTip">Write KEEP emails as standard .mbox files (one per client/project/topic) — opens in Thunderbird, Apple Mail and many tools besides Outlook.</sys:String>
+    <sys:String x:Key="Export.MboxPick">Choose where to create the .mbox folder</sys:String>
+    <sys:String x:Key="Export.MboxTitle">Export .mbox</sys:String>
+    <sys:String x:Key="Export.MboxDone">Wrote {0:N0} emails into {1:N0} .mbox files.</sys:String>
 </ResourceDictionary>

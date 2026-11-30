@@ -18,7 +18,7 @@ public sealed record SourceEntry(string Path, bool Enabled = true)
 public static class SourceList
 {
     public const string SettingKey = "sources.paths";
-    public static readonly string[] Extensions = [".pst", ".ost"];
+    public static readonly string[] Extensions = [".pst", ".ost", ".mbox"];
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = false };
 

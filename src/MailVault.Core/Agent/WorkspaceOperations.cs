@@ -639,7 +639,7 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
             .ToList();
         var missing = files.Where(f => !File.Exists(f)).ToList();
         if (missing.Count > 0) throw new ArgumentException("Not found: " + string.Join(", ", missing));
-        if (files.Count == 0) throw new ArgumentException("No .pst files to scan: add files or folders to the source list (desktop app, Sources & scan) or pass paths.");
+        if (files.Count == 0) throw new ArgumentException("No .pst, .ost or .mbox files to scan: add files or folders to the source list (desktop app, Sources & scan) or pass paths.");
         return jobs.Start("scan", (progress, ct) =>
         {
             var p = new IngestionPipeline(repo, workspace, factory);
@@ -689,6 +689,17 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
         WorkspaceGuard.EnsureOutsideSources(target, Sources.SourceList.ProtectedRoots(repo));
         return jobs.Start("export-pst", (progress, ct) =>
             new PstExportService(repo, workspace).Export(new PstExportOptions(target, includePending), progress, ct));
+    }
+
+    /// <summary>Background job: KEEP emails as mbox files (one per client / project / topic) in an empty folder.</summary>
+    public JobInfo StartExportMbox(JobManager jobs, string? folder, bool includePending)
+    {
+        var target = string.IsNullOrWhiteSpace(folder)
+            ? Path.Combine(workspace.OutputRoot, $"MailVault_Keep_{DateTime.Now:yyyyMMdd_HHmm}_mbox")
+            : Path.GetFullPath(folder);
+        WorkspaceGuard.EnsureOutsideSources(target, Sources.SourceList.ProtectedRoots(repo));
+        return jobs.Start("export-mbox", (progress, ct) =>
+            new MboxExportService(repo, workspace).Export(new MboxExportOptions(target, includePending), progress, ct));
     }
 
     private sealed class NoSources : IMailSourceFactory

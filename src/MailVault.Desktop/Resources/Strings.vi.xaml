@@ -639,12 +639,12 @@
     <sys:String x:Key="Search.DispScore">{0} · điểm {1}</sys:String>
     <sys:String x:Key="Evidence.EmailsAndDate">{0} email · {1}</sys:String>
     <sys:String x:Key="Sources.Title">Nguồn email</sys:String>
-    <sys:String x:Key="Sources.Help">Thêm cả thư mục (gồm thư mục con) hoặc từng file .pst/.ost, từ bất kỳ đâu. Bỏ chọn để tạm không quét. Gỡ khỏi danh sách không xóa file gốc.</sys:String>
+    <sys:String x:Key="Sources.Help">Thêm cả thư mục (gồm thư mục con) hoặc từng file .pst/.ost (Outlook) hay .mbox (Gmail Takeout, Thunderbird, Apple Mail), từ bất kỳ đâu. Bỏ chọn để tạm không quét. Gỡ khỏi danh sách không xóa file gốc.</sys:String>
     <sys:String x:Key="Sources.AddFolder">Thêm thư mục…</sys:String>
     <sys:String x:Key="Sources.AddFiles">Thêm tệp…</sys:String>
     <sys:String x:Key="Sources.AddFolderTitle">Chọn thư mục chứa file .pst</sys:String>
     <sys:String x:Key="Sources.AddFilesTitle">Chọn file .pst hoặc .ost</sys:String>
-    <sys:String x:Key="Sources.FileFilter">File dữ liệu Outlook (.pst, .ost)</sys:String>
+    <sys:String x:Key="Sources.FileFilter">Hộp thư (.pst, .ost, .mbox)</sys:String>
     <sys:String x:Key="Sources.Kind.Folder">Thư mục</sys:String>
     <sys:String x:Key="Sources.Kind.File">Tệp</sys:String>
     <sys:String x:Key="Sources.Details">{0:N0} file · {1:N2} GB</sys:String>
@@ -654,7 +654,7 @@
     <sys:String x:Key="Sources.EnabledTip">Quét mục này</sys:String>
     <sys:String x:Key="Sources.RemoveTip">Gỡ khỏi danh sách (không xóa file)</sys:String>
     <sys:String x:Key="Sources.Removed">Đã gỡ {0} khỏi danh sách. File gốc vẫn còn nguyên.</sys:String>
-    <sys:String x:Key="Sources.NothingAdded">Không có mục mới: đã có trong danh sách hoặc không phải file .pst/.ost.</sys:String>
+    <sys:String x:Key="Sources.NothingAdded">Không có mục mới: đã có trong danh sách hoặc không phải file .pst/.ost/.mbox.</sys:String>
     <sys:String x:Key="Sources.WorkspaceInside">Không thể thêm {0}: thư mục làm việc đang nằm bên trong nó. Nguồn chỉ được đọc, nên hãy chuyển thư mục làm việc ra chỗ khác trước (Cài đặt → Chung).</sys:String>
     <sys:String x:Key="Criteria.Title">Tiêu chí chấm điểm của AI</sys:String>
     <sys:String x:Key="Criteria.Help">Mặc định AI dùng thang ở trên. Bạn có thể viết lại ý nghĩa của từng mức hoặc thêm tiêu chí riêng của công ty; AI sẽ chấm theo đó từ lần phân tích tới.</sys:String>
@@ -760,4 +760,9 @@
     <sys:String x:Key="Combine.Title">Lượt làm việc của AI</sys:String>
     <sys:String x:Key="Combine.Switch">Rút insight ngay khi chấm điểm</sys:String>
     <sys:String x:Key="Combine.Help">Bật: khi chấm điểm, AI viết luôn insight (vấn đề → cách xử lý → kết quả, dữ kiện có dẫn email) cho luồng có email GIỮ, nên mỗi luồng chỉ phải đọc một lần — tiết kiệm token và lượt làm việc. Tắt: insight là lượt riêng sau khi chấm. Luồng đã chấm trước đây vẫn rút insight bằng lượt riêng.</sys:String>
+    <sys:String x:Key="Export.MboxButton">Xuất .mbox</sys:String>
+    <sys:String x:Key="Export.MboxTip">Ghi email GIỮ thành các file .mbox chuẩn (mỗi khách hàng/dự án/chủ đề một file) — mở được bằng Thunderbird, Apple Mail và nhiều công cụ khác ngoài Outlook.</sys:String>
+    <sys:String x:Key="Export.MboxPick">Chọn nơi tạo thư mục .mbox</sys:String>
+    <sys:String x:Key="Export.MboxTitle">Xuất .mbox</sys:String>
+    <sys:String x:Key="Export.MboxDone">Đã ghi {0:N0} email vào {1:N0} file .mbox.</sys:String>
 </ResourceDictionary>
