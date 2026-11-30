@@ -94,8 +94,9 @@ docs/design/              Thiết kế "Email Knowledge Vault" (lộ trình GĐ0
     (chỉ khi cột được đánh chỉ mục thực sự đổi). Không ghi `emails`/`threads` bằng cách bỏ qua trigger (vd. `INSERT OR REPLACE`
     không bật recursive_triggers) — sẽ làm lệch chỉ mục. Đổi cột/tokenizer thì nâng `SearchService.IndexVersion` để buộc dựng lại.
   - Bằng chứng: SHA-256 của `.eml` được ghi ngay khi file được viết (`emails.eml_sha256`); không sửa file trong `store/` sau đó.
-    Email thuộc legal hold đang mở (`Repository.HeldSql`) không bao giờ bị purge; hold chỉ được release (không xoá), release
-    và gỡ khỏi hold là ghi hai pha qua MCP. Gói bằng chứng không bao giờ ghi vào thư mục nguồn (`WorkspaceGuard`).
+    Email thuộc legal hold đang mở (`Repository.HeldSql`) không bao giờ bị purge; hold đang mở không bao giờ bị xoá — chỉ hold đã
+    release mới xoá được (`HoldService.Delete`, audit giữ bản tóm tắt); release, gỡ khỏi hold và xoá hold là ghi hai pha qua MCP.
+    Giữ cả luồng theo `holds.thread_scope` (all = cả luồng kể cả email đến sau; keep = chỉ email GIỮ/chưa chấm lúc thêm). Gói bằng chứng không bao giờ ghi vào thư mục nguồn (`WorkspaceGuard`).
   - Tri thức: lượt insight (`Knowledge/InsightService`) tách khỏi chấm điểm, có `InsightService.Version` riêng — đổi prompt
     insight thì nâng nó (không nâng `AnalysisPrompt.Version`). Mọi fact phải dẫn `EmailId` thuộc luồng; mọi trích dẫn trong hồ sơ
     phải thuộc phạm vi đối tượng (`ProfileService.Submit` kiểm tra). Lưu hồ sơ luôn giữ bản trước trong `profile_versions`.

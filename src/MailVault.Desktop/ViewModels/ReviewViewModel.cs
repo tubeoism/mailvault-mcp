@@ -62,6 +62,9 @@ public sealed partial class EmailItemViewModel : ObservableObject
 
     public bool CanToggle => Assessment is not null;
 
+    /// <summary>Kept by an open legal hold (never purged).</summary>
+    [ObservableProperty] public partial bool IsHeld { get; set; }
+
     /// <summary>One-click KEEP ⇄ DELETE override; toggling back to the automatic decision (rule, else AI) clears the override.</summary>
     [RelayCommand]
     private async Task Toggle()
@@ -110,10 +113,27 @@ public sealed partial class ReviewViewModel : ObservableObject
     [ObservableProperty] public partial ICollectionView ThreadsView { get; private set; }
     public ObservableCollection<EmailItemViewModel> Emails { get; } = [];
     public ObservableCollection<string> Exchange { get; } = [];
-    public IReadOnlyList<GroupFilterOption> GroupFilterOptions => IngestViewModel.GroupFilterOptions;
+    public IReadOnlyList<GroupFilterOption> GroupFilterOptions { get; } =
+        [.. IngestViewModel.GroupFilterOptions, new(ThreadGroup.Unclassified, Loc.T("Group.Unclassified"))];
 
     [ObservableProperty] public partial string SearchText { get; set; } = "";
-    [ObservableProperty] public partial GroupFilterOption SelectedGroupFilter { get; set; } = IngestViewModel.GroupFilterOptions[0];
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowClientFilter), nameof(ShowProjectFilter), nameof(ShowTopicFilter))]
+    public partial GroupFilterOption SelectedGroupFilter { get; set; } = IngestViewModel.GroupFilterOptions[0];
+
+    /// <summary>Clients, projects and internal topics to show (several each; "not labelled yet" included).</summary>
+    public MultiSelectFilter ClientFilter { get; } = new("Search.Clients");
+    public MultiSelectFilter ProjectFilter { get; } = new("Search.Projects");
+    public MultiSelectFilter TopicFilter { get; } = new("Review.Topics");
+    public bool ShowClientFilter => SelectedGroupFilter?.Value is null or ThreadGroup.Client or ThreadGroup.Project;
+    public bool ShowProjectFilter => SelectedGroupFilter?.Value is null or ThreadGroup.Client or ThreadGroup.Project;
+    public bool ShowTopicFilter => SelectedGroupFilter?.Value is null or ThreadGroup.Internal;
+
+    // ------------------------------------------------------------------ legal hold
+    public ObservableCollection<Core.Evidence.HoldInfo> OpenHolds { get; } = [];
+    [ObservableProperty] public partial Core.Evidence.HoldInfo? HoldForAdd { get; set; }
+    /// <summary>Open holds covering the selected thread or some of its emails ("" = none).</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsHeld))] public partial string HeldBy { get; set; } = "";
+    public bool IsHeld => HeldBy.Length > 0;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSelection))] public partial ThreadListItem? SelectedThread { get; set; }
     [ObservableProperty] public partial EmailItemViewModel? SelectedEmail { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsAnalysed), nameof(NeedsUpdate), nameof(IsManual), nameof(ClientProject))] public partial ThreadRecord? Detail { get; set; }
@@ -197,6 +217,9 @@ public sealed partial class ReviewViewModel : ObservableObject
         _ui = ui;
         ThreadsView = MakeView(_threads);
         state.WorkspaceChanged += Reload;
+        ClientFilter.Committed += Reload;
+        ProjectFilter.Committed += Reload;
+        TopicFilter.Committed += Reload;
     }
 
     /// <summary>Nested groups render as two header levels (group, then client/project/topic).</summary>
@@ -215,17 +238,94 @@ public sealed partial class ReviewViewModel : ObservableObject
 
     public Task ReloadAsync() => _list.RunAsync("Review.Reload", LoadList(), ApplyList);
 
-    private Func<IReadOnlyList<ThreadListItem>> LoadList()
+    private sealed record ListData(IReadOnlyList<ThreadListItem> Items, ThreadLabels Labels, IReadOnlyList<Core.Evidence.HoldInfo> Holds);
+
+    private Func<ListData> LoadList()
     {
-        var (repo, search, group) = (_state.Repo, SearchText, SelectedGroupFilter?.Value);
-        return () => repo.QueryThreads(search, group);
+        var group = SelectedGroupFilter?.Value;
+        // Hidden drop-downs do not filter (e.g. topics while looking at clients).
+        var q = new ThreadQuery(SearchText, group,
+            ShowClientFilter ? ClientFilter.SelectedValues : null, ShowClientFilter && ClientFilter.UnlabeledSelected,
+            ShowProjectFilter ? ProjectFilter.SelectedValues : null, ShowProjectFilter && ProjectFilter.UnlabeledSelected,
+            ShowTopicFilter ? TopicFilter.SelectedValues : null, ShowTopicFilter && TopicFilter.UnlabeledSelected);
+        var repo = _state.Repo;
+        return () => new ListData(repo.QueryThreads(q), repo.ListThreadLabels(), new Core.Evidence.HoldService(repo).List(includeReleased: false));
     }
 
-    private void ApplyList(IReadOnlyList<ThreadListItem> items)
+    private void ApplyList(ListData d)
     {
-        _threads = items;
-        ThreadsView = MakeView(items);
-        ListStatus = items.Count >= 5000 ? Loc.T("Review.Truncated") : Loc.F("Review.ThreadCount", items.Count);
+        _threads = d.Items;
+        ThreadsView = MakeView(d.Items);
+        ListStatus = d.Items.Count >= Repository.ReviewListLimit
+            ? Loc.F("Review.Truncated", Repository.ReviewListLimit)
+            : Loc.F("Review.ThreadCount", d.Items.Count);
+        ClientFilter.Load(d.Labels.Clients);
+        ProjectFilter.Load(d.Labels.Projects);
+        TopicFilter.Load(d.Labels.Topics);
+        var keep = HoldForAdd?.Id;
+        OpenHolds.Clear();
+        foreach (var h in d.Holds) OpenHolds.Add(h);
+        HoldForAdd = OpenHolds.FirstOrDefault(h => h.Id == keep) ?? OpenHolds.FirstOrDefault();
+    }
+
+    // ------------------------------------------------------------------ legal hold
+    /// <summary>Preserves the whole selected thread under the chosen hold (scope per setting holds.thread_scope).</summary>
+    [RelayCommand]
+    private Task HoldThread() => SelectedThread is { } t ? Hold(null, t.Id, t.Subject) : Task.CompletedTask;
+
+    /// <summary>Preserves one email under the chosen hold.</summary>
+    [RelayCommand]
+    private Task HoldEmail(EmailItemViewModel? email) =>
+        email is null ? Task.CompletedTask : Hold(email.Email.Id, null, $"E{email.Email.Id}");
+
+    private async Task Hold(long? emailId, long? threadId, string what)
+    {
+        if (HoldForAdd is not { } hold) { _ui.Info("", Loc.T("Review.NoHold")); return; }
+        var svc = new Core.Evidence.HoldService(_state.Repo);
+        Core.Evidence.HoldChange? r = null;
+        try
+        {
+            if (!await UiTask.TryWriteAsync(_ui, Loc.T("Nav.Review"), _state.Workspace, "Review.Hold", () =>
+                    r = emailId is { } e ? svc.Add(hold.Id, [e], null, null) : svc.Add(hold.Id, null, [threadId!.Value], null))) return;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { _ui.Error(Loc.T("Nav.Review"), ex.Message); return; }
+        _ui.Info("", r!.EmailsAdded + r.ThreadsAdded == 0 ? Loc.F("Search.AlreadyHeld", hold.Name) : Loc.F("Review.Held", what, hold.Name, r.EmailsAdded));
+        if (SelectedThread is { } sel) RefreshHolds(sel.Id);
+    }
+
+    /// <summary>Creates a hold from the review page (name, matter, reason) and selects it.</summary>
+    [RelayCommand]
+    private async Task NewHold()
+    {
+        var dialog = new Views.NewHoldWindow { Owner = System.Windows.Application.Current?.MainWindow };
+        if (dialog.ShowDialog() != true) return;
+        var svc = new Core.Evidence.HoldService(_state.Repo);
+        Core.Evidence.HoldInfo? created = null;
+        try
+        {
+            var (name, matter, reason) = (dialog.HoldName, dialog.Matter, dialog.Reason);
+            if (!await UiTask.TryWriteAsync(_ui, Loc.T("Nav.Review"), _state.Workspace, "Review.NewHold", () => created = svc.Create(name, matter, reason))) return;
+        }
+        catch (ArgumentException ex) { _ui.Error(Loc.T("Nav.Review"), ex.Message); return; }
+        OpenHolds.Insert(0, created!);
+        HoldForAdd = created;
+    }
+
+    private readonly BackgroundLoader _holds = new();
+
+    private void RefreshHolds(long threadId)
+    {
+        var repo = _state.Repo;
+        _holds.Start("Review.Holds", () =>
+        {
+            var svc = new Core.Evidence.HoldService(repo);
+            return (Names: svc.OpenHoldsFor(threadId), Emails: svc.HeldEmailsOfThread(threadId));
+        }, d =>
+        {
+            if (SelectedThread?.Id != threadId) return;
+            HeldBy = string.Join(", ", d.Names);
+            foreach (var e in Emails) e.IsHeld = d.Emails.Contains(e.Email.Id);
+        });
     }
 
     private sealed record ThreadDetail(ThreadRecord? Thread, IReadOnlyList<EmailWithAssessment> Emails, Core.Knowledge.InsightView? Insight);
@@ -238,7 +338,9 @@ public sealed partial class ReviewViewModel : ObservableObject
         Insight = null;
         Detail = null;
         SelectedEmail = null;
+        HeldBy = "";
         if (value is null) { _detail.Invalidate(); return; }
+        RefreshHolds(value.Id);
         var (repo, id) = (_state.Repo, value.Id);
         _detail.Start("Review.ThreadDetail",
             () => new ThreadDetail(repo.GetThread(id), repo.GetThreadEmailsWithAssessments(id), new Core.Knowledge.InsightService(repo).Get(id)),
@@ -253,6 +355,7 @@ public sealed partial class ReviewViewModel : ObservableObject
         Insight = d.Insight;
         foreach (var f in Insight?.Facts ?? []) Facts.Add(new FactItem(f));
         SelectedEmail = Emails.FirstOrDefault();
+        if (Detail is { } t) RefreshHolds(t.Id);
     }
 
     private Task<bool> SaveOverridesAsync(IReadOnlyList<(long EmailId, Disposition? Disposition)> changes)

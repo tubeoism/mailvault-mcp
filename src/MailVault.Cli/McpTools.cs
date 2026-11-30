@@ -566,6 +566,11 @@ internal sealed class EvidenceTools(McpContext ctx)
     public string ReleaseHold(long holdId, string reason, string? confirmToken = null)
         => McpContext.Run(() => Ops.ReleaseHold(holdId, reason, confirmToken));
 
+    [McpServerTool(Name = "delete_hold", Destructive = true),
+     Description("Two-phase: delete a RELEASED hold and its item list for good (an open hold must be released first). First call without confirm_token previews; call again with the same reason and the token only after the user explicitly approved. A snapshot stays in the audit log; exported evidence packs are not touched.")]
+    public string DeleteHold(long holdId, string reason, string? confirmToken = null)
+        => McpContext.Run(() => Ops.DeleteHold(holdId, reason, confirmToken));
+
     [McpServerTool(Name = "start_evidence_export"),
      Description("Background job: build an evidence pack for a hold and/or emails — byte-identical .eml copies, manifest.json/.csv (SHA-256, Message-ID, date, from/to, subject, attachments, source .pst/folder/item for each email), chain_of_custody.txt and the manifest's own SHA-256. Default folder: workspace Output\\Evidence. Returns a job id for get_job.")]
     public string StartEvidenceExport([Description("Hold to export.")] long? holdId = null,

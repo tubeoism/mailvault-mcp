@@ -67,6 +67,20 @@ public sealed partial class SettingsViewModel : ObservableObject
     // ------------------------------------------------------------------ keeping emails
     [ObservableProperty] public partial int Threshold { get; set; } = 3;
     [ObservableProperty] public partial bool KeepColdTier { get; set; } = true;
+    /// <summary>Holding a whole thread takes only its KEEP (or undecided) emails; false = every email (default).</summary>
+    [ObservableProperty] public partial bool HoldKeepOnly { get; set; }
+    /// <summary>Scoring also writes the thread insight (one AI read instead of two).</summary>
+    [ObservableProperty] public partial bool CombineInsights { get; set; } = true;
+
+    partial void OnHoldKeepOnlyChanged(bool value)
+    {
+        if (!_loading) KeepDirty = true;
+    }
+
+    partial void OnCombineInsightsChanged(bool value)
+    {
+        if (!_loading) KeepDirty = true;
+    }
     [ObservableProperty] public partial bool KeepDirty { get; set; }
     public IReadOnlyList<KeepLevelRow> Levels { get; } = [.. Enumerable.Range(1, 5).Reverse().Select(i => new KeepLevelRow { Score = i })];
     public string ThresholdSummary => Loc.F("Keep.Summary", Threshold);
@@ -104,7 +118,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly BackgroundLoader _loader = new();
 
     private sealed record SettingsData(string FirmName, string AiLanguage, string? Threshold, bool PurgeEnabled,
-        IReadOnlyDictionary<int, string?> Levels, string? Extra, IReadOnlyList<Core.Analysis.RetentionRule> Rules);
+        IReadOnlyDictionary<int, string?> Levels, string? Extra, IReadOnlyList<Core.Analysis.RetentionRule> Rules,
+        bool HoldKeepOnly, bool CombineInsights);
 
     /// <summary>Reads the settings in the background (the page stays usable while the database is busy).</summary>
     public void Refresh() => UiTask.Forget(RefreshAsync());
@@ -120,7 +135,9 @@ public sealed partial class SettingsViewModel : ObservableObject
             WorkspaceSettings.GetBool(repo, WorkspaceSettings.PurgeEnabled),
             scores.ToDictionary(s => s, s => repo.GetSetting(WorkspaceSettings.RubricLevel(s))),
             repo.GetSetting(WorkspaceSettings.RubricExtra),
-            Core.Analysis.RetentionRules.List(repo).ToList()), Apply);
+            Core.Analysis.RetentionRules.List(repo).ToList(),
+            WorkspaceSettings.Get(repo, WorkspaceSettings.HoldThreadScope) == "keep",
+            WorkspaceSettings.GetBool(repo, WorkspaceSettings.CombineInsights)), Apply);
     }
 
     private void Apply(SettingsData d)
@@ -133,6 +150,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         Theme = Themes.FirstOrDefault(t => t.Value == _theme.Mode) ?? Themes[0];
         Threshold = int.TryParse(d.Threshold, out var t) && t is >= 1 and <= 5 ? t : 3;
         KeepColdTier = !d.PurgeEnabled;
+        HoldKeepOnly = d.HoldKeepOnly;
+        CombineInsights = d.CombineInsights;
         foreach (var l in Levels) l.Custom = d.Levels.GetValueOrDefault(l.Score) ?? "";
         ExtraCriteria = d.Extra ?? "";
         NewRuleAction ??= RuleActions[0];
@@ -281,6 +300,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         {
             [WorkspaceSettings.PurgeEnabled] = KeepColdTier ? "false" : "true",
             [WorkspaceSettings.RubricExtra] = ExtraCriteria,
+            [WorkspaceSettings.HoldThreadScope] = HoldKeepOnly ? "keep" : "all",
+            [WorkspaceSettings.CombineInsights] = CombineInsights ? "true" : "false",
         };
         foreach (var l in Levels) values[WorkspaceSettings.RubricLevel(l.Score)] = l.Custom;
         var value = Math.Clamp(Threshold, 1, 5);

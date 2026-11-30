@@ -35,12 +35,21 @@
                                 <KeyBinding Key="Enter" Command="{Binding ReloadCommand}" />
                             </TextBox.InputBindings>
                         </TextBox>
-                        <DockPanel Margin="0,0,0,4">
-                            <TextBlock DockPanel.Dock="Right" Text="{Binding ListStatus}" VerticalAlignment="Center" Style="{StaticResource MaterialDesignBodySmallTextBlock}" Opacity="0.7" />
-                            <ComboBox ItemsSource="{Binding GroupFilterOptions}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedGroupFilter}" Width="200"
-                                      HorizontalAlignment="Left" materialDesign:HintAssist.Hint="{DynamicResource Search.Group}" />
-                        </DockPanel>
+                        <UniformGrid Columns="2" Margin="0,0,0,4">
+                            <ComboBox ItemsSource="{Binding GroupFilterOptions}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedGroupFilter}"
+                                      Margin="0,0,8,6" VerticalAlignment="Bottom" materialDesign:HintAssist.Hint="{DynamicResource Search.Group}"
+                                      Style="{StaticResource MaterialDesignFloatingHintComboBox}" />
+                            <controls:MultiSelectDropDown DataContext="{Binding ClientFilter}" Margin="0,0,0,6" VerticalAlignment="Bottom"
+                                                          Visibility="{Binding DataContext.ShowClientFilter, RelativeSource={RelativeSource AncestorType=UniformGrid}, Converter={StaticResource BoolToVis}}" />
+                            <controls:MultiSelectDropDown DataContext="{Binding ProjectFilter}" Margin="0,0,8,6" VerticalAlignment="Bottom"
+                                                          Visibility="{Binding DataContext.ShowProjectFilter, RelativeSource={RelativeSource AncestorType=UniformGrid}, Converter={StaticResource BoolToVis}}" />
+                            <controls:MultiSelectDropDown DataContext="{Binding TopicFilter}" Margin="0,0,0,6" VerticalAlignment="Bottom"
+                                                          Visibility="{Binding DataContext.ShowTopicFilter, RelativeSource={RelativeSource AncestorType=UniformGrid}, Converter={StaticResource BoolToVis}}" />
+                        </UniformGrid>
                     </StackPanel>
+                    <!-- Count / "showing the first N" at the bottom, out of the way of the filters -->
+                    <TextBlock DockPanel.Dock="Bottom" Text="{Binding ListStatus}" Margin="4,8,4,0" TextWrapping="Wrap"
+                               Style="{StaticResource MaterialDesignBodySmallTextBlock}" Opacity="0.7" />
                     <ListBox ItemsSource="{Binding ThreadsView}" SelectedItem="{Binding SelectedThread}" HorizontalContentAlignment="Stretch"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True"
                              VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.VirtualizationMode="Recycling"
@@ -117,6 +126,33 @@
                                     </StackPanel>
                                 </Button>
                                 <controls:HelpButton Topic="ManualGroup" />
+                            </WrapPanel>
+
+                            <!-- Legal hold: keep this thread (or one email, from its row) out of any purge -->
+                            <WrapPanel Margin="0,8,0,0">
+                                <materialDesign:Chip Margin="0,0,8,0" Visibility="{Binding IsHeld, Converter={StaticResource BoolToVis}}"
+                                                     ToolTip="{DynamicResource Review.HeldTip}">
+                                    <materialDesign:Chip.Icon><materialDesign:PackIcon Kind="ShieldLockOutline" /></materialDesign:Chip.Icon>
+                                    <TextBlock>
+                                        <Run Text="{DynamicResource Review.HeldBy}" /><Run Text=" " /><Run Text="{Binding HeldBy, Mode=OneWay}" />
+                                    </TextBlock>
+                                </materialDesign:Chip>
+                                <ComboBox ItemsSource="{Binding OpenHolds}" DisplayMemberPath="Name" SelectedItem="{Binding HoldForAdd}" Width="200"
+                                          Margin="0,0,8,0" VerticalAlignment="Center" materialDesign:HintAssist.Hint="{DynamicResource Search.HoldPick}"
+                                          ToolTip="{DynamicResource Review.HoldPickTip}" />
+                                <Button Style="{StaticResource TextButton}" Command="{Binding HoldThreadCommand}" Height="32" VerticalAlignment="Center"
+                                        ToolTip="{DynamicResource Review.HoldThreadTip}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <materialDesign:PackIcon Kind="ShieldLockOutline" Margin="0,0,6,0" />
+                                        <TextBlock Text="{DynamicResource Review.HoldThread}" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Style="{StaticResource TextButton}" Command="{Binding NewHoldCommand}" Height="32" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal">
+                                        <materialDesign:PackIcon Kind="Plus" Margin="0,0,6,0" />
+                                        <TextBlock Text="{DynamicResource Review.NewHold}" />
+                                    </StackPanel>
+                                </Button>
                             </WrapPanel>
 
                             <Border Visibility="{Binding IsAnalysed, Converter={StaticResource InvBoolToVis}}" Margin="0,12,0,0" Padding="12" CornerRadius="8"
@@ -240,7 +276,18 @@
                                                     <TextBlock Text="{Binding Email.AttachmentCount}" FontSize="12" Margin="2,0,0,0" />
                                                 </StackPanel>
                                             </StackPanel>
-                                            <ToggleButton Grid.Column="2" IsChecked="{Binding IsKeep, Mode=OneWay}" Command="{Binding ToggleCommand}"
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top">
+                                            <materialDesign:PackIcon Kind="ShieldLock" VerticalAlignment="Center" Margin="0,0,4,0"
+                                                                     Foreground="{DynamicResource MaterialDesign.Brush.Primary}" ToolTip="{DynamicResource Review.EmailHeld}"
+                                                                     Visibility="{Binding IsHeld, Converter={StaticResource BoolToVis}}" />
+                                            <Button Style="{StaticResource MaterialDesignIconButton}" Width="32" Height="32" Padding="0"
+                                                    Command="{Binding DataContext.HoldEmailCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                    CommandParameter="{Binding}" ToolTip="{DynamicResource Review.HoldEmailTip}"
+                                                    AutomationProperties.Name="{DynamicResource Review.HoldEmailTip}"
+                                                    Visibility="{Binding IsHeld, Converter={StaticResource InvBoolToVis}}">
+                                                <materialDesign:PackIcon Kind="ShieldLockOutline" Width="18" Height="18" />
+                                            </Button>
+                                            <ToggleButton IsChecked="{Binding IsKeep, Mode=OneWay}" Command="{Binding ToggleCommand}"
                                                           IsEnabled="{Binding CanToggle}" VerticalAlignment="Top" MinWidth="128" Height="32"
                                                           ToolTip="{DynamicResource Review.ToggleTooltip}" AutomationProperties.Name="{DynamicResource Review.ToggleTooltip}">
                                                 <ToggleButton.Style>
@@ -254,6 +301,7 @@
                                                     <TextBlock Text="{Binding DispositionText}" VerticalAlignment="Center" FontSize="12" />
                                                 </StackPanel>
                                             </ToggleButton>
+                                            </StackPanel>
                                         </Grid>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>

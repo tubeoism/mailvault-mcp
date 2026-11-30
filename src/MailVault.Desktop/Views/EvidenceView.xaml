@@ -130,6 +130,17 @@
                                         <TextBlock Text="{DynamicResource Evidence.Release}" />
                                     </StackPanel>
                                 </Button>
+                                <TextBox Text="{Binding ReleaseReason, UpdateSourceTrigger=PropertyChanged}" Width="260" Margin="16,0,8,0" VerticalAlignment="Center"
+                                         materialDesign:HintAssist.Hint="{DynamicResource Evidence.DeleteReason}"
+                                         Visibility="{Binding CanDelete, Converter={StaticResource BoolToVis}}" />
+                                <Button Style="{StaticResource SecondaryButton}" Command="{Binding DeleteHoldCommand}"
+                                        ToolTip="{DynamicResource Evidence.DeleteTip}"
+                                        Visibility="{Binding CanDelete, Converter={StaticResource BoolToVis}}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <materialDesign:PackIcon Kind="DeleteForeverOutline" Margin="0,0,8,0" />
+                                        <TextBlock Text="{DynamicResource Evidence.DeleteHold}" />
+                                    </StackPanel>
+                                </Button>
                             </WrapPanel>
                             <TextBlock Style="{StaticResource Hint}" Text="{DynamicResource Evidence.AddHint}" TextWrapping="Wrap" />
                         </StackPanel>
