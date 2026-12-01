@@ -744,9 +744,9 @@ public sealed class Repository
     public bool ThreadHasKeep(long threadId)
     {
         using var c = Db.Open();
-        return c.ExecuteScalar<int>("""
+        return c.ExecuteScalar<int>($"""
             SELECT EXISTS (SELECT 1 FROM assessments a WHERE a.thread_id = @threadId
-                           AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition) = 0)
+                           AND {SqlText.FinalA} = 0)
             """, new { threadId }) == 1;
     }
 
@@ -1143,8 +1143,8 @@ public sealed class Repository
                                   ELSE COALESCE(t.internal_topic,'General Internal') END AS entity_name,
                    t.first_sent_utc, t.last_sent_utc, t.email_count, t.analysis_status,
                    (SELECT MAX(retention_score) FROM assessments a WHERE a.thread_id=t.id) AS max_score,
-                   (SELECT COUNT(*) FROM assessments a WHERE a.thread_id=t.id AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition)=0) AS keep_count,
-                   (SELECT COUNT(*) FROM assessments a WHERE a.thread_id=t.id AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition)=1) AS delete_count
+                   (SELECT COUNT(*) FROM assessments a WHERE a.thread_id=t.id AND {SqlText.FinalA}=0) AS keep_count,
+                   (SELECT COUNT(*) FROM assessments a WHERE a.thread_id=t.id AND {SqlText.FinalA}=1) AS delete_count
             FROM threads t
             WHERE (@g IS NULL OR t."group"=@g)
               AND (@like IS NULL OR t.subject LIKE @like OR t.client_name LIKE @like OR t.project_name LIKE @like
@@ -1242,7 +1242,7 @@ public sealed class Repository
     {
         using var perfScope = Diagnostics.Perf.Measure("Repository.GetStats");
         using var c = Db.Open();
-        return c.QuerySingle<PipelineStats>("""
+        return c.QuerySingle<PipelineStats>($"""
             SELECT
               (SELECT COUNT(*) FROM sources) AS sources,
               (SELECT COUNT(*) FROM sources WHERE status='done') AS sources_done,
@@ -1255,8 +1255,8 @@ public sealed class Repository
               (SELECT COUNT(*) FROM threads WHERE analysis_status=2) AS threads_analyzed,
               (SELECT COUNT(*) FROM threads WHERE analysis_status IN (0,1,5)) AS threads_pending,
               (SELECT COUNT(*) FROM threads WHERE analysis_status=5) AS threads_needing_update,
-              (SELECT COUNT(*) FROM assessments WHERE COALESCE(override_disposition, rule_disposition, ai_disposition)=0) AS keep,
-              (SELECT COUNT(*) FROM assessments WHERE COALESCE(override_disposition, rule_disposition, ai_disposition)=1) AS "delete",
+              (SELECT COUNT(*) FROM assessments WHERE {SqlText.Final}=0) AS keep,
+              (SELECT COUNT(*) FROM assessments WHERE {SqlText.Final}=1) AS "delete",
               (SELECT COUNT(*) FROM threads WHERE "group"=1) AS client,
               (SELECT COUNT(*) FROM threads WHERE "group"=2) AS project,
               (SELECT COUNT(*) FROM threads WHERE "group"=3) AS internal
@@ -1314,8 +1314,8 @@ public sealed class Repository
     /// Emails <c>e</c> (assessment <c>a</c>, thread <c>t</c>) a purge may remove, before the legal-hold check: final decision
     /// DELETE, and either a manual DELETE or a fully analysed thread.
     /// </summary>
-    public const string PurgeableSql = """
-        e.purged=0 AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition)=1
+    public const string PurgeableSql = $"""
+        e.purged=0 AND {SqlText.FinalA}=1
           AND (a.override_disposition=1 OR t.analysis_status=2)
         """;
 

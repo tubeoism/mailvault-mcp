@@ -153,8 +153,8 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
                    t.internal_topic AS topic, (t.class_override_group IS NOT NULL) AS manual, t.first_sent_utc AS first,
                    t.last_sent_utc AS last, t.email_count AS emails, t.analysis_status AS st,
                    (SELECT MAX(retention_score) FROM assessments a WHERE a.thread_id=t.id) AS max_score,
-                   (SELECT COUNT(*) FROM assessments a WHERE a.thread_id=t.id AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition)=0) AS keep,
-                   (SELECT COUNT(*) FROM assessments a WHERE a.thread_id=t.id AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition)=1) AS "delete"
+                   (SELECT COUNT(*) FROM assessments a WHERE a.thread_id=t.id AND {SqlText.FinalA}=0) AS keep,
+                   (SELECT COUNT(*) FROM assessments a WHERE a.thread_id=t.id AND {SqlText.FinalA}=1) AS "delete"
             FROM threads t {filter}
             ORDER BY t.last_sent_utc DESC, t.id DESC LIMIT @limit OFFSET @offset
             """, p).Select(r => r.ToRow()).ToList();
@@ -622,9 +622,9 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
             if (path is not null && new FileInfo(workspace.Resolve(path)) is { Exists: true } fi) bytes += fi.Length;
         int blocked;
         using (var c = repo.Db.Open())
-            blocked = c.ExecuteScalar<int>("""
+            blocked = c.ExecuteScalar<int>($"""
                 SELECT COUNT(*) FROM emails e JOIN assessments a ON a.email_id=e.id JOIN threads t ON t.id=e.thread_id
-                WHERE e.purged=0 AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition)=1
+                WHERE e.purged=0 AND {SqlText.FinalA}=1
                   AND NOT (a.override_disposition=1 OR t.analysis_status=2)
                 """);
         var held = repo.CountHeldDeletedEmails();

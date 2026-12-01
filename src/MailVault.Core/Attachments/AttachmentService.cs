@@ -46,7 +46,7 @@ public sealed class AttachmentService(Repository repo, Workspace workspace)
                 LEFT JOIN attachment_scans s ON s.email_id = e.id AND s.version = @version
                 LEFT JOIN assessments a ON a.email_id = e.id
                 WHERE {Candidates} AND s.email_id IS NULL
-                ORDER BY CASE COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition) WHEN 0 THEN 0 WHEN 1 THEN 2 ELSE 1 END, e.sent_utc DESC
+                ORDER BY CASE {SqlText.FinalA} WHEN 0 THEN 0 WHEN 1 THEN 2 ELSE 1 END, e.sent_utc DESC
                 LIMIT @limit
                 """, new { version = AttachmentTextExtractor.Version, limit = (long)(maxEmails ?? int.MaxValue) }).ToList();
         int emails = 0, attachments = 0, fresh = 0, reused = 0, errors = 0;

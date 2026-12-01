@@ -72,8 +72,8 @@ public sealed class PstExportService(Data.Repository repo, Workspace workspace)
         {
             var threads = c.Query<ThreadRecord>("SELECT * FROM threads").ToDictionary(t => t.Id);
             var keepFilter = options.IncludePending
-                ? "COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition, 0) = 0"
-                : "a.email_id IS NOT NULL AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition) = 0";
+                ? $"{Data.SqlText.FinalAOrKeep} = 0"
+                : $"a.email_id IS NOT NULL AND {Data.SqlText.FinalA} = 0";
             items = c.Query<Row>($"""
                     SELECT e.id, e.thread_id, e.eml_path, e.sent_utc
                     FROM emails e LEFT JOIN assessments a ON a.email_id = e.id

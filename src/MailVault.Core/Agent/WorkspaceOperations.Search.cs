@@ -94,11 +94,11 @@ public sealed partial class WorkspaceOperations
     {
         maxChars = Math.Clamp(maxChars, 200, 200_000);
         using var c = repo.Db.Open();
-        var e = c.QuerySingleOrDefault<EmailDetailRow>("""
+        var e = c.QuerySingleOrDefault<EmailDetailRow>($"""
             SELECT e.id, e.thread_id, e.message_id, e.in_reply_to, e.sent_utc AS sent, e.sender_name, e.sender_address, e.to_list, e.cc_list,
                    e.subject, e.folder_path AS folder, e.attachment_names, e.body_text, e.body_delta, e.eml_path, e.purged,
                    t.subject AS thread_subject, t."group" AS grp, t.client_name AS client, t.project_name AS project, t.internal_topic AS topic,
-                   a.retention_score AS score, COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition) AS disp, a.rationale
+                   a.retention_score AS score, {Data.SqlText.FinalA} AS disp, a.rationale
             FROM emails e LEFT JOIN threads t ON t.id = e.thread_id LEFT JOIN assessments a ON a.email_id = e.id
             WHERE e.id = @emailId
             """, new { emailId }) ?? throw new ArgumentException($"Email {emailId} not found.");

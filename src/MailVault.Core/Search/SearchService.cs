@@ -127,7 +127,7 @@ public sealed class SearchService(Repository repo)
         var rows = c.Query<EmailRow>($"""
             SELECT e.id, e.thread_id, e.sent_utc AS sent, e.sender_name, e.sender_address, e.subject, e.attachment_count,
                    snippet(email_fts, -1, {Hl}) AS snippet, t."group" AS grp, t.client_name AS client, t.project_name AS project,
-                   t.internal_topic AS topic, a.retention_score AS score, COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition) AS disp
+                   t.internal_topic AS topic, a.retention_score AS score, {SqlText.FinalA} AS disp
             {from} WHERE email_fts MATCH @q AND email_fts.rowid IN @ids
             """, new { q = fts, ids = page }).ToDictionary(r => r.Id);
         var items = page.Where(rows.ContainsKey).Select(id => rows[id].ToHit()).ToList();
@@ -218,10 +218,10 @@ public sealed class SearchService(Repository repo)
         var total = c.ExecuteScalar<int>($"SELECT COUNT(*) {from} WHERE {where}", p);
         var page = c.Query<long>($"SELECT e.id {from} WHERE {where} ORDER BY {order} LIMIT @limit OFFSET @offset", p).ToList();
         if (page.Count == 0) return new SearchPage<EmailSearchHit>("", total, Math.Max(0, offset), [], IndexComplete);
-        var rows = c.Query<EmailRow>("""
+        var rows = c.Query<EmailRow>($"""
             SELECT e.id, e.thread_id, e.sent_utc AS sent, e.sender_name, e.sender_address, e.subject, e.attachment_count,
                    substr(e.body_delta, 1, 240) AS snippet, t."group" AS grp, t.client_name AS client, t.project_name AS project,
-                   t.internal_topic AS topic, a.retention_score AS score, COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition) AS disp
+                   t.internal_topic AS topic, a.retention_score AS score, {SqlText.FinalA} AS disp
             FROM emails e LEFT JOIN threads t ON t.id = e.thread_id LEFT JOIN assessments a ON a.email_id = e.id
             WHERE e.id IN @ids
             """, new { ids = page }).ToDictionary(r => r.Id);
@@ -331,7 +331,7 @@ public sealed class SearchService(Repository repo)
     {
         var p = new DynamicParameters();
         var w = new List<string> { "e.purged = 0" };
-        if (!f.IncludeCold) w.Add("(a.email_id IS NULL OR COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition) <> 1)");
+        if (!f.IncludeCold) w.Add($"(a.email_id IS NULL OR {SqlText.FinalA} <> 1)");
         if (f.Group is { } g) { w.Add("t.\"group\" = @g"); p.Add("g", (int)g); }
         if (!string.IsNullOrWhiteSpace(f.Client)) { w.Add("t.client_name LIKE @client ESCAPE '!'"); p.Add("client", Like(f.Client)); }
         if (!string.IsNullOrWhiteSpace(f.Project)) { w.Add("t.project_name LIKE @project ESCAPE '!'"); p.Add("project", Like(f.Project)); }
@@ -411,9 +411,9 @@ public sealed class SearchService(Repository repo)
         if (f.From is { } from) { w.Add("t.last_sent_utc >= @tfrom"); p.Add("tfrom", from); }
         if (f.To is { } to) { w.Add("t.first_sent_utc < @tto"); p.Add("tto", to.AddDays(1)); }
         if (!f.IncludeCold)
-            w.Add("""
+            w.Add($"""
                 NOT (EXISTS (SELECT 1 FROM assessments x WHERE x.thread_id = t.id)
-                     AND NOT EXISTS (SELECT 1 FROM assessments x WHERE x.thread_id = t.id AND COALESCE(x.override_disposition, x.rule_disposition, x.ai_disposition) = 0))
+                     AND NOT EXISTS (SELECT 1 FROM assessments x WHERE x.thread_id = t.id AND {SqlText.FinalX} = 0))
                 """);
         return string.Join(" AND ", w);
     }
