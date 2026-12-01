@@ -1,6 +1,6 @@
 ---
 name: mailvault-onboarding
-description: Thiết lập (hoặc tiếp tục thiết lập) kho email Mail Vault qua hỏi đáp từng bước - tên công ty, domain nội bộ, quét file .pst, gắn nhãn domain khách hàng/trung lập, dự án và thương vụ, ngưỡng giữ email, chính sách lưu trữ. Dùng khi người dùng mới bắt đầu với Mail Vault, nói "thiết lập", "cài đặt", "bắt đầu", "onboarding", "set up my mail archive", hoặc khi get_setup_status báo còn bước chưa xong.
+description: Thiết lập (hoặc tiếp tục thiết lập) kho email Mail Vault qua hỏi đáp từng bước - tên công ty, domain nội bộ, quét file .pst, gắn nhãn domain khách hàng/trung lập, dự án và thương vụ, ngưỡng giữ email, chính sách lưu trữ. Dùng khi người dùng mới bắt đầu với Mail Vault, nói "thiết lập", "cài đặt lần đầu", "onboarding", "set up my mail archive", hoặc khi get_setup_status báo còn bước chưa xong.
 ---
 
 # Mail Vault — Thiết lập có dẫn hướng
@@ -51,23 +51,9 @@ Nếu kho đã quét, gợi ý từ `list_domains` (domain có nhiều email nh�
 - Khi xong: báo số email, số luồng, trùng lặp, lỗi (`list_sources`). Bước quét "cần chú ý" → `list_ingest_issues` cho biết thư mục
   hoặc email nào chưa đọc được và vì sao; giải thích rồi đề nghị quét lại (lần quét sau thử lại đúng các mục đó).
 
-### 3b. `search_index` — Chỉ mục tìm kiếm
-Workspace tạo trước khi có tính năng tìm kiếm cần dựng chỉ mục một lần: `start_reindex` (job nền, có thể mất vài phút với
-kho lớn) → `get_job`. Email mới được đưa vào chỉ mục tự động khi quét.
-
-### 3c. `attachments` — Nội dung tệp đính kèm (tùy chọn, nên làm)
-`start_extract_attachments` (job nền, chạy tiếp được nếu dừng giữa chừng) đọc chữ trong PDF, Word, Excel, PowerPoint, file
-văn bản và email đính kèm để tìm kiếm và để AI dùng khi phân tích. Không có OCR: PDF scan/ảnh chụp sẽ ở trạng thái `empty`.
-Kho lớn có thể chạy theo lô (`maxEmails`). File lớn hơn `attachments.max_mb` (mặc định 25 MB) được ghi nhận nhưng không đọc.
-
-### 3d. `semantic` — Tìm theo ý nghĩa (tùy chọn, làm sau khi chấm điểm)
-Vector được tính lại khi tóm tắt AI đổi, nên chạy `start_embed` sau bước `analysis` để khỏi tính hai lần.
-Cho phép tìm được cả cách diễn đạt khác và tiếng Anh/Việt lẫn nhau ("transfer pricing" ↔ "giao dịch liên kết"), chạy hoàn toàn
-trên máy bằng mô hình `multilingual-e5-small` **đi kèm bộ cài** (không cần tải, không gửi văn bản ra ngoài):
-1. `semantic_status` → nếu `ModelReady` là false: mô hình đi kèm bị thiếu — đề nghị người dùng cài lại app (tìm theo từ khóa vẫn
-   dùng được). Chỉ dùng `update_settings` (`semantic.model_dir`, hai pha) khi người dùng muốn trỏ sang mô hình khác.
-2. Giải thích lợi ích, rồi `start_embed` (job nền) và `get_job waitSeconds=45`. Mặc định bỏ qua luồng mà mọi email đều XÓA;
-   chỉ khi người dùng muốn tìm cả trong các luồng đó mới chạy `start_embed includeDeleted=true` (lâu hơn).
+### 3b–3d. `search_index`, `attachments`, `semantic` — Tìm kiếm (tùy chọn)
+Khi `get_setup_status` báo các bước này: làm theo *references/search-setup.md* (chỉ mục tìm kiếm, đọc chữ tệp đính kèm,
+tìm theo ý nghĩa — `semantic` nên làm sau bước `analysis`).
 
 ### 4. `tag_domains` — Khách hàng và bên trung lập
 1. `list_domains` với `tag: NONE` (mặc định `minEmails: 2`, tăng lên nếu danh sách quá dài).

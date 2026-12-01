@@ -135,6 +135,9 @@ public class WorkspaceUpgradeTests
             var leftover = Path.Combine(backups, "mailvault_state_before-v18_20260101_000000.db" + StateDatabase.PartialSuffix);
             File.WriteAllBytes(leftover, new byte[4096]);
             File.WriteAllBytes(leftover + "-journal", new byte[512]);
+            // abandoned long ago (a fresh .partial may belong to another process upgrading right now, so it is left alone)
+            File.SetLastWriteTimeUtc(leftover, DateTime.UtcNow.AddHours(-2));
+            File.SetLastWriteTimeUtc(leftover + "-journal", DateTime.UtcNow.AddHours(-2));
 
             db.Migrate();
 

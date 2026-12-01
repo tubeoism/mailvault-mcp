@@ -1,6 +1,6 @@
 ---
 name: mailvault-curate
-description: Chấm điểm, tóm tắt và phân loại các luồng email trong kho Mail Vault theo rubric lưu trữ, rồi rà soát KEEP/DELETE và sửa các luồng xếp sai nhóm. Dùng khi người dùng muốn "phân tích email", "chấm điểm", "phân loại", "rà soát", "analyse my archive", "review KEEP/DELETE", hoặc khi get_setup_status báo bước analysis chưa xong.
+description: Chấm điểm, tóm tắt và phân loại các luồng email trong kho Mail Vault theo rubric lưu trữ, rồi rà soát GIỮ/XÓA và sửa các luồng xếp sai nhóm. Dùng khi người dùng muốn "phân tích email", "chấm điểm luồng", "rà soát GIỮ/XÓA", "sửa nhóm sai", "analyse my archive", "score threads", "review KEEP/DELETE", hoặc khi get_setup_status báo bước analysis chưa xong.
 ---
 
 # Mail Vault — Chấm điểm và phân loại
@@ -39,26 +39,11 @@ Lặp cho đến khi hết luồng hoặc người dùng dừng:
      mã OTP hay đường dẫn đăng nhập vào `ProblemContext`, `ProfessionalExchange` hay `Rationale`.
 3. Luồng không phân tích được → `release_threads` kèm `reason` (`too_long`, `error`, `out_of_scope`): luồng chờ một thời gian
    rồi mới được cấp lại, nên lần claim sau không nhận lại đúng luồng đó.
-4. Sau mỗi lô: báo một dòng cho mỗi luồng (chủ đề · số email · KEEP/DELETE) và tiến độ tổng (`get_progress`).
+4. Sau mỗi lô: báo một dòng cho mỗi luồng (chủ đề · số email · GIỮ/XÓA) và tiến độ tổng (`get_progress`).
    Hỏi có tiếp tục lô kế tiếp không (người dùng có thể nói "chạy tiếp đến hết" để bạn không hỏi lại mỗi lô).
 
-
-
-### Chạy song song bằng subagent (khi hàng đợi lớn)
-- Tối đa **3** subagent cùng lúc: kho là SQLite, mỗi lần lưu giữ khóa ghi, nhiều agent hơn chỉ làm `submit_analysis` chậm đi.
-- Mỗi subagent nhận một brief tự đủ (nó không thấy hội thoại này). Mẫu:
-  > Chấm điểm luồng email Mail Vault qua MCP `mailvault-mcp`. Phạm vi: `claim_threads` với `client: "<tên>"` (hoặc
-  > `project`/`group`/`threadIds`), `count` 1–3, `instructions: false` sau lần claim đầu. Với mỗi khối THREAD: chấm theo
-  > INSTRUCTIONS, gọi `submit_analysis` với đủ mọi EmailId được liệt kê; `ERROR` thì sửa và nộp lại; `PARTIAL` là bình
-  > thường. Luồng không làm được → `release_threads` với `reason`. Lặp đến khi `RemainingPending` = 0 hoặc sau khoảng
-  > N phút. Chỉ dùng claim_threads, submit_analysis, release_threads, get_progress. Không chép mật khẩu/thông tin đăng
-  > nhập vào phân tích. File tạm (nếu cần) chỉ ghi trong thư mục riêng `scratchpad/<tên-subagent>/`. Cuối cùng báo: số
-  > luồng đã nộp, luồng đã release (lý do), lỗi.
-- Chia phạm vi không chồng nhau giữa các subagent (mỗi subagent một khách hàng/dự án, hoặc một danh sách `threadIds`).
-- Không đặt giới hạn cứng kiểu "tối đa 5 luồng" rồi để subagent claim thêm.
-- Chế độ tự động của công cụ AI chặn `claim_threads`? Đề nghị người dùng cho phép các tool chấm điểm (xem mục "Quyền cho
-  chế độ tự động" trong skill **mailvault-start**), không tìm cách lách.
-- Chờ job (reclassify, scan…) bằng `get_job` với `waitSeconds: 45` (gọi lại khi còn Running), không dùng lệnh `sleep`.
+### Hàng đợi lớn: chạy song song bằng subagent
+Xem *references/subagents.md* (tối đa 3 subagent, mỗi subagent một phạm vi rõ ràng).
 
 ## Lượt tri thức (insight) — sau khi đã chấm điểm
 Lượt này rút ra từ mỗi luồng còn email GIỮ: vấn đề, cách xử lý, kết quả, chủ đề, mảng dịch vụ và các sự kiện có trích dẫn
@@ -78,7 +63,7 @@ Lượt này rút ra từ mỗi luồng còn email GIỮ: vấn đề, cách x�
 - **Luồng xếp sai nhóm**: `search_threads` với `group: INTERNAL` và `group: UNCLASSIFIED`, tìm luồng có người ngoài hoặc từ
   ngữ khách hàng/dự án. Mẫu lặp lại → đề xuất sửa quy tắc (xem skill onboarding, bước 4–5); cá biệt →
   `set_thread_classification` kèm `note`. Luôn trình bày đề xuất và chờ xác nhận trước khi ghi.
-- **KEEP/DELETE**: lấy mẫu ngẫu nhiên vài luồng có email DELETE (`search_threads` rồi `get_thread`) cho người dùng kiểm tra.
+- **KEEP/DELETE**: lấy mẫu ngẫu nhiên vài luồng XÓA (`search_threads` với `disposition: DELETE`, `sample: true`, rồi `get_thread`) cho người dùng kiểm tra.
   Người dùng không đồng ý → `set_disposition` (`KEEP`|`DELETE`|`AI` để bỏ quyết định tay) kèm `reason`.
 - Ngưỡng có vẻ quá chặt/lỏng → đề nghị đổi `ai.threshold` qua `update_settings` (hai pha, áp dụng lại cho mọi email).
 - **Mảng dịch vụ** của luồng sai → `set_thread_service_lines` (`mode` add/remove/replace) sau khi người dùng đồng ý.

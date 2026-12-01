@@ -183,7 +183,10 @@ public sealed class StateDatabase
     /// <summary>Deletes copies left by a process stopped mid-backup (one still being written is open and stays).</summary>
     private static void RemoveUnfinishedBackups(string dir)
     {
-        foreach (var f in Directory.GetFiles(dir, "mailvault_state_*" + PartialSuffix + "*")) TryDelete(f);
+        // only copies abandoned long ago: another process upgrading the same workspace may be writing its .partial right now
+        var stale = DateTime.UtcNow - TimeSpan.FromHours(1);
+        foreach (var f in Directory.GetFiles(dir, "mailvault_state_*" + PartialSuffix + "*"))
+            if (File.GetLastWriteTimeUtc(f) < stale) TryDelete(f);
         // rollback journals left next to backups that were since rotated out
         foreach (var f in Directory.GetFiles(dir, "mailvault_state_*.db-journal"))
             if (!File.Exists(f[..^"-journal".Length])) TryDelete(f);

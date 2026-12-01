@@ -32,20 +32,10 @@ lượt này CHỈ làm: chấm điểm luồng email (claim_threads/submit_anal
    số hạn mức mới (windowPercent, weeklyPercent) và note một dòng không chứa nội dung email.
 6. Trả lời ngắn: số luồng/insight đã làm, lý do dừng, hàng đợi còn lại.
 
-Không bao giờ gọi: tag_participants, upsert_project, remove_project, set_project_parties, set_internal_topic,
-remove_internal_topic, set_thread_classification, clear_thread_classification, set_disposition, set_threshold,
-update_settings, set_retention_rule, remove_retention_rule, purge_deleted, create_hold, add_to_hold, release_hold,
-delete_hold, remove_from_hold, start_scan, start_reclassify, start_export, start_export_pst, start_export_mbox, start_evidence_export, reanalyze_threads,
-mark_setup_step. Không tạo hay sửa file, không gửi nội dung email ra ngoài.
+Ngoài get_usage, record_autorun, get_overview, get_job và các tool kể trên, không gọi tool nào khác (không gắn nhãn, không
+đổi quy tắc hay thiết lập, không GIỮ/XÓA tay, không dọn, không giữ pháp lý, không quét). Không tạo hay sửa file, không gửi
+nội dung email ra ngoài.
 ```
 
-## Gợi ý lịch
-
-| Task | Cron (giờ địa phương) | Ý nghĩa |
-|---|---|---|
-| `mailvault-autorun-weeknight` | `0 22 * * 1-5` | Tối ngày thường, khi người dùng đã nghỉ |
-| `mailvault-autorun-weekend` | `0 8-23/3 * * 6,0` | Cuối tuần, mỗi 3 giờ |
-| `mailvault-autorun-week-end` (một lần, `fireAt`) | 6–10 giờ trước giờ reset tuần | Dùng nốt hạn mức tuần còn dư |
-
-Mỗi lượt tự kiểm hạn mức qua `record_autorun`, nên lịch dày hơn không làm vượt giới hạn — chỉ tốn thêm vài lượt gọi khi
-hạn mức đã gần ngưỡng.
+Lịch gợi ý: xem skill mailvault-start, mục 3. Mỗi lượt tự kiểm hạn mức qua `record_autorun`, nên lịch dày hơn không làm
+vượt giới hạn.

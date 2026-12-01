@@ -1,6 +1,6 @@
 ---
 name: mailvault-research
-description: Tra cứu kho email Mail Vault để trả lời câu hỏi chuyên môn dựa trên các vụ việc đã xử lý trong quá khứ - tìm tiền lệ, cách đã tư vấn/xử lý, quan điểm đã đưa ra, tài liệu đã gửi, ai đã trao đổi gì với khách hàng nào và khi nào - luôn kèm trích dẫn email gốc. Dùng khi người dùng hỏi "trước đây mình đã xử lý ... thế nào", "tìm email về ...", "khách hàng X đã hỏi gì về ...", "có tiền lệ nào về ...", "search my archive", "what did we advise on ...".
+description: Tra cứu kho email Mail Vault để trả lời câu hỏi chuyên môn dựa trên các vụ việc đã xử lý trong quá khứ - tìm tiền lệ, cách đã tư vấn/xử lý, quan điểm đã đưa ra, tài liệu đã gửi, ai đã trao đổi gì với khách hàng nào và khi nào - luôn kèm trích dẫn email gốc. Dùng khi người dùng hỏi "trước đây mình đã xử lý ... thế nào", "tìm email về ...", "khách hàng X đã hỏi gì về ...", "có tiền lệ nào về ...", "search my archive", "find precedent", "what did we advise on ...", "what did we tell client X".
 ---
 
 # Mail Vault — Tra cứu chuyên môn có trích dẫn
