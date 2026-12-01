@@ -35,7 +35,7 @@ MailVault.slnx
 src/MailVault.Core        Domain, chuẩn hóa, hash, quote-stripper, threading, classifier, SQLite repo, AI analyzer, exporter
 src/MailVault.Ingestion   XstReader (Ms-PL, vendored trong Vendor/XstReader) + PstReader adapter, MimeKit, AngleSharp
 src/MailVault.Desktop     `mailvault.exe`: WPF (net10.0-windows), Material Design 3 (MaterialDesignInXamlToolkit), CommunityToolkit.Mvvm, DI — Tổng quan,
-                          4 bước (Nguồn & Quét → Phân nhóm → Duyệt thủ công → Xuất & Dọn), Tra cứu, Cài đặt; Help (?) ở mọi trang;
+                          4 bước (Nhập dữ liệu → Phân nhóm → Duyệt thủ công → Xuất & Dọn), Tra cứu, Cài đặt; Help (?) ở mọi trang;
                           sáng/tối xanh lam (Resources/Palette.*.xaml), song ngữ VI/EN (Resources/Strings.*.xaml)
 src/MailVault.Cli         `mailvault-mcp.exe`: CLI (ingest/classify/domains/tag/set-group/export/export-pst/verify) + MCP server stdio
                           cho Claude for Teams (McpTools.cs — lớp mỏng gọi Core/Agent: WorkspaceOperations, JobManager)
@@ -51,8 +51,13 @@ docs/design/              Thiết kế "Email Knowledge Vault" (lộ trình GĐ0
   - Đổi rubric hoặc prompt thì nâng `AnalysisPrompt.Version`. Tiêu chí riêng của người dùng (`ai.rubric.level1…5`,
     `ai.rubric.extra`) không nâng Version: phiên bản lưu là `AnalysisPrompt.EffectiveVersion` (= Version + "+r" + hash).
   - Quyết định GIỮ/XÓA cuối cùng = `COALESCE(override_disposition, rule_disposition, ai_disposition)` — chọn tay → quy tắc
-    cứng (`RetentionRules`, "luôn giữ" thắng "luôn xóa") → điểm AI. Mọi truy vấn mới phải dùng đúng thứ tự này. Quy tắc được áp
-    lại khi thêm/xóa quy tắc, sau mỗi lần lưu phân tích và sau khi phân nhóm (kể cả gán tay).
+    cứng (`RetentionRules`, "luôn giữ" thắng "luôn xóa") → điểm AI. Trong SQL chỉ dùng hằng `SqlText.Final/FinalA/FinalX/FinalAOrKeep`
+    (khớp chỉ mục biểu thức; `DispositionSqlTests` chặn viết tay). Quy tắc được áp lại khi thêm/xóa quy tắc, sau mỗi lần lưu phân
+    tích và sau khi phân nhóm (kể cả gán tay). Ngưỡng KEEP chỉ đổi qua `Repository.SetThreshold` (lưu + tính lại trong một giao dịch).
+  - Chấm lại (`reanalyze_threads`) đánh dấu điểm AI cũ `source='stale'`: vẫn quyết định cho tới khi bị thay, nhưng tính là chưa
+    chấm — luồng dài được chấm lại đủ mọi phần. `submit_analysis` từ chối luồng đang bị phiên khác giữ lease.
+  - Ngày do người dùng/AI nhập (yyyy, yyyy-MM, yyyy-MM-dd) chỉ đọc qua `Search.Period` (`to=2024` = cả năm 2024; sai định dạng → lỗi).
+    Lọc tên khách hàng/dự án dùng `SqlText.Contains` + `ESCAPE '!'`.
   - Kênh agent (`AgentChannel`: claude-code / claude-desktop / antigravity) lấy từ `--client` rồi tới MCP clientInfo; ghi vào
     cột `model`, lease owner và audit actor. Không dùng nhãn cố định.
   - Nguồn: danh sách `sources.paths` trong DB workspace (`SourceList`); mọi thư mục nguồn và thư mục chứa file nguồn là
@@ -96,6 +101,13 @@ docs/design/              Thiết kế "Email Knowledge Vault" (lộ trình GĐ0
   - Trạng thái thiết lập (`Core/Setup/SetupStatus`) suy ra từ dữ liệu; chỉ các quyết định (projects, threshold, retention)
     lưu dạng `setup.ack.<bước>`. Setting cho AI sửa phải khai báo trong `WorkspaceSettings`; `update_settings` ghi hai pha
     (`ConfirmTokens`), mọi thay đổi đều audit. `retention.purge_enabled=false` chặn purge ở `ExportService.PurgeDeleted`.
+    `purge_deleted` cũng hai pha: token gắn đúng tập email đã xem trước; purge chạy theo lô, mỗi lô chọn lại (còn XÓA, không bị
+    giữ) trong một giao dịch và chỉ đánh dấu `purged` email đã xóa được file. Desktop hỏi hai lần.
+  - Nội dung email/tệp đính kèm là dữ liệu không tin cậy với agent (`Text.UntrustedText`: ghi chú trong server instructions và
+    hướng dẫn chấm điểm; thân email không giả được dấu khối). Xuất qua MCP chỉ ghi trong `Output\` hoặc đích mới/trống ngoài thư
+    mục hệ thống (`WorkspaceOperations.AgentOutput`); tệp đính kèm xuất ra gắn Mark of the Web; CSV bằng chứng chặn công thức.
+  - Bộ nhớ: tệp đính kèm đọc qua `BoundedCapture` (băm hết, chỉ giữ byte tới `attachments.max_mb`); lô nhập xả ở 200 mục hoặc
+    64 MB (`IngestionPipeline.MaxBatchBytes`); `.eml` được ghi TRƯỚC giao dịch lô (tên tạm duy nhất), giao dịch chỉ chèn dòng.
   - Tool MCP được gom theo toolset (`McpCatalog`); chế độ `--read-only` chỉ giữ tool có `ReadOnly = true` — tool ghi dữ liệu
     không bao giờ được đánh dấu ReadOnly. Sửa skill trong `skills/` (không sửa bản đã cài).
   - Tìm kiếm toàn văn: FTS5 external content (`email_fts`, `thread_fts`) đồng bộ bằng trigger trên `emails`/`threads`
@@ -105,6 +117,8 @@ docs/design/              Thiết kế "Email Knowledge Vault" (lộ trình GĐ0
     Email thuộc legal hold đang mở (`Repository.HeldSql`) không bao giờ bị purge; hold đang mở không bao giờ bị xóa — chỉ hold đã
     release mới xóa được (`HoldService.Delete`, audit giữ bản tóm tắt); release, gỡ khỏi hold và xóa hold là ghi hai pha qua MCP.
     Giữ cả luồng theo `holds.thread_scope` (all = cả luồng kể cả email đến sau; keep = chỉ email GIỮ/chưa chấm lúc thêm). Gói bằng chứng không bao giờ ghi vào thư mục nguồn (`WorkspaceGuard`).
+    Dựng lại luồng mà gộp luồng: hold và mảng dịch vụ gán tay đi theo id mới; insight/fact/topic/vector của luồng đã mất bị xóa
+    (`Repository.MoveThreadKeyedData`); `verify` báo `thread_data_orphan`.
   - Tri thức: lượt insight (`Knowledge/InsightService`) tách khỏi chấm điểm, có `InsightService.Version` riêng — đổi prompt
     insight thì nâng nó (không nâng `AnalysisPrompt.Version`). `ai.combine_insights` (mặc định bật) chỉ nối phần INSIGHT vào
     hướng dẫn claim (không vào system prompt chấm điểm, nên `EffectiveVersion` không đổi); `submit_analysis` lưu `Insight` qua
@@ -132,10 +146,16 @@ docs/design/              Thiết kế "Email Knowledge Vault" (lộ trình GĐ0
   - Giao diện: mọi chữ hiển thị nằm trong `Strings.vi.xaml` và `Strings.en.xaml` (cùng khóa, cùng placeholder, không viết cứng
     trong XAML; `LocalizationTests`). Màu lấy từ `Palette.Light/Dark.xaml`, không viết mã màu trong view; mọi cặp chữ/nền đạt
     WCAG AA (`ContrastTests`). Mỗi chủ đề Help (`HelpViewModel.Topics`) có `Help.<id>.Title/Body` ở cả hai ngôn ngữ.
+    Tiếng Việt viết dấu kiểu cũ (xóa, hủy, tùy, khóa) trong Strings và skill; "luồng" (EN "thread"), menu = tiêu đề trang; mọi khóa
+    chuỗi đều được dùng (`XamlConsistencyTests`). Ô nhập/lọc dùng kiểu outlined chung (kể cả `MultiSelectDropDown`). Brush đổi
+    màu trong code (`ScoreBrushes`) không bao giờ là tài nguyên XAML (WPF đóng băng nó trong template → lỗi khi đổi chủ đề).
   - Thay đổi schema phải là một migration mới thêm vào cuối `StateDatabase.Migrations`; không sửa migration cũ. DB được tự sao lưu trước khi nâng cấp.
     Server MCP trả lời `initialize` ngay và nâng cấp ở nền (`WorkspaceUpgrade`); mọi tool/resource/prompt đọc DB phải đi qua
     `McpContext.Run`/`RunText` để chờ nâng cấp xong (quá hạn thì báo "đang nâng cấp, thử lại"). Mỗi bước migration kiểm tra lại
-    phiên bản trong giao dịch IMMEDIATE, nên hai tiến trình nâng cấp cùng lúc không chạy trùng.
+    phiên bản trong giao dịch IMMEDIATE, nên hai tiến trình nâng cấp cùng lúc không chạy trùng. Không thêm khóa ngoại vào bảng
+    có sẵn (phải dựng lại bảng lớn): toàn vẹn giữa bảng do code giữ và `verify` kiểm. Khôi phục bản sao lưu:
+    `mailvault-mcp restore <backups\…db>` (sao lưu bản hiện tại trước). Log trong `logs\` tự xóa sau 90 ngày.
+  - Tham số tool MCP là camelCase trên đường truyền; skill và mô tả tool phải viết đúng như vậy (test trong `SkillCoverageTests`).
 - Code vendored trong `src/MailVault.Ingestion/Vendor/XstReader` giữ header bản quyền Ms-PL; ghi chú thay đổi trong `THIRD-PARTY-NOTICES.md`.
 
 ## Lệnh
