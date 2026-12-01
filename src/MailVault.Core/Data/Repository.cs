@@ -754,6 +754,16 @@ public sealed class Repository
         return c.Query<long>("SELECT id FROM threads ORDER BY id").ToList();
     }
 
+    /// <summary>
+    /// The emails of a thread with only what classification reads (participants, subject, new text, folder, date) — not the
+    /// full quoted body, which is most of the table: reclassifying a large archive reads a fraction of the data.
+    /// </summary>
+    public IReadOnlyList<EmailRecord> GetThreadEmailsForClassification(long threadId, IDbConnection c) =>
+        c.Query<EmailRecord>("""
+            SELECT id, sender_address, to_list, cc_list, bcc_list, subject, body_delta, folder_path, sent_utc
+            FROM emails WHERE thread_id=@threadId AND purged=0 ORDER BY sent_utc, id
+            """, new { threadId }).ToList();
+
     public IReadOnlyList<EmailRecord> GetThreadEmails(long threadId, IDbConnection? conn = null)
     {
         var c = conn ?? Db.Open();

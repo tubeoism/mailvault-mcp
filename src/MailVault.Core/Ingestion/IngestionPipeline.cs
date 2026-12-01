@@ -241,7 +241,7 @@ public sealed class IngestionPipeline(Repository repo, Workspace workspace, IMai
             }
             else
             {
-                var emails = repo.GetThreadEmails(id, c);
+                var emails = repo.GetThreadEmailsForClassification(id, c);
                 results.Add((id, classifier.Classify(BuildInput(emails))));
             }
             if (results.Count >= 1000)

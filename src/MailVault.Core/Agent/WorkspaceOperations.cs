@@ -483,7 +483,7 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
         {
             var t = repo.GetThread(id, c);
             if (t is null) continue;
-            var r = overrides.TryGetValue(id, out var o) ? Repository.ResolveOverride(rules, o) : classifier.Classify(IngestionPipeline.BuildInput(repo.GetThreadEmails(id, c)));
+            var r = overrides.TryGetValue(id, out var o) ? Repository.ResolveOverride(rules, o) : classifier.Classify(IngestionPipeline.BuildInput(repo.GetThreadEmailsForClassification(id, c)));
             list.Add(new ClassificationChange(id, t.Subject, Describe(t), Describe(r), o is not null));
         }
         return list;
@@ -505,7 +505,7 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
             ct.ThrowIfCancellationRequested();
             if (overrides.ContainsKey(id)) continue;
             var t = repo.GetThread(id, c)!;
-            var r = classifier.Classify(IngestionPipeline.BuildInput(repo.GetThreadEmails(id, c)));
+            var r = classifier.Classify(IngestionPipeline.BuildInput(repo.GetThreadEmailsForClassification(id, c)));
             var before = Describe(t);
             var after = Describe(r);
             if (before != after)
