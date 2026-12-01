@@ -39,7 +39,6 @@
                             <!-- Pick a name from the list, or type to narrow it -->
                             <ComboBox ItemsSource="{Binding Names}" IsEditable="True" IsTextSearchEnabled="False" StaysOpenOnEdit="True"
                                       Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged}" Margin="0,8,0,8"
-                                      Style="{StaticResource MaterialDesignFloatingHintComboBox}"
                                       materialDesign:HintAssist.Hint="{DynamicResource Profiles.Filter}" materialDesign:TextFieldAssist.HasClearButton="True" />
                         </StackPanel>
                         <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" HorizontalContentAlignment="Stretch"
@@ -66,12 +65,11 @@
             <!-- Profile -->
             <materialDesign:Card Grid.Column="1" Style="{StaticResource Card}">
                 <Grid>
-                    <TextBlock Text="{DynamicResource Profiles.SelectHint}" Style="{StaticResource Hint}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                               TextWrapping="Wrap" MaxWidth="420" TextAlignment="Center"
-                               Visibility="{Binding HasSelection, Converter={StaticResource InvBoolToVis}}" />
+                    <controls:EmptyState Icon="CardAccountDetailsOutline" Text="{DynamicResource Profiles.SelectHint}"
+                                         Visibility="{Binding HasSelection, Converter={StaticResource InvBoolToVis}}" />
                     <DockPanel Visibility="{Binding HasSelection, Converter={StaticResource BoolToVis}}">
                         <StackPanel DockPanel.Dock="Top">
-                            <TextBlock Text="{Binding Selected.Name}" FontSize="18" FontWeight="Medium" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding Selected.Name}" Style="{StaticResource ReaderTitle}" />
                             <TextBlock Text="{Binding Selected.Meta}" Style="{StaticResource Hint}" />
                             <WrapPanel Margin="0,8,0,8">
                                 <Button Style="{StaticResource PrimaryButton}" Command="{Binding CopyRequestCommand}" ToolTip="{DynamicResource Profiles.CopyRequestTip}">

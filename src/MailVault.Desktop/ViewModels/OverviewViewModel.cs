@@ -70,7 +70,6 @@ public sealed partial class OverviewViewModel : ObservableObject
     [ObservableProperty] public partial string AiPendingText { get; set; } = "";
 
     public bool HasNext => Next is not null;
-    public bool HasFailed => Stats.ThreadsFailed > 0;
     public double AnalysedPercent => Stats.Threads == 0 ? 0 : 100.0 * Stats.ThreadsAnalyzed / Stats.Threads;
 
     private static readonly (string Stage, string[] Steps)[] StageMap =
@@ -134,9 +133,8 @@ public sealed partial class OverviewViewModel : ObservableObject
         }
 
         Stats = loaded.Stats;
-        AiPendingText = Loc.F("Overview.AiPending", Stats.ThreadsPending, Stats.ThreadsFailed);
+        AiPendingText = Loc.F("Overview.AiPending", Stats.ThreadsPending);
         OnPropertyChanged(nameof(AnalysedPercent));
-        OnPropertyChanged(nameof(HasFailed));
     }
 
     [RelayCommand]
@@ -161,14 +159,6 @@ public sealed partial class OverviewViewModel : ObservableObject
                     () => SetupStatus.Acknowledge(_state.Repo, row.Id, "skipped"))) return;
         }
         catch (ArgumentException ex) { _ui.Error(row.Title, ex.Message); }
-        await RefreshAsync();
-    }
-
-    /// <summary>Threads whose AI analysis failed are put back in the queue.</summary>
-    [RelayCommand]
-    private async Task RetryFailed()
-    {
-        await _ingest.RetryFailedAsync();
         await RefreshAsync();
     }
 

@@ -6,7 +6,7 @@ using MailVault.Core.Setup;
 
 namespace MailVault.Core.Agent;
 
-/// <param name="Id">Stable id: setup, analysis, retry_failed, insights, attachments, reindex, embed, semantic_setup, review, profiles, cleanup.</param>
+/// <param name="Id">Stable id: setup, analysis, insights, attachments, reindex, embed, semantic_setup, review, profiles, cleanup.</param>
 /// <param name="Size">What is left, in words (e.g. "1,187 threads, 9,400 emails").</param>
 /// <param name="EstimatedTokens">Rough AI input+output tokens for the whole task; 0 for local jobs that use no AI.</param>
 /// <param name="Unattended">May run in an unattended (scheduled) run; tasks that decide or delete always need the user.</param>
@@ -69,9 +69,6 @@ public sealed partial class WorkspaceOperations
                 ["claim_threads", "submit_analysis", "release_threads"],
                 $"{N(pendingThreads)} threads, {N(groups.Sum(g => g.Emails))} emails ({string.Join(", ", groups.Where(g => g.Threads > 0).Select(g => $"{g.Group} {N(g.Threads)}"))})",
                 groups.Sum(g => g.EstimatedTokens), true));
-        if (stats.ThreadsFailed > 0)
-            recs.Add(new("retry_failed", "Put the threads whose analysis failed back in the queue", Setup.SetupStatus.CurateSkill, ["retry_failed"],
-                $"{N(stats.ThreadsFailed)} threads", 0, false));
         if (insights.Pending > 0)
             recs.Add(new("insights", "Knowledge pass (issue, approach, outcome, cited facts) for profiles and precedents", Setup.SetupStatus.CurateSkill,
                 ["claim_insights", "submit_insights", "release_insights"], $"{N(insights.Pending)} threads",
@@ -121,7 +118,7 @@ public sealed partial class WorkspaceOperations
                 Open = setup.Steps.Where(s => s.State is SetupStepState.Pending or SetupStepState.Attention).Select(s => s.Id) },
             Queues = new
             {
-                Analysis = new { Pending = stats.ThreadsPending, NeedsUpdate = stats.ThreadsNeedingUpdate, Failed = stats.ThreadsFailed,
+                Analysis = new { Pending = stats.ThreadsPending, NeedsUpdate = stats.ThreadsNeedingUpdate,
                     Analysed = stats.ThreadsAnalyzed, ByGroup = groups },
                 Insights = insights,
                 Attachments = new { attachments.EmailsWithAttachments, attachments.Scanned, attachments.Pending, attachments.Failed },

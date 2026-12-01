@@ -14,6 +14,12 @@ TestResults/
 *.db
 *.db-wal
 *.db-shm
+*.db-journal
+*.db.partial
+*.mbox
+*.bak
+logs/
+*.log
 Output/
 workspace/
 *.xlsx
@@ -23,3 +29,9 @@ workspace/
 artifacts/
 # Embedding model downloaded at build time (installer\Get-Model.ps1)
 .cache/
+
+# Local Claude Code settings (may hold machine-specific permissions)
+.claude/settings.local.json
+
+# Preview frames written by installer\Build-Icon.ps1 (not used by the build)
+assets/icon/png/

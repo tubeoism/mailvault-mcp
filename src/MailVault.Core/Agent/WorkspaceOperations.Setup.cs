@@ -21,8 +21,6 @@ public sealed partial class WorkspaceOperations
             Settings = WorkspaceSettings.GetAll(repo).Select(v => new { v.Key, v.Value, v.IsSet }) }, warnings, next);
     }
 
-    public IReadOnlyList<SettingValue> GetWorkspaceSettings() => WorkspaceSettings.GetAll(repo);
-
     /// <summary>
     /// Changes settings in two phases: without <paramref name="confirmToken"/> it validates and returns the preview and a token;
     /// with the token (same changes) it applies them in one go and records each in the audit log.

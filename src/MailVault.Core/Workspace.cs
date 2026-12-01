@@ -58,10 +58,23 @@ public sealed class Workspace
         try
         {
             Directory.CreateDirectory(LogsRoot);
-            File.AppendAllText(Path.Combine(LogsRoot, $"{category}_{DateTime.Now:yyyyMMdd}.log"),
+            var file = Path.Combine(LogsRoot, $"{category}_{DateTime.Now:yyyyMMdd}.log");
+            if (!File.Exists(file)) PruneLogs();   // once a day per category
+            File.AppendAllText(file,
                 $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {message}{Environment.NewLine}");
         }
         catch (IOException) { }
+    }
+
+    /// <summary>Days a log file is kept (logs hold folder names and error messages from the archive, so they do not pile up).</summary>
+    public const int LogDays = 90;
+
+    private void PruneLogs()
+    {
+        var cutoff = DateTime.UtcNow.AddDays(-LogDays);
+        foreach (var f in new DirectoryInfo(LogsRoot).EnumerateFiles("*.log"))
+            if (f.LastWriteTimeUtc < cutoff)
+                try { f.Delete(); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 }
 

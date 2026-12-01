@@ -211,7 +211,7 @@ public static class AnalysisPrompt
             if (tail.Length > 0)
                 delta = (delta + "\n\n[Forwarded/quoted content]\n" + TextNormalizer.Truncate(tail, 6_000)).Trim();
         }
-        return delta;
+        return UntrustedText.Neutralize(delta);
     }
 
     private static string FormatSender(EmailRecord e) =>

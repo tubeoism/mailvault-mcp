@@ -69,7 +69,7 @@ if (args.Length > 0 && args[0] is "--help" or "-h" or "/?" or "help")
 {
     Console.WriteLine($"Mail Vault MCP {appVersion}");
     Console.WriteLine("Usage: mailvault-mcp <command> [--workspace <folder>] [options]   (no command = MCP server over stdio)");
-    Console.WriteLine("Commands: mcp, mcp-install, skills-install, skills-plugin, setup-status, reindex, extract-attachments, embed, fingerprint, verify-evidence, progress, claim, submit, release, ingest, classify, domains, tag, set-group, export, export-pst, export-mbox, verify, perf");
+    Console.WriteLine("Commands: mcp, mcp-install, skills-install, skills-plugin, setup-status, reindex, extract-attachments, embed, fingerprint, verify-evidence, progress, claim, submit, release, ingest, classify, domains, tag, set-group, export, export-pst, export-mbox, verify, perf, restore");
     return 0;
 }
 var opts = Cli.Parse(args);
@@ -82,6 +82,28 @@ var sourceFolder = Environment.GetEnvironmentVariable("MAILVAULT_SOURCE");
 var workspace = new Workspace(workspacePath, sourceFolder is null ? [] : [sourceFolder]);
 workspace.EnsureCreated();
 MailVault.Core.Diagnostics.Perf.Configure(workspace.LogsRoot, command == "mcp" ? "mcp" : "cli:" + command);
+// Before anything opens the database: puts a backup back in its place (the current one is backed up first).
+if (command == "restore")
+{
+    var backupFile = args.Length > 1 && !args[1].StartsWith("--", StringComparison.Ordinal) ? args[1] : opts.Get("file");
+    if (string.IsNullOrWhiteSpace(backupFile))
+    {
+        Console.Error.WriteLine($"Usage: mailvault-mcp restore <backup .db> [--workspace <folder>]   (backups: {Path.Combine(workspace.Root, StateDatabase.BackupFolder)})");
+        return 2;
+    }
+    try
+    {
+        var r = MailVault.Core.Data.WorkspaceRestore.Restore(workspace, backupFile);
+        Console.WriteLine($"Restored {r.Restored}.");
+        if (r.PreviousSavedAs.Length > 0) Console.WriteLine($"The database it replaced was saved as {r.PreviousSavedAs}.");
+        return 0;
+    }
+    catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or WorkspaceBusyException or IOException)
+    {
+        Console.Error.WriteLine(ex.Message);
+        return 3;
+    }
+}
 var db = new StateDatabase(workspace.DatabasePath);
 var repo = new Repository(db);
 void PrepareWorkspace(IProgress<string>? progress)
@@ -170,7 +192,7 @@ switch (command)
     {
         if (!long.TryParse(opts.Get("thread"), out var tid)) { Console.Error.WriteLine("--thread <id> is required"); return 2; }
         var json = opts.Get("file") is { } f ? await File.ReadAllTextAsync(f, Encoding.UTF8) : await Console.In.ReadToEndAsync();
-        var result = bridge.Submit(tid, json);
+        var result = bridge.Submit(tid, json, "cli-" + Environment.UserName);
         Console.WriteLine(result);
         return result.StartsWith("ERROR", StringComparison.Ordinal) ? 1 : 0;
     }

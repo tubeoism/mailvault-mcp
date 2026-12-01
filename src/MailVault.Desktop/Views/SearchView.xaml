@@ -76,13 +76,13 @@
                         <ListBoxItem Content="{DynamicResource Search.ScopeAttachments}" />
                     </ListBox>
                     <ComboBox ItemsSource="{Binding Groups}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding GroupFilter}"
-                              Width="150" Margin="0,0,12,0" materialDesign:HintAssist.Hint="{DynamicResource Search.Group}" />
-                    <controls:MultiSelectDropDown DataContext="{Binding Labels.Client}" Width="190" Margin="0,0,12,0" VerticalAlignment="Bottom" />
-                    <controls:MultiSelectDropDown DataContext="{Binding Labels.Project}" Width="190" Margin="0,0,12,0" VerticalAlignment="Bottom" />
-                    <DatePicker SelectedDate="{Binding From}" Width="140" Margin="0,0,12,0" materialDesign:HintAssist.Hint="{DynamicResource Search.From}" />
-                    <DatePicker SelectedDate="{Binding To}" Width="140" Margin="0,0,12,0" materialDesign:HintAssist.Hint="{DynamicResource Search.To}" />
+                              Width="150" Margin="0,4,12,8" materialDesign:HintAssist.Hint="{DynamicResource Search.Group}" />
+                    <controls:MultiSelectDropDown DataContext="{Binding Labels.Client}" Width="190" Margin="0,0,12,0" />
+                    <controls:MultiSelectDropDown DataContext="{Binding Labels.Project}" Width="190" Margin="0,0,12,0" />
+                    <DatePicker SelectedDate="{Binding From}" Width="140" Margin="0,4,12,8" materialDesign:HintAssist.Hint="{DynamicResource Search.From}" />
+                    <DatePicker SelectedDate="{Binding To}" Width="140" Margin="0,4,12,8" materialDesign:HintAssist.Hint="{DynamicResource Search.To}" />
                     <ComboBox ItemsSource="{Binding Sorts}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Sort}"
-                              Width="140" Margin="0,0,12,0" materialDesign:HintAssist.Hint="{DynamicResource Search.Sort}" />
+                              Width="140" Margin="0,4,12,8" materialDesign:HintAssist.Hint="{DynamicResource Search.Sort}" />
                     <CheckBox IsChecked="{Binding IncludeCold}" Content="{DynamicResource Search.IncludeCold}" VerticalAlignment="Center"
                               ToolTip="{DynamicResource Search.IncludeColdTip}" />
                     <CheckBox IsChecked="{Binding UseMeaning}" Content="{DynamicResource Search.UseMeaning}" VerticalAlignment="Center" Margin="16,0,0,0"
@@ -108,7 +108,7 @@
                 </WrapPanel>
                 <WrapPanel Margin="0,6,0,0">
                     <materialDesign:PackIcon Kind="Brain" VerticalAlignment="Center" Margin="0,0,6,0" Opacity="0.7" />
-                    <TextBlock Text="{Binding SemanticText}" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="0" TextWrapping="Wrap" MaxWidth="760" />
+                    <TextBlock Text="{Binding SemanticText}" ToolTip="{Binding SemanticModelTip}" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="0" TextWrapping="Wrap" MaxWidth="760" />
                     <Button Style="{StaticResource SecondaryButton}" Command="{Binding EmbedCommand}" Margin="12,0,0,0"
                             Visibility="{Binding CanEmbed, Converter={StaticResource BoolToVis}}" IsEnabled="{Binding IsBusy, Converter={StaticResource InvBool}}">
                         <StackPanel Orientation="Horizontal">
@@ -178,13 +178,13 @@
                     </DockPanel>
                 </Border>
                 <Grid>
-                    <TextBlock Text="{DynamicResource Search.SelectHint}" Style="{StaticResource Hint}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                               Visibility="{Binding HasSelection, Converter={StaticResource InvBoolToVis}}" />
+                    <controls:EmptyState Icon="TextBoxSearchOutline" Text="{DynamicResource Search.SelectHint}"
+                                         Visibility="{Binding HasSelection, Converter={StaticResource InvBoolToVis}}" />
 
                     <!-- Email -->
                     <DockPanel Visibility="{Binding ShowEmail, Converter={StaticResource BoolToVis}}">
                         <StackPanel DockPanel.Dock="Top">
-                            <TextBlock Text="{Binding Email.Subject}" FontSize="18" FontWeight="Medium" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding Email.Subject}" Style="{StaticResource ReaderTitle}" />
                             <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,4,0,0">
                                 <Run Text="{DynamicResource Search.FromLabel}" /><Run Text=" " /><Run Text="{Binding Email.From, Mode=OneWay}" />
                                 <LineBreak /><Run Text="{DynamicResource Search.ToLabel}" /><Run Text=" " /><Run Text="{Binding Email.To, Mode=OneWay}" />
@@ -237,7 +237,7 @@
                     <!-- Thread -->
                     <DockPanel Visibility="{Binding ShowThread, Converter={StaticResource BoolToVis}}">
                         <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                            <TextBlock Text="{Binding Thread.Thread.Subject}" FontSize="18" FontWeight="Medium" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding Thread.Thread.Subject}" Style="{StaticResource ReaderTitle}" />
                             <TextBlock Style="{StaticResource Hint}" Margin="0,4,0,0">
                                 <Run Text="{Binding ThreadGroupText, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding Thread.Thread.Client, Mode=OneWay}" /><Run Text=" " /><Run Text="{Binding Thread.Thread.Project, Mode=OneWay}" />
                             </TextBlock>

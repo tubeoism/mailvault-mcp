@@ -1,6 +1,6 @@
 ---
 name: mailvault-research
-description: Tra cứu kho email Mail Vault để trả lời câu hỏi chuyên môn dựa trên các vụ việc đã xử lý trong quá khứ - tìm tiền lệ, cách đã tư vấn/xử lý, quan điểm đã đưa ra, tài liệu đã gửi, ai đã trao đổi gì với khách hàng nào và khi nào - luôn kèm trích dẫn email gốc. Dùng khi người dùng hỏi "trước đây mình đã xử lý ... thế nào", "tìm email về ...", "khách hàng X đã hỏi gì về ...", "có tiền lệ nào về ...", "search my archive", "what did we advise on ...".
+description: Tra cứu kho email Mail Vault để trả lời câu hỏi chuyên môn dựa trên các vụ việc đã xử lý trong quá khứ - tìm tiền lệ, cách đã tư vấn/xử lý, quan điểm đã đưa ra, tài liệu đã gửi, ai đã trao đổi gì với khách hàng nào và khi nào - luôn kèm trích dẫn email gốc. Dùng khi người dùng hỏi "trước đây mình đã xử lý ... thế nào", "tìm email về ...", "khách hàng X đã hỏi gì về ...", "có tiền lệ nào về ...", "search my archive", "find precedent", "what did we advise on ...", "what did we tell client X".
 ---
 
 # Mail Vault — Tra cứu chuyên môn có trích dẫn
@@ -16,11 +16,11 @@ người dùng, nằm trên máy họ; chỉ đọc những gì cần cho câu h
 
 ## Cách tìm
 - Câu hỏi kiểu "trước đây mình đã xử lý ... thế nào", "có tiền lệ nào": bắt đầu bằng `find_precedents` (diễn đạt bằng lời
-  thường, lọc `client` / `service_line` nếu có) — trả về vấn đề → cách xử lý → kết quả và các sự kiện có trích dẫn.
+  thường, lọc `client` / `serviceLine` nếu có) — trả về vấn đề → cách xử lý → kết quả và các sự kiện có trích dẫn.
 - Câu hỏi về một khách hàng/dự án/mảng: xem `get_profile` (nếu có, chú ý trạng thái `Stale`) và `get_timeline`;
   `list_topics` cho biết các chủ đề hay gặp của đối tượng đó. Với một luồng tìm được, `get_insight` cho vấn đề → cách xử lý →
   kết quả và các sự kiện có trích dẫn, ngắn hơn đọc cả luồng.
-- Nếu `semantic_status` báo sẵn sàng, `search` (`scope: threads`) tự xếp hạng theo cả từ khoá lẫn ý nghĩa — hỏi bằng câu tự
+- Nếu `semantic_status` báo sẵn sàng, `search` (`scope: threads`) tự xếp hạng theo cả từ khóa lẫn ý nghĩa — hỏi bằng câu tự
   nhiên, tiếng Việt hay tiếng Anh đều được; `mode: semantic` khi muốn tìm cách diễn đạt khác hẳn. Kết quả chỉ khớp theo ý nghĩa
   (`KeywordRank` rỗng) cần đọc kỹ hơn trước khi dùng.
 - Hợp đồng, báo giá, biên bản, báo cáo thường nằm **trong tệp đính kèm**: dùng `search` với `scope: attachments`
@@ -32,10 +32,10 @@ người dùng, nằm trên máy họ; chỉ đọc những gì cần cho câu h
   - tiếng Việt có/không dấu đều được (`hop dong` = `hợp đồng`); thêm thuật ngữ tiếng Anh nếu ngành hay dùng
     (vd. `"chuyển giá" OR "transfer pricing"`);
   - `"cụm từ chính xác"`, `a OR b`, `-loại_trừ`, `tiền_tố*`;
-  - lọc bằng `client`, `project`, `group`, `from`/`to` (yyyy, yyyy-MM, yyyy-MM-dd), `domain`, `has_attachments`.
-- Câu hỏi kiểu "ai đã gửi gì cho khách hàng X trong tháng Y" (không có từ khoá nội dung): `search_emails` với `sender`,
+  - lọc bằng `client`, `project`, `group`, `from`/`to` (yyyy, yyyy-MM, yyyy-MM-dd), `domain`, `hasAttachments`.
+- Câu hỏi kiểu "ai đã gửi gì cho khách hàng X trong tháng Y" (không có từ khóa nội dung): `search_emails` với `sender`,
   `domain`, `from`/`to` liệt kê từng email mới nhất trước.
-- Không thấy gì: bỏ bớt từ, đổi từ đồng nghĩa, đổi `scope`, nới thời gian, hoặc thử `include_cold: true`
+- Không thấy gì: bỏ bớt từ, đổi từ đồng nghĩa, đổi `scope`, nới thời gian, hoặc thử `includeCold: true`
   (email bị đánh giá XÓA vẫn còn ở tầng lạnh).
 - Đọc kỹ trước khi kết luận: `get_thread` cho cả luồng (tóm tắt AI + từng email), `get_email` cho một email đầy đủ
   (kèm phần trích dẫn trước đó, tệp đính kèm, nguồn `.pst`). Đừng trả lời chỉ dựa trên đoạn trích (snippet).

@@ -2,6 +2,7 @@ using MailVault.Core;
 using MailVault.Core.Agent;
 using MailVault.Core.Data;
 using MailVault.Core.Domain;
+using MailVault.Core.Export;
 using MailVault.Core.Ingestion;
 using MailVault.Tests.Analysis;
 
@@ -102,14 +103,133 @@ public class WorkspaceOperationsTests
         env.Ops.SetDisposition(null, [id], "DELETE", "lịch họp, không cần lưu");
         Assert.Contains(env.Ops.AuditLog(), a => a.Action == "override" && a.Detail.Contains("lịch họp", StringComparison.Ordinal));
 
-        var preview = env.Ops.Purge(confirm: false);
+        var preview = env.Ops.Purge(null);
         Assert.Equal(1, preview.Emails);
         Assert.False(preview.Purged);
+        Assert.NotNull(preview.ConfirmToken);
         Assert.Equal(6, env.Repo.GetStats().Emails);
-        var done = env.Ops.Purge(confirm: true);
+        Assert.Throws<ArgumentException>(() => env.Ops.Purge("not-a-token"));
+        var done = env.Ops.Purge(preview.ConfirmToken);
         Assert.True(done.Purged);
         Assert.NotNull(done.Backup);
         Assert.Equal(5, env.Repo.GetStats().Emails);
+        Assert.Throws<ArgumentException>(() => env.Ops.Purge(preview.ConfirmToken));   // single use
+    }
+
+    [Fact]
+    public async Task Filters_read_periods_and_names_the_same_way_everywhere()
+    {
+        using var env = await SeedAsync();
+        // all seeded mail is from May-June 2024: "to=2024" must cover the whole year, not stop on 2 January
+        Assert.Equal(env.Ops.SearchThreads().Total, env.Ops.SearchThreads(to: "2024").Total);
+        Assert.Equal(6, env.Ops.SearchEmails(to: "2024", limit: 50).Total);
+        Assert.Throws<ArgumentException>(() => env.Ops.SearchThreads(from: "05/2024"));
+        Assert.Equal(0, env.Ops.SearchThreads(client: "%").Total);                  // a wildcard typed by the user is literal
+        Assert.Throws<ArgumentException>(() => MailVault.Core.Analysis.AgentBridge.ParseGroup("CLIENTS"));
+        Assert.Null(MailVault.Core.Analysis.AgentBridge.ParseGroup(""));
+    }
+
+    [Fact]
+    public async Task Bulk_writes_from_the_agent_are_previewed_first()
+    {
+        using var env = await SeedAsync();
+        // tags: preview shows the change, nothing is saved until the token comes back
+        var tag = Assert.IsType<WritePreview>(env.Ops.TagParticipants([new TagItem("abc.com.vn", "CLIENT", "ABC")], null).Data);
+        Assert.Empty(env.Repo.LoadRules().ClientDomains);
+        Assert.Throws<ArgumentException>(() => env.Ops.TagParticipants([new TagItem("abc.com.vn", "CLIENT", "ABC Ltd")], tag.ConfirmToken));
+        var again = Assert.IsType<WritePreview>(env.Ops.TagParticipants([new TagItem("abc.com.vn", "CLIENT", "ABC")], null).Data);
+        env.Ops.TagParticipants([new TagItem("abc.com.vn", "CLIENT", "ABC")], again.ConfirmToken);
+        Assert.Single(env.Repo.LoadRules().ClientDomains);
+
+        // threshold: preview counts the flips, the write needs the token
+        var meeting = env.Ops.SearchThreads(text: "Họp nội bộ").Items.Single().Id;
+        env.Repo.SaveAnalysis(meeting, "Họp", "[]", "fake", [new EmailAssessment { EmailId = 6, RetentionScore = 2, AiDisposition = Disposition.Delete, Rationale = "r" }]);
+        var th = Assert.IsType<WritePreview>(env.Ops.SetThreshold(2, null).Data);
+        Assert.Contains("DeleteToKeep = 1", th.Changes.ToString());
+        Assert.Equal(1, env.Repo.GetStats().Delete);
+        env.Ops.SetThreshold(2, th.ConfirmToken);
+        Assert.Equal(0, env.Repo.GetStats().Delete);
+
+        // retention rule: preview counts matches, then the rule is stored
+        var rule = Assert.IsType<WritePreview>(env.Ops.SetRetentionRule("DELETE", "subject", "họp nội bộ", null, null).Data);
+        Assert.Contains("MatchingAssessedEmails = 1", rule.Changes.ToString());
+        Assert.Empty(MailVault.Core.Analysis.RetentionRules.List(env.Repo));
+        env.Ops.SetRetentionRule("DELETE", "subject", "họp nội bộ", null, rule.ConfirmToken);
+        Assert.Single(MailVault.Core.Analysis.RetentionRules.List(env.Repo));
+    }
+
+    [Fact]
+    public async Task Ingest_issues_are_listed_for_the_agent()
+    {
+        using var env = await SeedAsync();
+        using (var c = env.Repo.Db.Open())
+            Dapper.SqlMapper.Execute(c, """
+                INSERT INTO ingest_issues(source_id, folder_path, source_key, kind, message, attempts, first_utc, last_utc)
+                SELECT id, 'Inbox', 'k1', 'message', 'cannot open item', 2, '2024-05-06 00:00:00.000', '2024-05-07 00:00:00.000' FROM sources LIMIT 1
+                """);
+        var page = env.Ops.ListIngestIssues();
+        var issue = Assert.Single(page.Items);
+        Assert.Equal(2, issue.Attempts);
+        Assert.Equal("message", issue.Kind);
+    }
+
+    [Fact]
+    public async Task Agent_exports_never_overwrite_or_land_in_system_folders()
+    {
+        using var env = await SeedAsync();
+        var inOutput = Path.Combine(env.Ws.Workspace.OutputRoot, "x");
+        Assert.Equal(inOutput, env.Ops.AgentOutput(inOutput, "", folder: true));
+        var busy = Path.Combine(env.Ws.Root, "busy");
+        Directory.CreateDirectory(busy);
+        File.WriteAllText(Path.Combine(busy, "mine.docx"), "x");
+        Assert.Throws<ArgumentException>(() => env.Ops.AgentOutput(busy, "", folder: true));
+        Assert.Throws<ArgumentException>(() => env.Ops.AgentOutput(Path.Combine(busy, "mine.docx"), "", folder: false));
+        var startup = Environment.GetFolderPath(Environment.SpecialFolder.Startup);
+        Assert.Throws<ArgumentException>(() => env.Ops.AgentOutput(Path.Combine(startup, "MailVault"), "", folder: true));
+        Assert.Equal("_CON.txt", MailVault.Core.Export.ExportService.Sanitize("CON.txt", 80, keepExtension: true));
+    }
+
+    [Fact]
+    public async Task Confirmed_purge_removes_only_the_previewed_emails_and_respects_a_later_hold()
+    {
+        using var env = await SeedAsync();
+        var meeting = env.Ops.SearchThreads(text: "Họp nội bộ").Items.Single().Id;
+        var tax = env.Ops.SearchThreads(text: "Báo cáo thuế").Items.Single().Id;
+        env.Repo.SaveAnalysis(meeting, "Họp", "[]", "fake", [new EmailAssessment { EmailId = 6, RetentionScore = 1, AiDisposition = Disposition.Delete, Rationale = "r" }]);
+        env.Repo.SaveAnalysis(tax, "Thuế", "[]", "fake", [new EmailAssessment { EmailId = 5, RetentionScore = 4, AiDisposition = Disposition.Keep, Rationale = "r" }]);
+
+        var preview = env.Ops.Purge(null);
+        Assert.Equal(1, preview.Emails);
+        env.Ops.SetDisposition([5], null, "DELETE", "đổi ý sau khi xem trước");       // decided after the preview: not purged
+        var done = env.Ops.Purge(preview.ConfirmToken);
+        Assert.Equal(1, done.Emails);
+        Assert.Contains(env.Repo.GetDeletedEmails(), x => x.Id == 5);
+
+        // a legal hold placed between preview and confirmation wins
+        var next = env.Ops.Purge(null);
+        var holds = new MailVault.Core.Evidence.HoldService(env.Repo);
+        var hold = holds.Create("Tranh chấp — Delta", null, null);
+        holds.Add(hold.Id, [5], null, null);
+        var held = env.Ops.Purge(next.ConfirmToken);
+        Assert.Equal(0, held.Emails);
+        Assert.Equal(1, held.KeptByLegalHold);
+    }
+
+    [Fact]
+    public async Task A_locked_eml_is_not_marked_purged()
+    {
+        using var env = await SeedAsync();
+        var meeting = env.Ops.SearchThreads(text: "Họp nội bộ").Items.Single().Id;
+        env.Repo.SaveAnalysis(meeting, "Họp", "[]", "fake", [new EmailAssessment { EmailId = 6, RetentionScore = 1, AiDisposition = Disposition.Delete, Rationale = "r" }]);
+        var eml = env.Ws.Workspace.Resolve(env.Repo.GetDeletedEmails().Single().EmlPath!);
+        PurgeResult r;
+        using (new FileStream(eml, FileMode.Open, FileAccess.Read, FileShare.Read))     // e.g. open in Outlook
+            r = new ExportService(env.Repo, env.Ws.Workspace).PurgeDeleted();
+        Assert.Equal(new PurgeResult(0, 1), r);
+        Assert.True(File.Exists(eml));
+        Assert.Single(env.Repo.GetDeletedEmails());                                     // retried next time
+        Assert.Equal(new PurgeResult(1, 0), new ExportService(env.Repo, env.Ws.Workspace).PurgeDeleted());
+        Assert.False(File.Exists(eml));
     }
 
     [Fact]

@@ -24,6 +24,8 @@ public sealed partial class ExportViewModel : ObservableObject
     [ObservableProperty, NotifyCanExecuteChangedFor(nameof(ExportCommand), nameof(PurgeCommand), nameof(ExportKeepCommand))]
     public partial bool IsBusy { get; set; }
     [ObservableProperty] public partial string ResultText { get; set; } = "";
+    /// <summary>retention.purge_enabled: when DELETE emails are only hidden the purge button is off, with the reason shown.</summary>
+    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(PurgeCommand))] public partial bool PurgeAllowed { get; set; } = true;
     [ObservableProperty] public partial double ProgressValue { get; set; }
 
     public double AnalysedPercent => Stats.Threads == 0 ? 0 : 100.0 * Stats.ThreadsAnalyzed / Stats.Threads;
@@ -46,9 +48,11 @@ public sealed partial class ExportViewModel : ObservableObject
     public Task RefreshAsync()
     {
         var repo = _state.Repo;
-        return _loader.RunAsync("Export.Refresh", () => (Stats: repo.GetStats(), Tree: ExportTree.Build(repo)), d =>
+        return _loader.RunAsync("Export.Refresh", () => (Stats: repo.GetStats(), Tree: ExportTree.Build(repo),
+            Purge: Core.Setup.WorkspaceSettings.GetBool(repo, Core.Setup.WorkspaceSettings.PurgeEnabled)), d =>
         {
             Stats = d.Stats;
+            PurgeAllowed = d.Purge;
             ApplyTree(d.Tree);
         });
     }
@@ -206,17 +210,21 @@ public sealed partial class ExportViewModel : ObservableObject
         _ui.OpenPath(OutputFolder);
     }
 
+    private bool CanPurge() => !IsBusy && PurgeAllowed;
+
     /// <summary>Backs up the database (a full copy) and deletes the DELETE emails' files: long, so it runs in the background.</summary>
-    [RelayCommand(CanExecute = nameof(NotBusy))]
+    [RelayCommand(CanExecute = nameof(CanPurge))]
     private async Task Purge()
     {
         await RefreshAsync();
         if (Stats.Delete == 0) { _ui.Info("", Loc.T("Export.PurgeNothing")); return; }
         if (Stats.ThreadsPending > 0 && !_ui.Confirm(Loc.T("Export.PurgeTitle"), Loc.F("Export.PurgePending", Stats.ThreadsPending)))
             return;
-        if (!_ui.Confirm(Loc.T("Export.PurgeConfirmTitle"), Loc.F("Export.PurgeConfirm", Stats.Delete, _state.Workspace.StoreRoot)))
+        // two confirmations, as the help and the cleanup skill promise: what will go, then a last explicit yes
+        if (!_ui.Confirm(Loc.T("Export.PurgeConfirmTitle"), Loc.F("Export.PurgeConfirm", Stats.Delete, _state.Workspace.StoreRoot))
+            || !_ui.Confirm(Loc.T("Export.PurgeConfirmTitle"), Loc.F("Export.PurgeFinal", Stats.Delete)))
             return;
-        int n;
+        PurgeResult n;
         IsBusy = true;
         ResultText = Loc.T("Export.Purging");
         try
@@ -233,7 +241,7 @@ public sealed partial class ExportViewModel : ObservableObject
         catch (Exception ex) when (SqliteBusy.IsBusy(ex)) { UiTask.ShowBusy(_ui, Loc.T("Export.PurgeTitle"), _state.Workspace, ex); ResultText = ""; return; }
         catch (InvalidOperationException) { _ui.Error(Loc.T("Export.PurgeTitle"), Loc.T("Export.PurgeDisabled")); ResultText = ""; return; }
         finally { IsBusy = false; }
-        ResultText = Loc.F("Export.Purged", n);
+        ResultText = Loc.F("Export.Purged", n.Purged) + (n.Failed > 0 ? " " + Loc.F("Export.PurgeFailed", n.Failed) : "");
         _ui.Info("", ResultText);
         await RefreshAsync();
     }

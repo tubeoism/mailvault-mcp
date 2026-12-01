@@ -1,0 +1,583 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mail Vault MCP — Hướng dẫn cho người mới</title>
+<!-- Nguồn của docs/guide/huong-dan-nguoi-moi.pdf. Sửa file này rồi chạy docs/guide/build-pdf.ps1.
+     Chỉ dùng dữ liệu giả trong ví dụ (acmefirm.com, abc.com.vn, delta.vn, "Tran Van An"). -->
+<style>
+  :root {
+    --bg: #ffffff; --fg: #191C20; --muted: #44474E; --line: #C4C6D0; --soft: #F8F9FF; --nav: #EEF2FA;
+    --primary: #0B57D0; --primary-dark: #0842A0; --primary-light: #D3E3FD; --on-primary-light: #041E49;
+    --ok: #146C2E; --ok-bg: #C4EED0; --ok-fg: #072711;
+    --warn: #8A5300; --warn-bg: #FFDDB8; --warn-fg: #2C1600;
+    --bad: #B3261E; --bad-bg: #F9DEDC; --bad-fg: #410E0B;
+    --grey: #5E5F65;
+  }
+  @page { size: A4; margin: 14mm 14mm 16mm 14mm;
+    @bottom-center { content: "Mail Vault MCP · Hướng dẫn cho người mới · trang " counter(page); font: 8pt "Segoe UI", sans-serif; color: #5E5F65; } }
+  @page :first { @bottom-center { content: none; } }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 10pt/1.45 "Segoe UI", "Segoe UI Variable", Arial, sans-serif; }
+  .page { break-after: page; }
+  .page:last-child { break-after: auto; }
+  @media screen { body { background: #e7e9ef; } .page { width: 210mm; min-height: 297mm; margin: 12px auto; padding: 14mm; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.15); } }
+  h1 { font-size: 26pt; line-height: 1.15; margin: 0 0 6px; color: var(--primary-dark); }
+  h2 { font-size: 16pt; margin: 0 0 10px; color: var(--primary-dark); display: flex; align-items: center; gap: 10px; }
+  h3 { font-size: 11.5pt; margin: 14px 0 6px; color: var(--fg); }
+  p { margin: 0 0 8px; }
+  ul, ol { margin: 0 0 8px; padding-left: 20px; }
+  li { margin: 2px 0; }
+  .muted { color: var(--muted); }
+  .small { font-size: 8.8pt; }
+  .num { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%;
+         background: var(--primary); color: #fff; font-size: 13pt; font-weight: 700; flex: none; }
+  .kicker { font-size: 9pt; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--primary); margin-bottom: 4px; }
+  .btn { display: inline-block; padding: 1px 8px; border-radius: 12px; border: 1px solid var(--primary); color: var(--primary);
+         font-weight: 600; font-size: 8.8pt; white-space: nowrap; }
+  .btn.fill { background: var(--primary); color: #fff; }
+  .path { font-weight: 600; color: var(--primary-dark); white-space: nowrap; }
+  .tag { display: inline-block; padding: 0 7px; border-radius: 4px; font-size: 8.5pt; font-weight: 700; color: #fff; }
+  .tag.keep { background: var(--ok); } .tag.del { background: var(--bad); } .tag.mid { background: var(--warn); } .tag.none { background: var(--grey); }
+  .box { border-radius: 8px; padding: 9px 12px; margin: 8px 0; break-inside: avoid; }
+  .box.why { background: var(--primary-light); color: var(--on-primary-light); border-left: 5px solid var(--primary); }
+  .box.ok { background: var(--ok-bg); color: var(--ok-fg); border-left: 5px solid var(--ok); }
+  .box.warn { background: var(--warn-bg); color: var(--warn-fg); border-left: 5px solid var(--warn); }
+  .box.bad { background: var(--bad-bg); color: var(--bad-fg); border-left: 5px solid var(--bad); }
+  .box b.lbl { display: block; margin-bottom: 2px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .steps { counter-reset: s; list-style: none; padding: 0; }
+  .steps > li { counter-increment: s; position: relative; padding-left: 28px; margin: 5px 0; }
+  .steps > li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 20px; height: 20px; border-radius: 50%;
+         background: var(--primary-light); color: var(--on-primary-light); font-weight: 700; font-size: 9pt; text-align: center; line-height: 20px; }
+
+  /* Sơ đồ luồng xử lý */
+  .flow { display: flex; align-items: stretch; gap: 0; margin: 10px 0; }
+  .flow .node { flex: 1; border: 1.5px solid var(--primary); border-radius: 8px; padding: 7px 6px; text-align: center; background: var(--soft); font-size: 8.8pt; }
+  .flow .node b { display: block; font-size: 9.5pt; color: var(--primary-dark); }
+  .flow .node .ic { font-size: 16pt; line-height: 1.1; display: block; }
+  .flow .arrow { flex: none; width: 16px; display: flex; align-items: center; justify-content: center; color: var(--primary); font-weight: 700; font-size: 13pt; }
+  .flow .node.src { border-style: dashed; border-color: var(--grey); background: #fff; }
+  .flow .node.out { background: var(--ok-bg); border-color: var(--ok); }
+  .flow .node.out b { color: var(--ok-fg); }
+
+  /* Mô phỏng cửa sổ app */
+  .win { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--soft); font-size: 8.5pt; break-inside: avoid; margin: 8px 0; }
+  .win .title { background: var(--primary-dark); color: #fff; padding: 3px 10px; font-size: 8pt; display: flex; justify-content: space-between; }
+  .win .body { display: flex; min-height: 120px; }
+  .win .side { width: 128px; background: var(--nav); padding: 6px; flex: none; }
+  .win .side div { padding: 3px 7px; border-radius: 12px; margin: 1px 0; white-space: nowrap; }
+  .win .side .sel { background: var(--primary-light); color: var(--on-primary-light); font-weight: 700; }
+  .win .side .sep { border-top: 1px solid var(--line); margin: 4px 2px; padding: 0; }
+  .win .main { flex: 1; padding: 8px 10px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; margin-bottom: 6px; }
+  .row { display: flex; gap: 6px; align-items: center; }
+  .callout { display: inline-flex; width: 17px; height: 17px; border-radius: 50%; background: var(--bad); color: #fff; font-size: 8pt; font-weight: 700;
+             align-items: center; justify-content: center; flex: none; vertical-align: middle; }
+  .bar { height: 7px; border-radius: 4px; background: var(--line); overflow: hidden; }
+  .bar > i { display: block; height: 100%; background: var(--primary); }
+  .stage { flex: 1; border: 1px solid var(--line); border-radius: 6px; background: #fff; padding: 4px 6px; text-align: center; }
+  .stage.on { border: 2px solid var(--primary); }
+  .stage.done { background: var(--ok-bg); }
+  .legend { list-style: none; padding: 0; margin: 4px 0 0; font-size: 8.8pt; }
+  .legend li { display: flex; gap: 6px; align-items: flex-start; margin: 3px 0; }
+
+  table { border-collapse: collapse; width: 100%; font-size: 9pt; margin: 6px 0; break-inside: avoid; }
+  th, td { border: 1px solid var(--line); padding: 4px 7px; text-align: left; vertical-align: top; }
+  th { background: var(--nav); }
+
+  .fcard { border: 1px solid var(--line); border-top: 4px solid var(--primary); border-radius: 8px; padding: 8px 10px; break-inside: avoid; background: #fff; }
+  .fcard h3 { margin: 0 0 4px; display: flex; gap: 6px; align-items: center; }
+  .fcard dl { margin: 0; font-size: 9pt; }
+  .fcard dt { font-weight: 700; color: var(--primary-dark); margin-top: 4px; }
+  .fcard dd { margin: 0; }
+
+  .ladder { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+  .ladder div { border-radius: 6px; padding: 4px 10px; background: var(--primary-light); color: var(--on-primary-light); }
+  .ladder div:nth-child(1) { margin-left: 0; background: var(--primary); color: #fff; }
+  .ladder div:nth-child(2) { margin-left: 18px; } .ladder div:nth-child(3) { margin-left: 36px; }
+  .ladder div:nth-child(4) { margin-left: 54px; } .ladder div:nth-child(5) { margin-left: 72px; background: var(--nav); color: var(--fg); }
+
+  .decide { display: flex; gap: 0; align-items: stretch; margin: 8px 0; }
+  .decide .q { flex: 1; border: 1.5px solid var(--primary); border-radius: 8px; padding: 6px 8px; background: #fff; font-size: 9pt; }
+  .decide .q b { color: var(--primary-dark); }
+  .decide .arrow { width: 22px; display: flex; align-items: center; justify-content: center; color: var(--primary); font-weight: 700; font-size: 12pt; flex: none; }
+
+  .cover { display: flex; flex-direction: column; min-height: 255mm; }
+  .cover .hero { background: linear-gradient(135deg, var(--primary-dark), var(--primary)); color: #fff; border-radius: 12px; padding: 26px 26px 22px; }
+  .cover .hero h1 { color: #fff; }
+  .cover .hero p { color: #E8EEFC; font-size: 11pt; margin: 0; }
+  .toc { columns: 2; column-gap: 24px; font-size: 9.5pt; padding-left: 18px; }
+  .toc li { break-inside: avoid; }
+</style>
+</head>
+<body>
+
+<!-- ============ TRANG 1: BÌA ============ -->
+<section class="page cover">
+  <div class="hero">
+    <div class="kicker" style="color:#D3E3FD">Hướng dẫn cho người mới bắt đầu</div>
+    <h1>Mail Vault MCP</h1>
+    <p>Giữ lại email quan trọng từ file Outlook (.pst), bỏ phần thừa, và tìm lại mọi thứ trong vài giây.</p>
+  </div>
+
+  <h3 style="margin-top:18px">Mail Vault làm gì — trong một hình</h3>
+  <div class="flow">
+    <div class="node src"><span class="ic">📦</span><b>File .pst</b>chỉ đọc, không bao giờ bị sửa</div>
+    <div class="arrow">→</div>
+    <div class="node"><span class="ic">🗂️</span><b>Kho email</b>bỏ bản trùng</div>
+    <div class="arrow">→</div>
+    <div class="node"><span class="ic">🧵</span><b>Luồng</b>ghép email trả lời nhau</div>
+    <div class="arrow">→</div>
+    <div class="node"><span class="ic">🏷️</span><b>Nhóm</b>khách hàng / dự án / nội bộ</div>
+    <div class="arrow">→</div>
+    <div class="node"><span class="ic">⭐</span><b>Điểm AI</b>1–5 mỗi email</div>
+    <div class="arrow">→</div>
+    <div class="node out"><span class="ic">✅</span><b>GIỮ / XÓA</b>xuất email cần giữ</div>
+  </div>
+  <p class="muted small">Một hộp thư nhiều năm thường có hàng chục nghìn email, phần lớn là "OK", "Cảm ơn", lịch họp, bản tin.
+    Mail Vault giúp bạn tách phần đáng giữ (hợp đồng, ý kiến tư vấn, hồ sơ đã nộp…) ra khỏi phần không cần, theo từng khách hàng và dự án.</p>
+
+  <div class="grid2" style="margin-top:6px">
+    <div class="box ok"><b class="lbl">🔒 An toàn dữ liệu</b>
+      <ul class="small" style="margin:0">
+        <li>File .pst gốc chỉ được đọc — không bao giờ bị sửa, xóa hay di chuyển.</li>
+        <li>App không tự gửi email ra ngoài. AI chỉ đọc qua kết nối cục bộ (MCP) trong công cụ bạn tự dùng.</li>
+        <li>Không có gì bị xóa nếu bạn chưa cho phép và xác nhận hai lần.</li>
+      </ul>
+    </div>
+    <div class="box why"><b class="lbl">📖 Đọc tài liệu này thế nào</b>
+      <ul class="small" style="margin:0">
+        <li>Mỗi bước có ô <b>Mục đích</b> (vì sao cần), các <b>thao tác</b>, và <b>kết quả</b> bạn sẽ thấy.</li>
+        <li>Tên in <span class="path">màu xanh</span> là tên trang/nút trong app.</li>
+        <li>Quên bước nào? Mở <span class="path">Tổng quan</span> — app luôn chỉ việc cần làm tiếp.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3>Nội dung</h3>
+  <ol class="toc">
+    <li>Trước khi bắt đầu</li>
+    <li>Bản đồ giao diện</li>
+    <li>Toàn cảnh 5 bước</li>
+    <li>Bước 1 · Nhập dữ liệu</li>
+    <li>Bước 2 · Phân nhóm</li>
+    <li>Bước 3 · AI phân tích</li>
+    <li>Bước 4 · Duyệt thủ công</li>
+    <li>Bước 5 · Xuất &amp; Dọn</li>
+    <li>App quyết định GIỮ hay XÓA thế nào</li>
+    <li>Các chức năng khác</li>
+    <li>Câu hỏi thường gặp</li>
+    <li>Thuật ngữ</li>
+  </ol>
+  <div style="flex:1"></div>
+</section>
+
+<!-- ============ TRANG 2: TRƯỚC KHI BẮT ĐẦU + BẢN ĐỒ GIAO DIỆN ============ -->
+<section class="page">
+  <h2>Trước khi bắt đầu</h2>
+  <div class="grid3">
+    <div class="fcard"><h3>💻 Máy tính</h3><p class="small" style="margin:0">Windows 10/11 64-bit và .NET 10 Desktop Runtime. Bộ cài tự kiểm tra và đề nghị tải nếu thiếu.</p></div>
+    <div class="fcard"><h3>📪 Đóng Outlook</h3><p class="small" style="margin:0">Khi quét, hãy đóng Outlook (hoặc gỡ file .pst khỏi Outlook). Outlook vừa mở vừa tự ghi vào file sẽ làm dữ liệu quét không nhất quán.</p></div>
+    <div class="fcard"><h3>📁 Thư mục làm việc</h3><p class="small" style="margin:0">Lần chạy đầu, app hỏi nơi lưu dữ liệu của nó. Chọn ổ còn nhiều chỗ trống và <b>không</b> đặt trong thư mục chứa file .pst gốc.</p></div>
+  </div>
+  <div class="box why"><b class="lbl">Vì sao cần thư mục làm việc riêng?</b>
+    App chép từng email ra file <b>.eml</b> trong thư mục này, cùng cơ sở dữ liệu, báo cáo và nhật ký. Mọi việc sắp xếp, đánh dấu, dọn dẹp
+    đều diễn ra ở đây — nhờ vậy file .pst gốc luôn nguyên vẹn để đối chiếu.</div>
+
+  <h2 style="margin-top:16px">Bản đồ giao diện</h2>
+  <div class="win">
+    <div class="title"><span>Mail Vault MCP</span><span>☀/🌙 · VI/EN · ?</span></div>
+    <div class="body" style="min-height:190px">
+      <div class="side">
+        <div class="sel">🏠 Tổng quan <span class="callout">A</span></div>
+        <div class="sep"></div>
+        <div>1 · Nhập dữ liệu</div>
+        <div>2 · Phân nhóm</div>
+        <div>3 · Duyệt thủ công</div>
+        <div>4 · Xuất &amp; Dọn <span class="callout">B</span></div>
+        <div class="sep"></div>
+        <div>🔍 Tra cứu</div>
+        <div>📇 Hồ sơ</div>
+        <div>⚖️ Bằng chứng <span class="callout">C</span></div>
+        <div class="sep"></div>
+        <div>⚙️ Cài đặt <span class="callout">D</span></div>
+      </div>
+      <div class="main">
+        <div class="row" style="justify-content:space-between"><b style="font-size:11pt">Tổng quan</b><span class="btn">? <span class="callout">E</span></span></div>
+        <div class="card" style="margin-top:6px">Nội dung của trang đang chọn hiện ở đây.</div>
+      </div>
+    </div>
+  </div>
+  <ul class="legend">
+    <li><span class="callout">A</span><span><b>Tổng quan</b> — điểm xuất phát: cho biết bạn đang ở chặng nào và việc nên làm tiếp theo.</span></li>
+    <li><span class="callout">B</span><span><b>Bốn trang đánh số</b> — quy trình chính, làm lần lượt từ trên xuống. (Bước AI phân tích chạy trong công cụ AI, xem Bước 3.)</span></li>
+    <li><span class="callout">C</span><span><b>Tra cứu, Hồ sơ, Bằng chứng</b> — khai thác kho email sau khi đã xử lý: tìm kiếm, tóm lược theo khách hàng, giữ email làm bằng chứng.</span></li>
+    <li><span class="callout">D</span><span><b>Cài đặt</b> — các thẻ Chung · Giữ email · Mảng dịch vụ · Kết nối AI · Nâng cao.</span></li>
+    <li><span class="callout">E</span><span><b>Nút ?</b> — có ở mọi trang, mở giải thích ngắn cho đúng trang đó. ☀/🌙 đổi sáng/tối, VI/EN đổi ngôn ngữ.</span></li>
+  </ul>
+</section>
+
+<!-- ============ TRANG 3: TOÀN CẢNH + TỔNG QUAN ============ -->
+<section class="page">
+  <h2>Toàn cảnh 5 bước</h2>
+  <p>Mỗi bước chuẩn bị dữ liệu cho bước sau. Làm theo thứ tự lần đầu; về sau chỉ cần lặp lại khi có email mới.</p>
+  <table>
+    <tr><th style="width:28%">Bước</th><th style="width:40%">Mục đích — vì sao cần</th><th>Kết quả</th></tr>
+    <tr><td><span class="num" style="width:20px;height:20px;font-size:9pt">1</span> <b>Nhập dữ liệu</b></td><td>Đưa email từ file .pst vào kho của app, bỏ bản trùng, ghép thành luồng hội thoại.</td><td>Kho email sạch, mỗi email chỉ một bản.</td></tr>
+    <tr><td><span class="num" style="width:20px;height:20px;font-size:9pt">2</span> <b>Phân nhóm</b></td><td>Cho app biết ai là người trong công ty, ai là khách hàng, dự án nào — để mỗi luồng về đúng "ngăn kéo".</td><td>Luồng xếp theo Khách hàng / Dự án / Nội bộ.</td></tr>
+    <tr><td><span class="num" style="width:20px;height:20px;font-size:9pt">3</span> <b>AI phân tích</b></td><td>AI đọc từng luồng, viết tóm tắt và chấm mỗi email 1–5 theo mức quan trọng — thay bạn đọc hàng nghìn email.</td><td>Mỗi email có điểm và nhãn GIỮ hoặc XÓA.</td></tr>
+    <tr><td><span class="num" style="width:20px;height:20px;font-size:9pt">4</span> <b>Duyệt thủ công</b></td><td>Bạn kiểm tra và sửa những chỗ AI hoặc quy tắc chưa đúng. Quyết định của bạn luôn thắng.</td><td>Danh sách GIỮ/XÓA bạn tin được.</td></tr>
+    <tr><td><span class="num" style="width:20px;height:20px;font-size:9pt">5</span> <b>Xuất &amp; Dọn</b></td><td>Lưu email GIỮ ra định dạng dùng lâu dài; tùy chọn dọn bản sao email XÓA để giải phóng chỗ.</td><td>Bộ lưu trữ gọn, có báo cáo Excel.</td></tr>
+  </table>
+
+  <h2 style="margin-top:14px">Trang Tổng quan — "tôi đang ở đâu?"</h2>
+  <div class="box why"><b class="lbl">Mục đích</b>Bạn không cần nhớ quy trình: Tổng quan đo tiến độ từ dữ liệu thật và chỉ đúng một việc nên làm tiếp.</div>
+  <div class="win">
+    <div class="title"><span>Tổng quan</span><span>?</span></div>
+    <div class="main">
+      <div class="row">
+        <div class="stage done">✓ Thiết lập</div>
+        <div class="stage done">✓ Quét email</div>
+        <div class="stage on"><b>Phân nhóm</b> <span class="callout">1</span></div>
+        <div class="stage">AI phân tích</div>
+      </div>
+      <div class="card" style="margin-top:8px; border-left:4px solid var(--primary)">
+        <div class="kicker" style="margin:0">Việc tiếp theo <span class="callout">2</span></div>
+        <div class="row" style="justify-content:space-between"><span>Gắn nhãn các tên miền hay gặp (vd. abc.com.vn, delta.vn)</span><span class="btn fill">Làm ngay</span></div>
+      </div>
+      <div class="row" style="margin-top:4px">
+        <div class="card" style="flex:1;text-align:center">12 480<br><span class="muted">email</span></div>
+        <div class="card" style="flex:1;text-align:center">3 905<br><span class="muted">luồng</span></div>
+        <div class="card" style="flex:1;text-align:center">1 200<br><span class="muted">đã phân tích</span></div>
+        <div class="card" style="flex:1;text-align:center"><span class="tag keep">GIỮ</span> 2 310<br><span class="tag del">XÓA</span> 4 020 <span class="callout">3</span></div>
+      </div>
+    </div>
+  </div>
+  <ul class="legend">
+    <li><span class="callout">1</span><span>Bốn chặng; ô viền xanh là chặng đang làm, ô xanh lá đã xong.</span></li>
+    <li><span class="callout">2</span><span>"Việc tiếp theo" — bấm <span class="btn fill">Làm ngay</span> để mở đúng trang, đúng chỗ.</span></li>
+    <li><span class="callout">3</span><span>Con số nhanh: email (đã bỏ trùng), luồng, số luồng AI đã phân tích, số email GIỮ/XÓA. (Số liệu minh họa.)</span></li>
+  </ul>
+</section>
+
+<!-- ============ TRANG 4: BƯỚC 1 ============ -->
+<section class="page">
+  <h2><span class="num">1</span> Nhập dữ liệu <span class="muted small" style="font-weight:400">· menu 1</span></h2>
+  <div class="box why"><b class="lbl">Mục đích</b>Đưa email vào kho của app một lần để mọi bước sau làm việc trên bản sao — nhanh, an toàn, không đụng tới file gốc.
+    Khi quét, app đọc từng email, <b>bỏ bản trùng</b> (cùng một email nằm ở nhiều file/thư mục chỉ giữ một bản), <b>ghép thành luồng</b> và <b>xếp nhóm</b> theo quy tắc hiện có.</div>
+
+  <div class="grid2">
+    <div>
+      <h3>Thao tác</h3>
+      <ol class="steps">
+        <li>Mở <span class="path">Nhập dữ liệu</span>. Bấm <span class="btn">Thêm thư mục…</span> (đọc cả thư mục con) hoặc <span class="btn">Thêm tệp…</span> để chọn từng file.</li>
+        <li>Chấp nhận <b>.pst / .ost</b> (Outlook) và <b>.mbox</b> (Gmail Takeout, Thunderbird, Apple Mail), từ nhiều nơi khác nhau.</li>
+        <li>Bỏ tích một mục nếu tạm thời chưa muốn quét nó.</li>
+        <li>Bấm <span class="btn fill">Quét</span>. Có thể <span class="btn">Tạm dừng</span> / <span class="btn">Tiếp tục</span> bất cứ lúc nào.</li>
+        <li>Xong, xem bảng <span class="path">Kết quả quét từng file</span>.</li>
+      </ol>
+    </div>
+    <div class="win" style="margin-top:14px">
+      <div class="title"><span>1 · Nhập dữ liệu</span><span>?</span></div>
+      <div class="main">
+        <div class="card"><b>Nguồn email</b>
+          <div class="row" style="margin-top:4px">☑ 📁 D:\Mail\Archive <span class="muted">· 10 file · 72 GB</span></div>
+          <div class="row">☑ 📄 Tran Van An.pst <span class="muted">· 1,4 GB</span></div>
+          <div class="row" style="margin-top:4px"><span class="btn">Thêm thư mục…</span><span class="btn">Thêm tệp…</span></div>
+        </div>
+        <div class="card"><div class="row" style="justify-content:space-between"><span class="btn fill">Quét</span><span class="btn">Phân nhóm lại</span><span class="btn">Kiểm tra dữ liệu</span></div>
+          <div class="bar" style="margin-top:6px"><i style="width:62%"></i></div>
+          <span class="muted small">2018.pst · 62 % · đã xử lý 41 230 · trùng 3 118</span></div>
+      </div>
+    </div>
+  </div>
+
+  <h3>Ba nút trên trang này dùng để làm gì?</h3>
+  <table>
+    <tr><th style="width:22%">Nút</th><th style="width:43%">Mục đích</th><th>Khi nào dùng</th></tr>
+    <tr><td><span class="btn fill">Quét</span></td><td>Đọc file nguồn, nạp email vào kho.</td><td>Lần đầu, và mỗi khi có file mới. Quét lại chỉ nạp email chưa có.</td></tr>
+    <tr><td><span class="btn">Phân nhóm lại</span></td><td>Áp quy tắc phân nhóm mới cho email đã có — không phải quét lại.</td><td>Sau khi sửa quy tắc ở trang Phân nhóm.</td></tr>
+    <tr><td><span class="btn">Kiểm tra dữ liệu</span></td><td>Đối chiếu file .pst với dữ liệu đã quét, xuất báo cáo Excel.</td><td>Khi muốn chắc chắn không sót email nào.</td></tr>
+  </table>
+
+  <div class="grid2">
+    <div class="box ok"><b class="lbl">Kết quả bạn thấy</b>Mỗi file có số mục, số đã xử lý, số trùng, số bỏ qua (lịch, danh bạ… không phải email) và số lỗi. Tổng quan chuyển sang chặng Phân nhóm.</div>
+    <div class="box warn"><b class="lbl">Lưu ý</b>Quét lần đầu một kho lớn có thể mất nhiều giờ. Dừng hay tắt máy giữa chừng không mất gì — lần sau tiếp tục từ chỗ đã dừng. Gỡ một nguồn khỏi danh sách <b>không</b> xóa file.</div>
+  </div>
+</section>
+
+<!-- ============ TRANG 5: BƯỚC 2 ============ -->
+<section class="page">
+  <h2><span class="num">2</span> Phân nhóm <span class="muted small" style="font-weight:400">· menu 2</span></h2>
+  <div class="box why"><b class="lbl">Mục đích</b>Một email chỉ có ý nghĩa khi biết nó thuộc việc gì. Phân nhóm xếp mỗi luồng vào đúng "ngăn kéo"
+    để bạn duyệt, xuất và tra cứu theo khách hàng, dự án — và để AI hiểu bối cảnh khi chấm điểm.</div>
+
+  <div class="grid3">
+    <div class="fcard"><h3>👥 Khách hàng</h3><p class="small" style="margin:0">Có người của khách hàng tham gia (nhận ra qua tên miền như <b>abc.com.vn</b> hoặc địa chỉ cụ thể). Khách hàng thường xuyên có thể có các dự án định kỳ bên trong.</p></div>
+    <div class="fcard"><h3>📌 Dự án</h3><p class="small" style="margin:0">Việc đơn lẻ có đầu có cuối (M&amp;A, DD…), nhận ra qua từ khóa hoặc các bên liên quan trong thời gian dự án; hoặc dự án nội bộ.</p></div>
+    <div class="fcard"><h3>🏢 Nội bộ</h3><p class="small" style="margin:0">Chỉ người trong công ty trao đổi, xếp tiếp theo chủ đề (nhân sự, IT, đào tạo…).</p></div>
+  </div>
+
+  <div class="grid2">
+    <div>
+      <h3>Thao tác — cách nhanh nhất</h3>
+      <ol class="steps">
+        <li>Thẻ <span class="path">Nội bộ</span>: khai báo tên miền của công ty (vd. <b>acmefirm.com</b>).</li>
+        <li>Thẻ <span class="path">Phát hiện tên miền</span>: bấm <span class="btn">Quét danh sách</span> — app liệt kê tên miền hay gặp nhất.</li>
+        <li>Gắn nhãn cho từng tên miền: khách hàng (gõ tên), trung lập (ngân hàng, cơ quan nhà nước, nhà cung cấp…), hoặc nội bộ.</li>
+        <li>Bấm <span class="btn fill">Áp dụng nhãn</span>.</li>
+        <li>Thêm dự án ở thẻ <span class="path">Dự án</span> nếu có; rồi về <span class="path">Nhập dữ liệu</span> bấm <span class="btn">Phân nhóm lại</span>.</li>
+      </ol>
+    </div>
+    <div class="win" style="margin-top:14px">
+      <div class="title"><span>2 · Phân nhóm › Phát hiện tên miền</span><span>?</span></div>
+      <div class="main">
+        <table style="font-size:8.3pt;margin:0;background:#fff">
+          <tr><th>Tên miền</th><th>Email</th><th>Nhãn</th></tr>
+          <tr><td>abc.com.vn</td><td>2 140</td><td><span class="tag keep" style="background:var(--primary)">Khách hàng: ABC</span></td></tr>
+          <tr><td>delta.vn</td><td>1 312</td><td><span class="tag keep" style="background:var(--primary)">Khách hàng: Delta</span></td></tr>
+          <tr><td>bank-example.vn</td><td>604</td><td><span class="tag none">Trung lập</span></td></tr>
+          <tr><td>news-example.com</td><td>520</td><td class="muted">(chưa gắn nhãn)</td></tr>
+        </table>
+        <div class="row" style="margin-top:6px;justify-content:flex-end"><span class="btn">Quét danh sách</span><span class="btn fill">Áp dụng nhãn</span></div>
+      </div>
+    </div>
+  </div>
+
+  <h3>Khi nhiều quy tắc cùng khớp, ưu tiên theo thứ tự</h3>
+  <div class="grid2">
+    <div class="ladder">
+      <div>1 · Nhóm gán tay — bạn tự chọn</div>
+      <div>2 · Dự án đơn lẻ (từ khóa / bên liên quan)</div>
+      <div>3 · Khách hàng (tên miền / địa chỉ)</div>
+      <div>4 · Dự án nội bộ</div>
+      <div>5 · Nội bộ (theo chủ đề)</div>
+    </div>
+    <div class="box warn" style="margin:0"><b class="lbl">Vì sao có thứ tự?</b>Một luồng M&amp;A có cả khách hàng ABC lẫn ngân hàng và luật sư. Đặt dự án trước khách hàng giúp luồng về đúng hồ sơ dự án thay vì lẫn vào việc thường ngày của ABC.
+      Nhóm <b>gán tay</b> không bao giờ bị quy tắc ghi đè, kể cả khi phân nhóm lại.</div>
+  </div>
+  <div class="box ok"><b class="lbl">Kết quả bạn thấy</b>Phần lớn luồng có nhóm. Luồng còn sót thì gắn thêm nhãn tên miền, hoặc đổi tay ở Bước 4. Có thể xuất/nhập bảng quy tắc ra Excel để sửa hàng loạt hoặc sao lưu.</div>
+</section>
+
+<!-- ============ TRANG 6: BƯỚC 3 ============ -->
+<section class="page">
+  <h2><span class="num">3</span> AI phân tích <span class="muted small" style="font-weight:400">· làm trong công cụ AI, không có trang riêng</span></h2>
+  <div class="box why"><b class="lbl">Mục đích</b>Không ai đọc lại được hàng chục nghìn email. AI đọc từng luồng, <b>viết tóm tắt</b> các ý chính và <b>chấm mỗi email 1–5</b>.
+    Điểm này quyết định email được GIỮ hay XÓA. App không tự gọi AI: việc này chạy trong công cụ AI bạn đang dùng
+    (Claude Desktop, Claude Code hoặc Antigravity), bằng tài khoản của bạn, đọc dữ liệu qua kết nối cục bộ.</div>
+
+  <h3>3a · Kết nối AI (làm một lần)</h3>
+  <div class="flow">
+    <div class="node"><b>Cài đặt › Kết nối AI</b>bấm <span class="btn">Cài cho tất cả công cụ</span></div>
+    <div class="arrow">→</div>
+    <div class="node"><b>Khởi động lại</b>công cụ AI để nạp kết nối</div>
+    <div class="arrow">→</div>
+    <div class="node"><b>Dán câu mở đầu</b>nút <span class="btn">Sao chép câu mở đầu</span></div>
+    <div class="arrow">→</div>
+    <div class="node out"><b>Sẵn sàng</b>AI thấy kho "mailvault-mcp"</div>
+  </div>
+  <p class="small muted">App thêm mục <b>mailvault-mcp</b> vào cấu hình của công cụ AI, giữ nguyên các mục khác và sao lưu file cũ. Bật <b>Chế độ chỉ đọc</b> nếu chỉ muốn AI tra cứu, không sửa gì.</p>
+
+  <h3>3b · Nhờ AI chấm điểm</h3>
+  <p>Trong công cụ AI, gõ ví dụ: <i>"Dùng Mail Vault phân tích 10 luồng nhóm khách hàng"</i>. Kết quả ghi về app ngay sau mỗi luồng —
+    hết hạn mức giữa chừng không mất gì. Luồng có email mới về sau chỉ gửi phần mới cho AI.</p>
+
+  <h3>Thang điểm 1–5 và Mức giữ</h3>
+  <table>
+    <tr><th style="width:9%">Điểm</th><th style="width:20%">Ý nghĩa</th><th>Ví dụ</th></tr>
+    <tr><td><span class="tag keep">5</span></td><td>Rất quan trọng</td><td>Bản cuối, văn bản đã ký/phê duyệt, hợp đồng, hóa đơn, hồ sơ nộp cơ quan nhà nước, bằng chứng.</td></tr>
+    <tr><td><span class="tag keep">4</span></td><td>Quan trọng</td><td>Phân tích chuyên môn, quyết định quan trọng, thay đổi phạm vi.</td></tr>
+    <tr><td><span class="tag mid">3</span></td><td>Hữu ích</td><td>Thông tin công việc còn giá trị.</td></tr>
+    <tr><td><span class="tag del">2</span></td><td>Ít giá trị</td><td>Báo tình hình thông thường, bản nháp cũ.</td></tr>
+    <tr><td><span class="tag del">1</span></td><td>Không cần giữ</td><td>"OK", "Cảm ơn", hẹn lịch, trả lời tự động, bản tin.</td></tr>
+  </table>
+  <div class="grid2">
+    <div class="box why" style="margin:0"><b class="lbl">Mức giữ (Cài đặt › Giữ email)</b>Email có điểm <b>từ mức bạn chọn trở lên</b> được GIỮ. Mặc định <b>3</b> hợp với đa số; chọn 2 để giữ nhiều hơn, 4 để gọn hơn.
+      Đổi mức áp lại ngay cho mọi email đã chấm, trừ email bạn đã chọn tay.</div>
+    <div class="box ok" style="margin:0"><b class="lbl">Kết quả bạn thấy</b>Ở Tổng quan, số luồng "đã phân tích" tăng dần; mỗi email có điểm, lý do và nhãn GIỮ/XÓA. Email AI chưa chấm luôn được coi là GIỮ.</div>
+  </div>
+  <div class="box warn"><b class="lbl">Mẹo tiết kiệm lượt AI</b>Thêm quy tắc <b>Luôn xóa</b> cho bản tin, thông báo tự động (vd. người gửi news@delta.vn) trước khi chấm: email khớp quy tắc được quyết định ngay, không gửi cho AI.
+    Muốn AI chấm theo chuẩn riêng của công ty? Sửa <span class="path">Tiêu chí chấm điểm của AI</span> ở thẻ Giữ email.</div>
+</section>
+
+<!-- ============ TRANG 7: BƯỚC 4 ============ -->
+<section class="page">
+  <h2><span class="num">4</span> Duyệt thủ công <span class="muted small" style="font-weight:400">· menu 3</span></h2>
+  <div class="box why"><b class="lbl">Mục đích</b>AI và quy tắc làm nhanh nhưng có thể sai. Bước này để bạn <b>kiểm tra lại</b> các luồng quan trọng,
+    <b>sửa quyết định GIỮ/XÓA</b> và <b>sửa nhóm</b> khi bị xếp nhầm. Quyết định của bạn luôn được ưu tiên hơn AI và quy tắc.</div>
+
+  <div class="win">
+    <div class="title"><span>3 · Duyệt thủ công</span><span>?</span></div>
+    <div class="body" style="min-height:200px">
+      <div class="side" style="width:150px;background:#fff;border-right:1px solid var(--line)">
+        <b>Luồng <span class="callout">1</span></b>
+        <div class="muted">▾ Khách hàng › ABC</div>
+        <div class="sel">Hợp đồng dịch vụ 2024</div>
+        <div>Báo giá quý 3</div>
+        <div class="muted">▾ Dự án › Delta M&amp;A</div>
+        <div>Danh mục tài liệu DD</div>
+        <div class="muted">▸ Nội bộ</div>
+      </div>
+      <div class="main">
+        <div class="row" style="justify-content:space-between"><b>Hợp đồng dịch vụ 2024</b><span><span class="btn">Đổi nhóm…</span> <span class="callout">4</span></span></div>
+        <div class="row" style="margin:4px 0"><span class="btn fill">Tóm tắt</span><span class="btn">Insight</span> <span class="callout">2</span></div>
+        <div class="card small">Khách hàng ABC gửi bản hợp đồng cuối đã ký; hai bên thống nhất phí và thời hạn…</div>
+        <div class="card"><div class="row" style="justify-content:space-between"><span><span class="tag keep">5</span> Tran Van An · Bản ký cuối</span><span class="tag keep">GIỮ</span></div></div>
+        <div class="card"><div class="row" style="justify-content:space-between"><span><span class="tag mid">3</span> Góp ý điều khoản thanh toán</span><span class="tag keep">GIỮ</span></div></div>
+        <div class="card"><div class="row" style="justify-content:space-between"><span><span class="tag del">1</span> "Cảm ơn anh, em đã nhận"</span><span><span class="tag del">XÓA</span> <span class="callout">3</span></span></div></div>
+        <div class="row" style="justify-content:flex-end"><span class="btn">Giữ tất cả</span><span class="btn">Xóa tất cả</span><span class="btn">Giữ pháp lý</span></div>
+      </div>
+    </div>
+  </div>
+  <ul class="legend">
+    <li><span class="callout">1</span><span><b>Danh sách luồng</b> theo nhóm, lọc được theo nhóm/khách hàng/dự án/trạng thái. Chọn một luồng để xem chi tiết.</span></li>
+    <li><span class="callout">2</span><span><b>Tóm tắt / Insight</b> — AI tóm lược luồng; Insight (nếu đã làm) nêu vấn đề → cách xử lý → kết quả. Cột phải hiện nội dung email gốc.</span></li>
+    <li><span class="callout">3</span><span><b>Bấm GIỮ/XÓA</b> trên một email để đổi quyết định (sẽ hiện chữ "thủ công"). <span class="btn">Giữ tất cả</span>/<span class="btn">Xóa tất cả</span> áp cho cả luồng.</span></li>
+    <li><span class="callout">4</span><span><b>Đổi nhóm…</b> — chọn đúng Khách hàng/Dự án/Nội bộ kèm ghi chú. Nhóm gán tay không bị quy tắc ghi đè; bấm × trên nhãn "Nhóm gán tay" để trả lại cho quy tắc.</span></li>
+  </ul>
+  <div class="grid2">
+    <div class="box ok"><b class="lbl">Nên duyệt gì trước?</b>Không cần duyệt hết. Ưu tiên: khách hàng lớn, luồng có điểm 3 (ranh giới GIỮ/XÓA), và luồng bị xếp nhóm lạ.</div>
+    <div class="box warn"><b class="lbl">Lưu ý</b>Đổi GIỮ/XÓA ở đây chưa xóa gì cả — chỉ là đánh dấu. Việc dọn thật chỉ diễn ra ở Bước 5, khi bạn cho phép.</div>
+  </div>
+</section>
+
+<!-- ============ TRANG 8: BƯỚC 5 + QUYẾT ĐỊNH ============ -->
+<section class="page">
+  <h2><span class="num">5</span> Xuất &amp; Dọn <span class="muted small" style="font-weight:400">· menu 4</span></h2>
+  <div class="box why"><b class="lbl">Mục đích</b>Biến kết quả phân loại thành <b>bộ lưu trữ dùng lâu dài</b> chỉ gồm email GIỮ, xếp theo khách hàng/dự án;
+    và (tùy chọn) <b>dọn bản sao email XÓA</b> trong thư mục làm việc để giải phóng dung lượng.</div>
+
+  <h3>Chọn kiểu xuất phù hợp</h3>
+  <div class="grid3">
+    <div class="fcard"><h3>📨 PST — Outlook</h3><p class="small" style="margin:0">Mỗi nhóm một file .pst mở bằng Outlook; mỗi khách hàng/dự án/chủ đề là một thư mục. File quá ~3,4 GB tự tách phần.<br><b>Dùng khi:</b> muốn mở lại trong Outlook.</p></div>
+    <div class="fcard"><h3>📬 .mbox</h3><p class="small" style="margin:0">Mỗi khách hàng/dự án/chủ đề một file, mở bằng Thunderbird, Apple Mail…<br><b>Dùng khi:</b> lưu trữ độc lập với Outlook.</p></div>
+    <div class="fcard"><h3>🗃️ Thư mục &amp; báo cáo</h3><p class="small" style="margin:0">Mỗi luồng một thư mục: bản tóm tắt, file .eml, tệp đính kèm; kèm Excel danh mục email và nhật ký email XÓA.<br><b>Dùng khi:</b> nộp hồ sơ, bàn giao, đọc không cần phần mềm mail.</p></div>
+  </div>
+  <ol class="steps">
+    <li>Mở <span class="path">Xuất &amp; Dọn</span>, chọn <span class="path">Thư mục xuất</span> (mặc định <b>Output\</b> trong thư mục làm việc).</li>
+    <li>Bấm <span class="btn fill">Xuất email GIỮ…</span> (PST/.mbox) hoặc <span class="btn">Xuất thư mục &amp; báo cáo</span>; chọn tất cả hoặc một số luồng.</li>
+    <li>Tích <span class="path">Xuất cả email AI chưa phân tích</span> nếu chưa chấm xong mà vẫn muốn xuất đủ.</li>
+  </ol>
+
+  <h3>Dọn email XÓA — có kiểm soát</h3>
+  <div class="flow">
+    <div class="node"><b>Cho phép</b>Cài đặt › Giữ email › "Cho phép xóa"</div>
+    <div class="arrow">→</div>
+    <div class="node"><b>Dọn email XÓA…</b>xem trước số email, dung lượng</div>
+    <div class="arrow">→</div>
+    <div class="node"><b>Xác nhận 2 lần</b></div>
+    <div class="arrow">→</div>
+    <div class="node out"><b>Xóa bản .eml</b>trong thư mục làm việc</div>
+  </div>
+  <div class="box bad"><b class="lbl">Không bao giờ bị dọn</b>File .pst gốc · email đang <b>giữ pháp lý</b> · email bạn đã chọn GIỮ. Mặc định email XÓA chỉ bị <b>ẩn</b> khỏi tìm kiếm (vẫn còn để đối chiếu) — chỉ dọn được khi bạn bật "Cho phép xóa".</div>
+
+  <h2 style="margin-top:14px">App quyết định GIỮ hay XÓA thế nào?</h2>
+  <p>Với mỗi email, app hỏi lần lượt — câu đầu tiên có câu trả lời sẽ quyết định:</p>
+  <div class="decide">
+    <div class="q"><b>① Bạn đã chọn tay?</b><br>Có → theo lựa chọn của bạn.</div>
+    <div class="arrow">→</div>
+    <div class="q"><b>② Có quy tắc khớp?</b><br>"Luôn giữ" / "Luôn xóa" (theo nhóm, khách hàng, dự án, người gửi, tiêu đề, tệp đính kèm). Trái nhau thì <b>Luôn giữ</b> thắng.</div>
+    <div class="arrow">→</div>
+    <div class="q"><b>③ Điểm AI</b><br>≥ Mức giữ → <span class="tag keep">GIỮ</span><br>&lt; Mức giữ → <span class="tag del">XÓA</span><br>Chưa chấm → <span class="tag keep">GIỮ</span></div>
+  </div>
+  <p class="small muted">Ví dụ: luôn giữ mọi email của khách hàng ABC; luôn xóa bản tin từ news@delta.vn. Quy tắc đặt ở <span class="path">Cài đặt › Giữ email › Quy tắc luôn giữ / luôn xóa</span> và áp ngay, không cần AI.</p>
+</section>
+
+<!-- ============ TRANG 9: CHỨC NĂNG KHÁC (1) ============ -->
+<section class="page">
+  <h2>Các chức năng khác</h2>
+  <p>Sau khi kho đã được xử lý, các trang dưới đây giúp bạn <b>khai thác</b> nó. Mỗi thẻ: mục đích · khi nào dùng · bắt đầu thế nào.</p>
+  <div class="grid2">
+    <div class="fcard"><h3>🔍 Tra cứu</h3><dl>
+      <dt>Mục đích</dt><dd>Tìm lại email, luồng hoặc chữ bên trong tệp đính kèm trong vài giây.</dd>
+      <dt>Khi nào dùng</dt><dd>"Năm ngoái mình gửi khách hàng ABC bản báo giá nào?"</dd>
+      <dt>Bắt đầu</dt><dd>Gõ từ cần tìm (có dấu hay không đều được). Mẹo: <b>"cụm từ"</b> · <b>a OR b</b> · <b>-từ</b> loại trừ · <b>tiền tố*</b>.
+        Lọc theo nhóm, khách hàng, dự án, ngày, người gửi/nhận. Bật <b>Theo ý nghĩa</b> để tìm cả cách diễn đạt khác. Email XÓA bị ẩn trừ khi bật <b>Gồm email XÓA</b>.
+        <span class="btn">Sao chép trích dẫn</span> để hỏi AI đúng email đó.</dd></dl></div>
+
+    <div class="fcard"><h3>💡 Insight</h3><dl>
+      <dt>Mục đích</dt><dd>Lượt AI thứ hai, ghi lại kiến thức của luồng để tra cứu về sau: <b>Vấn đề → Cách xử lý → Kết quả</b>, cùng các mốc (quyết định, cam kết, hạn chót, phí, lập trường, dấu hiệu tranh chấp…) — mỗi mốc dẫn đúng email gốc.</dd>
+      <dt>Khi nào dùng</dt><dd>Sau khi chấm điểm, cho luồng có email GIỮ.</dd>
+      <dt>Bắt đầu</dt><dd>Nhờ AI: <i>"Dùng Mail Vault rút insight cho các luồng đã chấm điểm"</i>. Hoặc bật <b>Rút insight ngay khi chấm điểm</b> (Cài đặt › Giữ email) để AI chỉ đọc mỗi luồng một lần.</dd></dl></div>
+
+    <div class="fcard"><h3>📇 Hồ sơ</h3><dl>
+      <dt>Mục đích</dt><dd>Một bản tóm lược mọi việc với một khách hàng, dự án hoặc mảng dịch vụ: tổng quan, dòng thời gian, đầu mối, vấn đề thường gặp, cách xử lý, rủi ro, việc còn mở — mỗi ý dẫn email gốc.</dd>
+      <dt>Khi nào dùng</dt><dd>Chuẩn bị gặp khách hàng, bàn giao cho đồng nghiệp mới.</dd>
+      <dt>Bắt đầu</dt><dd>Chọn đối tượng, bấm <span class="btn">Sao chép yêu cầu cho AI</span> rồi dán vào công cụ AI. Xuất Markdown/PDF; app giữ các phiên bản cũ.</dd></dl></div>
+
+    <div class="fcard"><h3>⚖️ Bằng chứng</h3><dl>
+      <dt>Mục đích</dt><dd>Giữ email làm bằng chứng khi có tranh chấp, khiếu nại, thanh tra, kiểm toán — email đang giữ không bao giờ bị dọn.</dd>
+      <dt>Khi nào dùng</dt><dd>Ngay khi có dấu hiệu vụ việc, trước mọi việc dọn dẹp.</dd>
+      <dt>Bắt đầu</dt><dd>① <span class="btn">Hồ sơ giữ mới</span> cho vụ việc → ② thêm email/luồng bằng nút <span class="btn">Giữ pháp lý</span> ở Tra cứu hoặc Duyệt thủ công → ③ <span class="btn">Xuất gói bằng chứng</span>: kèm mã SHA-256 từng email, nguồn file .pst và biên bản giao nhận. Chỉ <span class="btn">Ngừng giữ</span> khi vụ việc đã kết thúc.</dd></dl></div>
+  </div>
+</section>
+
+<!-- ============ TRANG 10: CHỨC NĂNG KHÁC (2) — CÀI ĐẶT ============ -->
+<section class="page">
+  <h2>Cài đặt — mỗi thẻ để làm gì</h2>
+  <div class="grid2">
+    <div class="fcard"><h3>⚙️ Chung · Thư mục làm việc</h3><dl>
+      <dt>Mục đích</dt><dd>Nơi app lưu kho .eml, cơ sở dữ liệu, kết quả xuất; tên công ty; ngôn ngữ.</dd>
+      <dt>Đổi thư mục</dt><dd><b>Di chuyển</b> (chép, kiểm tra từng file rồi xóa chỗ cũ) · <b>Sao chép</b> (giữ chỗ cũ) · <b>Chỉ mở</b> (dùng thư mục khác, không chuyển gì). Kết nối AI tự cập nhật theo. Gỡ cài đặt không xóa thư mục này.</dd></dl></div>
+
+    <div class="fcard"><h3>✅ Giữ email</h3><dl>
+      <dt>Mục đích</dt><dd>Mọi thứ quyết định GIỮ/XÓA ở một chỗ.</dd>
+      <dt>Gồm</dt><dd><b>Mức giữ</b> (1–5) · <b>Tiêu chí chấm điểm của AI</b> (viết lại ý nghĩa từng mức, thêm tiêu chí riêng — vd. "email có tờ khai thuế đã nộp luôn được 5 điểm") · <b>Quy tắc luôn giữ / luôn xóa</b> · email XÓA: <b>Ẩn đi</b> (khuyên dùng) hay <b>Cho phép xóa</b> · phạm vi khi giữ pháp lý cả luồng.</dd></dl></div>
+
+    <div class="fcard"><h3>🧭 Mảng dịch vụ</h3><dl>
+      <dt>Mục đích</dt><dd>Các lĩnh vực của công ty (thuế, kiểm toán, M&amp;A, pháp lý…) để lọc tiền lệ và lập hồ sơ theo mảng.</dd>
+      <dt>Bắt đầu</dt><dd>Bấm <span class="btn">Dùng danh sách gợi ý</span> rồi sửa. Mỗi mảng có từ khóa nội dung (vd. thuế, quyết toán, hoàn thuế) và từ khóa thư mục Outlook. Một luồng có thể thuộc nhiều mảng.</dd></dl></div>
+
+    <div class="fcard"><h3>🔌 Kết nối AI</h3><dl>
+      <dt>Mục đích</dt><dd>Nối app với Claude Desktop, Claude Code, Antigravity (xem Bước 3a).</dd>
+      <dt>Thêm</dt><dd><b>Chế độ chỉ đọc</b>: AI chỉ tra cứu, không sửa gì. <b>Bộ skill</b>: kịch bản giúp AI làm đúng từng việc (thiết lập, chấm điểm, tra cứu, hồ sơ, bằng chứng, dọn dẹp) — cài cho Claude Code hoặc xuất gói .zip cho Claude Desktop.</dd></dl></div>
+
+    <div class="fcard"><h3>🛠️ Nâng cao</h3><dl>
+      <dt>Chỉ mục tìm kiếm</dt><dd>Dựng lại khi tìm kiếm thiếu kết quả.</dd>
+      <dt>Nội dung tệp đính kèm</dt><dd>Đọc chữ trong PDF, Word, Excel, PowerPoint để tìm được bên trong tệp (không đọc ảnh scan).</dd>
+      <dt>Tìm theo ý nghĩa</dt><dd>Mô hình đi kèm app, chạy ngay trên máy, không gửi dữ liệu ra ngoài. Bấm <span class="btn">Lập chỉ mục còn thiếu</span> sau khi chấm điểm xong.</dd></dl></div>
+
+    <div class="fcard"><h3>🖥️ Chạy nền</h3><dl>
+      <dt>Mục đích</dt><dd>Để app sẵn sàng cho công cụ AI mà không chiếm màn hình.</dd>
+      <dt>Gồm</dt><dd><b>Mở Mail Vault khi khởi động Windows</b> và thu nhỏ xuống khay hệ thống. Mở app lần hai chỉ gọi cửa sổ đang chạy lên.</dd></dl></div>
+  </div>
+  <div class="box why"><b class="lbl">Để AI tự làm khi bạn rảnh</b>Trong công cụ AI, nói <i>"bắt đầu"</i> hoặc <i>"lên lịch chạy tự động"</i>: skill <b>mailvault-start</b> cho biết hiện trạng kho, đề xuất việc nên làm và có thể lập lịch chấm điểm khi còn hạn mức. Chạy tự động mặc định tắt.</div>
+</section>
+
+<!-- ============ TRANG 11: FAQ + THUẬT NGỮ ============ -->
+<section class="page">
+  <h2>Câu hỏi thường gặp</h2>
+  <table>
+    <tr><th style="width:36%">Câu hỏi</th><th>Trả lời</th></tr>
+    <tr><td>App có sửa hay xóa file .pst của tôi không?</td><td>Không. File nguồn chỉ được mở để đọc. Mọi thay đổi chỉ diễn ra trong thư mục làm việc.</td></tr>
+    <tr><td>Email của tôi có bị gửi ra ngoài không?</td><td>App không gọi dịch vụ AI nào. Chỉ công cụ AI bạn tự dùng đọc email qua kết nối cục bộ, khi bạn yêu cầu. Tìm theo ý nghĩa chạy hoàn toàn trên máy.</td></tr>
+    <tr><td>Quét bị dừng giữa chừng thì sao?</td><td>Bấm Quét lại — app tiếp tục từ chỗ đã dừng, không nạp trùng.</td></tr>
+    <tr><td>Tôi sửa quy tắc phân nhóm, có phải quét lại không?</td><td>Không. Bấm <span class="btn">Phân nhóm lại</span> ở trang Nhập dữ liệu.</td></tr>
+    <tr><td>AI chấm sai một email quan trọng?</td><td>Bấm nhãn GIỮ/XÓA của email đó ở Duyệt thủ công. Lựa chọn tay luôn thắng AI và quy tắc.</td></tr>
+    <tr><td>Tôi lỡ đặt Mức giữ quá cao?</td><td>Đổi lại bất cứ lúc nào; app áp lại ngay, không cần AI chấm lại. Chưa dọn thì chưa mất gì.</td></tr>
+    <tr><td>Có email mới, phải làm lại từ đầu?</td><td>Không. Thêm/quét file mới; chỉ email mới được nạp, và chỉ phần mới của luồng được gửi cho AI.</td></tr>
+    <tr><td>Gỡ cài đặt có mất dữ liệu không?</td><td>Không. Thư mục làm việc và thiết lập được giữ; cài lại app sẽ dùng lại.</td></tr>
+  </table>
+
+  <h2 style="margin-top:14px">Thuật ngữ</h2>
+  <table>
+    <tr><th style="width:22%">Từ</th><th>Nghĩa</th></tr>
+    <tr><td><b>Luồng</b></td><td>Chuỗi email trả lời/chuyển tiếp nhau về cùng một việc (thread).</td></tr>
+    <tr><td><b>Nhóm</b></td><td>Ngăn xếp luồng: Khách hàng, Dự án hoặc Nội bộ, kèm tên khách hàng/dự án/chủ đề.</td></tr>
+    <tr><td><b>GIỮ / XÓA</b></td><td>Quyết định cho từng email. XÓA chỉ là nhãn — email chỉ bị xóa bản sao khi bạn dọn.</td></tr>
+    <tr><td><b>Mức giữ</b></td><td>Điểm tối thiểu (1–5) để email được GIỮ. Mặc định 3.</td></tr>
+    <tr><td><b>Quy tắc luôn giữ / luôn xóa</b></td><td>Điều kiện app tự áp, không cần AI; "Luôn giữ" thắng khi trái nhau.</td></tr>
+    <tr><td><b>Insight</b></td><td>Kiến thức rút từ luồng: vấn đề, cách xử lý, kết quả, các mốc có dẫn email.</td></tr>
+    <tr><td><b>Giữ pháp lý</b></td><td>Khóa email cho một vụ việc; không bao giờ bị dọn cho đến khi ngừng giữ.</td></tr>
+    <tr><td><b>Thư mục làm việc</b></td><td>Nơi app lưu kho .eml, cơ sở dữ liệu, kết quả xuất và nhật ký.</td></tr>
+    <tr><td><b>MCP</b></td><td>Cách công cụ AI (Claude, Antigravity) kết nối với app trên máy của bạn để đọc và ghi kết quả.</td></tr>
+  </table>
+  <div class="box ok" style="margin-top:10px"><b class="lbl">Cần thêm trợ giúp?</b>Bấm nút <b>?</b> ở góc mỗi trang trong app, hoặc hỏi công cụ AI: <i>"Mail Vault: giờ tôi nên làm gì?"</i></div>
+</section>
+
+</body>
+</html>

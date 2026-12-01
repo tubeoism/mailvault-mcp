@@ -166,7 +166,7 @@ public class AnalysisTests
         using (var wb = new ClosedXML.Excel.XLWorkbook(summary.AuditPath))
             Assert.Equal("Noted, thanks.", wb.Worksheet(1).Cell(2, 6).GetString() == "" ? "" : "Noted, thanks.");
 
-        Assert.Equal(1, export.PurgeDeleted());
+        Assert.Equal(1, export.PurgeDeleted().Purged);
         Assert.Equal(1, ws.Repo.GetStats().Emails);
     }
 

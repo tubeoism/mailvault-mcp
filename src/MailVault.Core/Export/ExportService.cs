@@ -17,6 +17,9 @@ public sealed record ExportOptions(string OutputRoot, bool ExtractAttachments = 
 
 public sealed record ExportSummary(int Threads, int KeptEmails, int DeletedEmails, int PendingEmails, string CatalogPath, string AuditPath, string OutputRoot);
 
+/// <summary>Outcome of a purge: emails removed, and emails whose .eml could not be deleted (left as they were, retried next time).</summary>
+public sealed record PurgeResult(int Purged, int Failed);
+
 /// <summary>Stage 4: curated folder export, Email_Catalog.xlsx and Disposition_Audit_Log.xlsx, plus workspace purge.</summary>
 public sealed partial class ExportService(Repository repo, Workspace workspace)
 {
@@ -175,7 +178,7 @@ public sealed partial class ExportService(Repository repo, Workspace workspace)
         try
         {
             using var stream = File.OpenRead(emlPath);
-            var msg = MimeMessage.Load(stream);
+            var msg = MimeMessage.Load(stream, persistent: true);   // attachments are decoded straight from the file
             foreach (var part in msg.Attachments)
             {
                 Directory.CreateDirectory(targetDir);
@@ -183,14 +186,16 @@ public sealed partial class ExportService(Repository repo, Workspace workspace)
                 {
                     var name = Sanitize(mp.FileName ?? "attachment", 80, keepExtension: true);
                     var path = UniquePath(Path.Combine(targetDir, name));
-                    using var fs = File.Create(path);
-                    mp.Content?.DecodeTo(fs);
+                    using (var fs = File.Create(path))
+                        mp.Content?.DecodeTo(fs);
+                    MarkFromInternet(path);
                 }
                 else if (part is MessagePart msgPart && msgPart.Message is not null)
                 {
                     var path = UniquePath(Path.Combine(targetDir, Sanitize(msgPart.Message.Subject ?? "message", 60) + ".eml"));
-                    using var fs = File.Create(path);
-                    msgPart.Message.WriteTo(fs);
+                    using (var fs = File.Create(path))
+                        msgPart.Message.WriteTo(fs);
+                    MarkFromInternet(path);
                 }
             }
         }
@@ -288,25 +293,43 @@ public sealed partial class ExportService(Repository repo, Workspace workspace)
     /// Removes the workspace copies (.eml) of emails whose effective disposition is DELETE. Only ever touches files
     /// inside the workspace store; the source .pst files are never modified.
     /// </summary>
-    public int PurgeDeleted()
+    /// <param name="only">When given, purge at most these emails (the set the user approved in a preview). Every email is
+    /// re-checked in the purge transaction, so one that is no longer DELETE or came under a legal hold since is skipped.</param>
+    public PurgeResult PurgeDeleted(IReadOnlyCollection<long>? only = null)
     {
         using var perfScope = Diagnostics.Perf.Measure("ExportService.PurgeDeleted");
         if (!Setup.WorkspaceSettings.GetBool(repo, Setup.WorkspaceSettings.PurgeEnabled))
             throw new InvalidOperationException("Purge is disabled by the retention policy (retention.purge_enabled=false): DELETE emails stay in the store as a cold tier.");
-        var items = repo.GetDeletedEmails();
-        if (items.Count == 0) return 0;
+        var ids = repo.GetDeletedEmails().Select(i => i.Id);
+        if (only is not null) ids = ids.Where(new HashSet<long>(only).Contains);
+        var todo = ids.ToList();
+        if (todo.Count == 0) return new PurgeResult(0, 0);
         repo.Db.Backup("before-purge");          // the decisions behind a purge can always be restored
         var store = workspace.StoreRoot;
-        foreach (var (_, path) in items)
+        int purged = 0, failed = 0;
+        foreach (var batch in todo.Chunk(PurgeBatchSize))
         {
-            if (path is null) continue;
-            var full = workspace.Resolve(path);
-            if (!WorkspaceGuard.IsInside(full, store)) continue;
-            try { if (File.Exists(full)) File.Delete(full); }
-            catch (IOException) { }
+            var (p, f) = repo.PurgeBatch(batch, path => DeleteStoreFile(path, store));
+            purged += p;
+            failed += f;
         }
-        repo.MarkPurged(items.Select(i => i.Id));
-        return items.Count;
+        return new PurgeResult(purged, failed);
+    }
+
+    internal const int PurgeBatchSize = 500;
+
+    /// <summary>True when the .eml is gone afterwards (deleted now or already missing). Never deletes outside the store.</summary>
+    private bool DeleteStoreFile(string? path, string store)
+    {
+        if (path is null) return true;
+        var full = workspace.Resolve(path);
+        if (!WorkspaceGuard.IsInside(full, store)) return false;
+        try
+        {
+            if (File.Exists(full)) File.Delete(full);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 
     // ------------------------------------------------------------------ helpers
@@ -316,10 +339,24 @@ public sealed partial class ExportService(Repository repo, Workspace workspace)
     [GeneratedRegex(@"\s+")]
     private static partial Regex Spaces();
 
+    [GeneratedRegex(@"^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(\.|$)", RegexOptions.IgnoreCase)]
+    private static partial Regex ReservedName();
+
+    /// <summary>
+    /// Marks a file taken from an email as downloaded from the Internet (Mark of the Web, NTFS stream Zone.Identifier), so
+    /// Windows and Office warn before running or editing it — the same protection the attachment had in Outlook.
+    /// </summary>
+    internal static void MarkFromInternet(string path)
+    {
+        try { File.WriteAllText(path + ":Zone.Identifier", "[ZoneTransfer]\r\nZoneId=3\r\n"); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException) { }   // e.g. FAT/exFAT
+    }
+
     internal static string Sanitize(string? s, int max, bool keepExtension = false)
     {
         var t = Spaces().Replace(InvalidChars().Replace(Text.TextNormalizer.Nfc(s), " "), " ").Trim().Trim('.');
         if (t.Length == 0) t = "_";
+        if (ReservedName().IsMatch(t)) t = "_" + t;   // CON, NUL, COM1… open a device instead of a file on Windows
         if (t.Length <= max) return t;
         if (keepExtension)
         {

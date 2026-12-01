@@ -73,6 +73,7 @@ public sealed partial class SearchViewModel : ObservableObject
     [ObservableProperty] public partial bool UseMeaning { get; set; } = true;
     [ObservableProperty] public partial bool SemanticReady { get; set; }
     [ObservableProperty] public partial string SemanticText { get; set; } = "";
+    [ObservableProperty] public partial string? SemanticModelTip { get; set; }
     [ObservableProperty] public partial int SemanticPending { get; set; }
     /// <summary>Threads entirely DELETE without a vector (embedded only on request).</summary>
     [ObservableProperty] public partial int SemanticColdPending { get; set; }
@@ -169,10 +170,13 @@ public sealed partial class SearchViewModel : ObservableObject
         SemanticReady = sp.ModelReady;
         SemanticPending = sp.Pending;
         SemanticColdPending = sp.ColdPending;
+        // Short and in the user's terms; the model name is a tooltip. Only threads that CAN still be indexed are mentioned
+        // (ColdPending): purged threads have no text left, so offering to index them would be a promise the button cannot keep.
         SemanticText = !sp.ModelReady
             ? Loc.T("Search.SemanticOff")
-            : Loc.F("Search.SemanticOn", sp.Embedded, sp.Eligible, sp.Model)
-              + (sp.Skipped > 0 ? " " + Loc.F("Search.SemanticSkipped", sp.Skipped, sp.TotalThreads) : "");
+            : Loc.F("Search.SemanticOn", sp.Embedded, sp.Eligible)
+              + (sp.ColdPending > 0 ? " " + Loc.F("Search.SemanticSkipped", sp.ColdPending) : "");
+        SemanticModelTip = sp.Model is null ? null : Loc.F("Search.SemanticModel", sp.Model);
         OnPropertyChanged(nameof(CanEmbed));
         OnPropertyChanged(nameof(CanEmbedAll));
         OnPropertyChanged(nameof(EmbedAllText));

@@ -70,8 +70,13 @@ public sealed class ThemeService : IDisposable
 
     private void OnSystemPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
     {
-        if (Mode == ThemeMode.System && e.Category == UserPreferenceCategory.General)
-            Application.Current?.Dispatcher.Invoke(() => Apply(ThemeMode.System));
+        if (Mode != ThemeMode.System || e.Category != UserPreferenceCategory.General) return;
+        // Raised by Windows for many unrelated changes (wallpaper, unlock, display): a failure here must never reach the user.
+        Application.Current?.Dispatcher.Invoke(() =>
+        {
+            try { Apply(ThemeMode.System); }
+            catch (Exception ex) { App.LogError("theme", ex); }
+        });
     }
 
     internal static bool IsWindowsDark()
@@ -97,7 +102,6 @@ public static class ScoreBrushes
     public static SolidColorBrush Mid { get; } = new();
     public static SolidColorBrush Low { get; } = new();
     public static SolidColorBrush None { get; } = new();
-    public static SolidColorBrush Foreground { get; } = new();
 
     /// <summary>Copies the score colours of the active palette (<c>App.Brush.Score.*</c>).</summary>
     public static void Apply(ResourceDictionary palette)
@@ -106,11 +110,13 @@ public static class ScoreBrushes
         Set(Mid, palette, "Mid");
         Set(Low, palette, "Low");
         Set(None, palette, "None");
-        Set(Foreground, palette, "Foreground");
     }
 
     private static void Set(SolidColorBrush target, ResourceDictionary palette, string name)
     {
+        // A brush WPF froze (e.g. used as a StaticResource inside a template) cannot change colour: keep the old one rather
+        // than fail. Text on badges uses the palette brush App.Brush.Score.Foreground through DynamicResource.
+        if (target.IsFrozen) return;
         if (palette["App.Brush.Score." + name] is SolidColorBrush b) target.Color = b.Color;
     }
 }

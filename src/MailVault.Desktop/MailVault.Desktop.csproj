@@ -3,6 +3,8 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
+    <!-- only for the notification-area icon (NotifyIcon); its namespaces are not imported globally -->
+    <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>MailVault.Desktop</RootNamespace>
     <AssemblyName>mailvault</AssemblyName>
     <!-- Rendered from assets\icon\mailvault.svg by installer\Build-Icon.ps1 -->
@@ -17,8 +19,11 @@
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" />
     <PackageReference Include="MaterialDesignThemes" />
-    <PackageReference Include="H.NotifyIcon.Wpf" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
   </ItemGroup>
   <ItemGroup>
     <!-- Tray icon (Settings: keep running in the notification area) -->

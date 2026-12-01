@@ -98,10 +98,10 @@ public sealed class SemanticService(Repository repo, IEmbeddingProvider? provide
     private const string Live = "EXISTS (SELECT 1 FROM emails e INDEXED BY ix_emails_stats WHERE e.purged = 0 AND e.thread_id = t.id)";
 
     // Live threads that are not entirely in the cold tier (every assessed email DELETE).
-    private const string Eligible = Live + """
+    private const string Eligible = Live + $"""
 
         AND NOT (EXISTS (SELECT 1 FROM assessments x WHERE x.thread_id = t.id)
-                 AND NOT EXISTS (SELECT 1 FROM assessments x WHERE x.thread_id = t.id AND COALESCE(x.override_disposition, x.rule_disposition, x.ai_disposition) = 0))
+                 AND NOT EXISTS (SELECT 1 FROM assessments x WHERE x.thread_id = t.id AND {SqlText.FinalX} = 0))
         """;
 
     public SemanticProgress Progress()

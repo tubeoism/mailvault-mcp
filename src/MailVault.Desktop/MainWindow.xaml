@@ -128,7 +128,7 @@
             <Grid>
                 <views:OverviewView DataContext="{Binding Overview}" Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource IndexToVis}, ConverterParameter=0}" />
                 <views:IngestView DataContext="{Binding Ingest}" Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource IndexToVis}, ConverterParameter=1}" />
-                <views:SourceRulesView DataContext="{Binding Sources}" Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource IndexToVis}, ConverterParameter=2}" />
+                <views:SourceRulesView DataContext="{Binding Rules}" Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource IndexToVis}, ConverterParameter=2}" />
                 <views:ReviewView DataContext="{Binding Review}" Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource IndexToVis}, ConverterParameter=3}" />
                 <views:ExportView DataContext="{Binding Export}" Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource IndexToVis}, ConverterParameter=4}" />
                 <views:SearchView DataContext="{Binding Search}" Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource IndexToVis}, ConverterParameter=5}" />

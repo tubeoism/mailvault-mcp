@@ -33,7 +33,7 @@ public sealed record InsightClaimedThread(long ThreadId, string Group, string En
 
 public sealed record InsightClaim(string Instructions, IReadOnlyList<InsightClaimedThread> Threads, int Remaining);
 
-public sealed record InsightProgress(int Eligible, int Done, int Pending, int Leased, int Failed);
+public sealed record InsightProgress(int Eligible, int Done, int Pending, int Leased);
 
 public sealed class InsightValidationException(string message) : Exception(message);
 
@@ -52,15 +52,15 @@ public sealed class InsightService(Repository repo)
     public static readonly IReadOnlyList<string> FactKinds =
         ["decision", "commitment", "deadline", "fee", "position", "dispute_signal", "legal_ref", "deliverable"];
 
-    private const string NeedsInsight = """
+    private const string NeedsInsight = $"""
         t.analysis_status = 2
-        AND EXISTS (SELECT 1 FROM assessments a WHERE a.thread_id = t.id AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition) = 0)
+        AND EXISTS (SELECT 1 FROM assessments a WHERE a.thread_id = t.id AND {SqlText.FinalA} = 0)
         AND NOT EXISTS (SELECT 1 FROM thread_insights i WHERE i.thread_id = t.id AND i.version = @version AND i.insight_utc >= COALESCE(t.analyzed_utc, ''))
         """;
 
-    private const string Eligible = """
+    private const string Eligible = $"""
         t.analysis_status = 2
-        AND EXISTS (SELECT 1 FROM assessments a WHERE a.thread_id = t.id AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition) = 0)
+        AND EXISTS (SELECT 1 FROM assessments a WHERE a.thread_id = t.id AND {SqlText.FinalA} = 0)
         """;
 
     public InsightProgress Progress()
@@ -72,8 +72,7 @@ public sealed class InsightService(Repository repo)
             c.ExecuteScalar<int>($"SELECT COUNT(*) FROM threads t WHERE {Eligible}", p),
             c.ExecuteScalar<int>($"SELECT COUNT(*) FROM threads t WHERE {Eligible} AND NOT ({NeedsInsight})", p),
             c.ExecuteScalar<int>($"SELECT COUNT(*) FROM threads t WHERE {NeedsInsight}", p),
-            c.ExecuteScalar<int>($"SELECT COUNT(*) FROM threads t WHERE {NeedsInsight} AND t.insight_status = 1 AND t.insight_lease_until > @now", p),
-            c.ExecuteScalar<int>($"SELECT COUNT(*) FROM threads t WHERE {NeedsInsight} AND t.insight_status = 3", p));
+            c.ExecuteScalar<int>($"SELECT COUNT(*) FROM threads t WHERE {NeedsInsight} AND t.insight_status = 1 AND t.insight_lease_until > @now", p));
     }
 
     public string Instructions(IReadOnlyList<string> serviceLines, string language) => $$"""
@@ -132,14 +131,14 @@ public sealed class InsightService(Repository repo)
         var p = new DynamicParameters(new { version = Version, now, until = now + Lease, owner, count });
         var filter = "";
         if (AgentBridge.ParseGroup(group) is { } g) { filter += " AND t.\"group\" = @g"; p.Add("g", (int)g); }
-        if (!string.IsNullOrWhiteSpace(client)) { filter += " AND t.client_name LIKE @client"; p.Add("client", "%" + client.Trim() + "%"); }
+        if (!string.IsNullOrWhiteSpace(client)) { filter += " AND t.client_name LIKE @client ESCAPE '!'"; p.Add("client", Data.SqlText.Contains(client)); }
         List<long> ids;
         using (var c = repo.Db.Open())
         using (var tx = c.BeginTransaction())
         {
             ids = c.Query<long>($"""
                 SELECT t.id FROM threads t
-                WHERE {NeedsInsight} AND t.insight_status <> 3 AND NOT (t.insight_status = 1 AND t.insight_lease_until > @now) {filter}
+                WHERE {NeedsInsight} AND NOT (t.insight_status = 1 AND t.insight_lease_until > @now) {filter}
                 ORDER BY CASE t."group" WHEN 3 THEN 1 ELSE 0 END, t.last_sent_utc DESC LIMIT @count
                 """, p, tx).ToList();
             c.Execute("UPDATE threads SET insight_status = 1, insight_lease_until = @until, insight_lease_owner = @owner WHERE id = @id",
@@ -174,7 +173,7 @@ public sealed class InsightService(Repository repo)
         Dictionary<long, (int? Score, int? Disp)> scores;
         using (var c = repo.Db.Open())
             scores = c.Query<(long Id, int? Score, int? Disp)>(
-                "SELECT email_id, retention_score, COALESCE(override_disposition, rule_disposition, ai_disposition) FROM assessments WHERE thread_id=@threadId", new { threadId })
+                $"SELECT email_id, retention_score, {SqlText.Final} FROM assessments WHERE thread_id=@threadId", new { threadId })
                 .ToDictionary(x => x.Id, x => (x.Score, x.Disp));
         List<(long EmailId, string FileName, string Text)> excerpts;
         using (var c = repo.Db.Open())

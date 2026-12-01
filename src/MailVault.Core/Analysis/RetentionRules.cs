@@ -48,7 +48,19 @@ public static class RetentionRules
         public string? ProjectName { get; set; }
         public int? RuleDisposition { get; set; }
         public long? RuleId { get; set; }
+        public int? OverrideDisposition { get; set; }
+        public int AiDisposition { get; set; }
     }
+
+    /// <summary>Every assessed email with what the rules look at (optionally <paramref name="where"/> on a/e/t).</summary>
+    private static string TargetsSql(string where) => $"""
+        SELECT a.email_id AS EmailId, a.thread_id AS ThreadId, a.source AS Source, e.sender_address AS SenderAddress, e.subject AS Subject,
+               e.attachment_names AS AttachmentNames, e.attachment_count AS AttachmentCount, t."group" AS "Group",
+               t.client_name AS ClientName, t.project_name AS ProjectName, a.rule_disposition AS RuleDisposition, a.rule_id AS RuleId,
+               a.override_disposition AS OverrideDisposition, a.ai_disposition AS AiDisposition
+        FROM assessments a JOIN emails e ON e.id = a.email_id JOIN threads t ON t.id = a.thread_id
+        {where}
+        """;
 
     public static IReadOnlyList<RetentionRule> List(Repository repo)
     {
@@ -59,8 +71,8 @@ public static class RetentionRules
             .ToList();
     }
 
-    /// <summary>Validates and stores a rule, re-applies all rules and audits; returns the new rule.</summary>
-    public static RetentionRule Add(Repository repo, Disposition action, string kind, string? value, string? note)
+    /// <summary>Checks and normalises a rule's kind and value (throws <see cref="ArgumentException"/> when invalid).</summary>
+    public static (string Kind, string Value) Normalize(string? kind, string? value)
     {
         var k = (kind ?? "").Trim().ToLowerInvariant();
         if (!Kinds.Contains(k)) throw new ArgumentException($"kind must be one of: {string.Join(", ", Kinds)}.");
@@ -72,13 +84,47 @@ public static class RetentionRules
         }
         else if (k != "attachment" && v.Length == 0) throw new ArgumentException($"A {k} rule needs a value.");
         if (v.Length > 200) throw new ArgumentException("value is longer than 200 characters.");
+        return (k, v);
+    }
+
+    /// <summary>
+    /// What adding a rule would change, without storing it: how many assessed emails it matches and how many of those would
+    /// end with another decision than today (manual choices still win; an "always keep" rule beats "always delete").
+    /// </summary>
+    public static (int Matching, int Changing) Preview(Repository repo, Disposition action, string kind, string? value)
+    {
+        var (k, v) = Normalize(kind, value);
+        var draft = new RetentionRule(-1, action, k, v, null, DateTime.UtcNow);
+        var rules = List(repo).Append(draft).ToList();
+        using var c = repo.Db.Open();
+        int matching = 0, changing = 0;
+        foreach (var t in c.Query<Target>(TargetsSql(""), buffered: false))
+        {
+            if (!Matches(draft, t)) continue;
+            matching++;
+            if (t.OverrideDisposition is not null) continue;
+            var now = t.RuleDisposition ?? t.AiDisposition;
+            var after = (int?)Decide(rules, t)?.Action ?? t.AiDisposition;
+            if (now != after) changing++;
+        }
+        return (matching, changing);
+    }
+
+    /// <summary>Validates and stores a rule, re-applies all rules and audits; returns the new rule.</summary>
+    public static RetentionRule Add(Repository repo, Disposition action, string kind, string? value, string? note)
+    {
+        var (k, v) = Normalize(kind, value);
         long id;
         using (var c = repo.Db.Open())
         {
+            // the same rule twice is the rule once (unique index ux_retention_rules)
+            if (c.ExecuteScalar<long?>("SELECT id FROM retention_rules WHERE action=@action AND kind=@k AND lower(value)=lower(@v)",
+                    new { action = (int)action, k, v }) is { } existing)
+                return List(repo).First(r => r.Id == existing);
             id = c.ExecuteScalar<long>("""
                 INSERT INTO retention_rules(action, kind, value, note, created_utc) VALUES(@action, @k, @v, @note, @now);
                 SELECT last_insert_rowid();
-                """, new { action = (int)action, k, v, note = string.IsNullOrWhiteSpace(note) ? null : note.Trim(), now = DateTime.UtcNow.ToString("O") });
+                """, new { action = (int)action, k, v, note = string.IsNullOrWhiteSpace(note) ? null : note.Trim(), now = DateTime.UtcNow });
         }
         repo.RecordAudit("retention_rule.add", "retention_rule", id.ToString(CultureInfo.InvariantCulture),
             $"{(action == Disposition.Keep ? "always keep" : "always delete")} {k}={v}");
@@ -110,13 +156,7 @@ public static class RetentionRules
         using (var c = repo.Db.Open())
         {
             var where = threadIds.Length > 0 ? "WHERE a.thread_id IN @threadIds" : "";
-            var targets = c.Query<Target>($"""
-                SELECT a.email_id AS EmailId, a.thread_id AS ThreadId, a.source AS Source, e.sender_address AS SenderAddress, e.subject AS Subject,
-                       e.attachment_names AS AttachmentNames, e.attachment_count AS AttachmentCount, t."group" AS "Group",
-                       t.client_name AS ClientName, t.project_name AS ProjectName, a.rule_disposition AS RuleDisposition, a.rule_id AS RuleId
-                FROM assessments a JOIN emails e ON e.id = a.email_id JOIN threads t ON t.id = a.thread_id
-                {where}
-                """, new { threadIds }).ToList();
+            var targets = c.Query<Target>(TargetsSql(where), new { threadIds }).ToList();
             var changes = new List<object>();
             var undecided = new List<Target>();
             foreach (var t in targets)
@@ -179,7 +219,7 @@ public static class RetentionRules
             """, decided.Select(x => new
             {
                 x.t.EmailId, x.t.ThreadId, rid = x.rule!.Id, now,
-                rationale = $"Quy tắc lưu trữ #{x.rule.Id} (luôn xoá {x.rule.Kind}: {x.rule.Value}) — không gửi AI chấm.",
+                rationale = $"Quy tắc lưu trữ #{x.rule.Id} (luôn xóa {x.rule.Kind}: {x.rule.Value}) — không gửi AI chấm.",
             }), tx);
         c.Execute("""
             UPDATE threads SET analysis_status = 2, lease_until_utc = NULL, lease_owner = NULL

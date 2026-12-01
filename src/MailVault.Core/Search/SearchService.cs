@@ -5,7 +5,6 @@ using MailVault.Core.Domain;
 
 namespace MailVault.Core.Search;
 
-public enum SearchScope { Emails, Threads }
 
 public enum SearchSort { Relevance, Newest, Oldest }
 
@@ -128,7 +127,7 @@ public sealed class SearchService(Repository repo)
         var rows = c.Query<EmailRow>($"""
             SELECT e.id, e.thread_id, e.sent_utc AS sent, e.sender_name, e.sender_address, e.subject, e.attachment_count,
                    snippet(email_fts, -1, {Hl}) AS snippet, t."group" AS grp, t.client_name AS client, t.project_name AS project,
-                   t.internal_topic AS topic, a.retention_score AS score, COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition) AS disp
+                   t.internal_topic AS topic, a.retention_score AS score, {SqlText.FinalA} AS disp
             {from} WHERE email_fts MATCH @q AND email_fts.rowid IN @ids
             """, new { q = fts, ids = page }).ToDictionary(r => r.Id);
         var items = page.Where(rows.ContainsKey).Select(id => rows[id].ToHit()).ToList();
@@ -219,10 +218,10 @@ public sealed class SearchService(Repository repo)
         var total = c.ExecuteScalar<int>($"SELECT COUNT(*) {from} WHERE {where}", p);
         var page = c.Query<long>($"SELECT e.id {from} WHERE {where} ORDER BY {order} LIMIT @limit OFFSET @offset", p).ToList();
         if (page.Count == 0) return new SearchPage<EmailSearchHit>("", total, Math.Max(0, offset), [], IndexComplete);
-        var rows = c.Query<EmailRow>("""
+        var rows = c.Query<EmailRow>($"""
             SELECT e.id, e.thread_id, e.sent_utc AS sent, e.sender_name, e.sender_address, e.subject, e.attachment_count,
                    substr(e.body_delta, 1, 240) AS snippet, t."group" AS grp, t.client_name AS client, t.project_name AS project,
-                   t.internal_topic AS topic, a.retention_score AS score, COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition) AS disp
+                   t.internal_topic AS topic, a.retention_score AS score, {SqlText.FinalA} AS disp
             FROM emails e LEFT JOIN threads t ON t.id = e.thread_id LEFT JOIN assessments a ON a.email_id = e.id
             WHERE e.id IN @ids
             """, new { ids = page }).ToDictionary(r => r.Id);
@@ -332,10 +331,10 @@ public sealed class SearchService(Repository repo)
     {
         var p = new DynamicParameters();
         var w = new List<string> { "e.purged = 0" };
-        if (!f.IncludeCold) w.Add("(a.email_id IS NULL OR COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition) <> 1)");
+        if (!f.IncludeCold) w.Add($"(a.email_id IS NULL OR {SqlText.FinalA} <> 1)");
         if (f.Group is { } g) { w.Add("t.\"group\" = @g"); p.Add("g", (int)g); }
-        if (!string.IsNullOrWhiteSpace(f.Client)) { w.Add("t.client_name LIKE @client"); p.Add("client", Like(f.Client)); }
-        if (!string.IsNullOrWhiteSpace(f.Project)) { w.Add("t.project_name LIKE @project"); p.Add("project", Like(f.Project)); }
+        if (!string.IsNullOrWhiteSpace(f.Client)) { w.Add("t.client_name LIKE @client ESCAPE '!'"); p.Add("client", Like(f.Client)); }
+        if (!string.IsNullOrWhiteSpace(f.Project)) { w.Add("t.project_name LIKE @project ESCAPE '!'"); p.Add("project", Like(f.Project)); }
         LabelFilters(f, w, p);
         if (f.From is { } from) { w.Add("e.sent_utc >= @from"); p.Add("from", from); }
         if (f.To is { } to) { w.Add("e.sent_utc < @to"); p.Add("to", to.AddDays(1)); }
@@ -402,24 +401,15 @@ public sealed class SearchService(Repository repo)
 
     private static string ThreadFilters(SearchFilters f, DynamicParameters p)
     {
-        var w = new List<string> { "1 = 1" };
-        if (f.Group is { } g) { w.Add("t.\"group\" = @g"); p.Add("g", (int)g); }
-        if (!string.IsNullOrWhiteSpace(f.Client)) { w.Add("t.client_name LIKE @client"); p.Add("client", Like(f.Client)); }
-        if (!string.IsNullOrWhiteSpace(f.Project)) { w.Add("t.project_name LIKE @project"); p.Add("project", Like(f.Project)); }
-        LabelFilters(f, w, p);
+        var w = new ThreadWhere(p).Group(f.Group).ClientContains(f.Client).ProjectContains(f.Project)
+            .Clients(f.Clients, f.ClientUnlabeled).Projects(f.Projects, f.ProjectUnlabeled).Period(f.From, f.To);
         if (f.HasPeople)
             w.Add($"EXISTS (SELECT 1 FROM emails pt INDEXED BY ix_emails_people WHERE pt.purged = 0 AND pt.thread_id = t.id AND {PeopleWhere(f, p, "pt")})");
-        if (f.From is { } from) { w.Add("t.last_sent_utc >= @tfrom"); p.Add("tfrom", from); }
-        if (f.To is { } to) { w.Add("t.first_sent_utc < @tto"); p.Add("tto", to.AddDays(1)); }
-        if (!f.IncludeCold)
-            w.Add("""
-                NOT (EXISTS (SELECT 1 FROM assessments x WHERE x.thread_id = t.id)
-                     AND NOT EXISTS (SELECT 1 FROM assessments x WHERE x.thread_id = t.id AND COALESCE(x.override_disposition, x.rule_disposition, x.ai_disposition) = 0))
-                """);
-        return string.Join(" AND ", w);
+        if (!f.IncludeCold) w.NotColdOnly();
+        return w.Sql;
     }
 
-    private static string Like(string s) => "%" + s.Trim() + "%";
+    private static string Like(string s) => Data.SqlText.Contains(s);
 
     internal static string GroupText(int g) => ((ThreadGroup)g).ToString().ToUpperInvariant();
 
@@ -464,9 +454,4 @@ public sealed class SearchService(Repository repo)
         public bool Analysed { get; set; }
     }
 
-    public static DateTime? ParseDay(string? s) =>
-        string.IsNullOrWhiteSpace(s) ? null
-        : DateTime.TryParseExact(s.Trim(), ["yyyy-MM-dd", "yyyy-MM", "yyyy"], CultureInfo.InvariantCulture,
-            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var d)
-            ? DateTime.SpecifyKind(d, DateTimeKind.Utc) : throw new ArgumentException($"Date '{s}' must be yyyy-MM-dd, yyyy-MM or yyyy.");
 }

@@ -1,10 +1,10 @@
 # Mail Vault → "Email Knowledge Vault": thiết kế tổng thể & lộ trình
 
-> Trạng thái: **GĐ0–GĐ5 đã triển khai** · Ngày: 2026-11-27 · Áp dụng từ v0.3.x. Tài liệu sống — cập nhật khi từng giai đoạn được triển khai.
+> Trạng thái: **GĐ0–GĐ5 đã triển khai** (xem mục 7) · Cập nhật: 2026-12-01. Giữ lại làm hồ sơ quyết định thiết kế.
 >
 > Ghi chú triển khai GĐ0 (khác bản đề xuất):
 > - Không thêm migration M8: trạng thái thiết lập được **suy ra từ dữ liệu** (nguồn đã quét, quy tắc, tiến độ phân tích) để
->   không bao giờ lệch thực tế; chỉ các quyết định (projects, threshold, retention) lưu ở bảng `settings` khoá `setup.ack.<bước>`.
+>   không bao giờ lệch thực tế; chỉ các quyết định (projects, threshold, retention) lưu ở bảng `settings` khóa `setup.ack.<bước>`.
 > - Setting của workspace hiện có: `firm.name`, `firm.language`, `ai.threshold`, `retention.purge_enabled`. Toolset và chế độ
 >   chỉ đọc là tham số khởi động máy chủ MCP (`--toolsets`, `--read-only`), lưu ở cấu hình app/công cụ AI, không ở DB.
 > - Mặc định `retention.purge_enabled=true` để không đổi hành vi cũ; onboarding khuyến nghị chuyển sang tầng lạnh.
@@ -50,10 +50,10 @@
 > - Migration v12: `embeddings` (kind, ref_id, model, content_hash, vector 8-bit + scale). Hiện chỉ nhúng **luồng** (không
 >   nhúng từng email/tệp đính kèm) để giới hạn chi phí; văn bản đại diện ưu tiên insight → tóm tắt AI → vài email đầu.
 > - Mô hình: ONNX Runtime (MIT) + tokenizer Unigram tự viết đọc `tokenizer.json` (không thêm thư viện tokenizer); tiền tố
->   `query:`/`passage:` cho mô hình họ e5; mean pooling + chuẩn hoá L2.
+>   `query:`/`passage:` cho mô hình họ e5; mean pooling + chuẩn hóa L2.
 > - Tìm vector bằng duyệt toàn bộ trong bộ nhớ (≈400 byte/luồng), nạp lại khi bảng `embeddings` đổi.
-> - Gộp từ khoá + ý nghĩa bằng RRF (k=60) cho `search` scope threads (`mode` auto/keyword/semantic/hybrid) và `find_precedents`.
-> - Người dùng tự tải mô hình (app không tải file từ internet).
+> - Gộp từ khóa + ý nghĩa bằng RRF (k=60) cho `search` scope threads (`mode` auto/keyword/semantic/hybrid) và `find_precedents`.
+> - Mô hình multilingual-e5-small đi kèm bộ cài (tải lúc build, kiểm SHA-256); app không tải file từ internet lúc chạy.
 
 ## Bối cảnh
 Mail Vault hiện là công cụ **dọn dẹp**: PST → kho `.eml` khử trùng lặp → luồng → phân nhóm (CLIENT/PROJECT/INTERNAL) → AI chấm điểm 1–5 qua MCP → KEEP/DELETE → export/purge. Khi triển khai MCP, người dùng thấy giá trị lớn hơn: biến kho email thành **nguồn tri thức chuyên môn** truy vấn được (tra cứu vụ việc cũ, lập hồ sơ khách hàng/dự án/mảng dịch vụ, nhận diện "cách xử lý" phù hợp) và **kho bằng chứng** (trích xuất email gốc khi tranh chấp).
@@ -62,7 +62,7 @@ Khoảng trống hiện tại (từ khảo sát code):
 - Tìm kiếm chỉ `LIKE` trên tiêu đề/tóm tắt (`WorkspaceOperations.SearchThreads` L105, `Repository.QueryThreads` L952); không FTS, không tìm thân email, không xếp hạng.
 - AI chỉ lưu `problem_context`, `professional_exchange_json`, điểm/rationale — không có chủ đề, quyết định, mốc thời gian, trích dẫn.
 - Không có thực thể hồ sơ; khách hàng chỉ là chuỗi trên rule.
-- Không có bằng chứng toàn vẹn: hash hiện tại là hash *nội dung chuẩn hoá* để khử trùng lặp (`ContentHasher`), không phải hash byte của file; không manifest, không legal hold; purge có thể xoá email cần cho tranh chấp.
+- Không có bằng chứng toàn vẹn: hash hiện tại là hash *nội dung chuẩn hóa* để khử trùng lặp (`ContentHasher`), không phải hash byte của file; không manifest, không legal hold; purge có thể xóa email cần cho tranh chấp.
 - Settings chỉ có `ai.threshold`; không có trạng thái onboarding để AI dẫn hướng.
 - MCP: 36 tool + 4 prompt, không có resource; không có skill.
 - Desktop: 4 bước, chỉ có màn Review để duyệt; thân email hiển thị text thuần.
@@ -88,7 +88,7 @@ Quyết định đã chốt: **FTS5 trước, ngữ nghĩa (embeddings cục b�
 Nguyên tắc xuyên suốt:
 1. **Kho `.eml` là nguồn sự thật bất biến**; mọi index/insight/hồ sơ là dữ liệu dẫn xuất, dựng lại được.
 2. **Mọi câu trả lời tri thức phải có trích dẫn** `T<threadId>/E<emailId>` truy ngược tới email gốc.
-3. **Ghi hai pha**: thao tác ghi hàng loạt/huỷ diệt trả về *bản xem trước + `confirmToken`* trước, chỉ thực thi khi gửi lại token (tổng quát hoá pattern `purge_deleted(confirm)` + `preview_classification` sẵn có).
+3. **Ghi hai pha**: thao tác ghi hàng loạt/hủy diệt trả về *bản xem trước + `confirmToken`* trước, chỉ thực thi khi gửi lại token (tổng quát hóa pattern `purge_deleted(confirm)` + `preview_classification` sẵn có).
 4. **Giữ các bất biến trong CLAUDE.md** (migration chỉ thêm cuối, gán tay không bị ghi đè, thao tác dài qua `JobManager` + `WorkspaceLock`, mọi ghi đều audit).
 
 ---
@@ -96,7 +96,7 @@ Nguyên tắc xuyên suốt:
 ## 2. Thiết kế dữ liệu (các migration mới nối cuối `StateDatabase.Migrations`)
 
 ### 2.1 Setup & settings (M8)
-- Mở rộng bảng `settings` bằng lớp typed `WorkspaceSettings` (Core/Setup) — khoá có namespace: `firm.name`, `firm.internal_domains` (đã có bảng), `ai.threshold`, `retention.purge_enabled`, `retention.cold_excluded_from_search`, `index.include_attachments`, `mcp.toolsets`, `mcp.read_only`, `ui.language`.
+- Mở rộng bảng `settings` bằng lớp typed `WorkspaceSettings` (Core/Setup) — khóa có namespace: `firm.name`, `firm.internal_domains` (đã có bảng), `ai.threshold`, `retention.purge_enabled`, `retention.cold_excluded_from_search`, `index.include_attachments`, `mcp.toolsets`, `mcp.read_only`, `ui.language`.
 - `setup_steps(step, status, completed_utc, detail)` — trạng thái onboarding (sources, internal_domains, scan, tag_domains, service_lines, projects, threshold, retention, ai_connected). Dùng cho `get_setup_status` và checklist trên Desktop.
 
 ### 2.2 Tìm kiếm (M9)
@@ -116,9 +116,9 @@ Nguyên tắc xuyên suốt:
 
 ### 2.4 Bằng chứng (M11)
 - `emails.eml_sha256`, `emails.eml_size` — hash byte của file `.eml` trong store (tính khi ghi; job backfill cho kho cũ). Khác `content_hash` (khử trùng lặp).
-- `sources` lưu thêm `pst_sha256` tuỳ chọn (job riêng vì file lớn, chỉ đọc) và ảnh chụp size/mtime lúc quét — provenance đã có qua `email_occurrences` (PST, folder, source_key).
-- `holds(id, name, matter, reason, created_by, created_utc, released_utc)` + `hold_items(hold_id, email_id, thread_id, added_utc)`. **Email thuộc hold đang mở: không purge được, không đổi được hiệu lực DELETE thành xoá vật lý**; `Repository.PurgeDeleted` và `ExportService.PurgeDeleted` kiểm tra hold.
-- Gói bằng chứng (`EvidenceExportService`, job): thư mục/zip gồm `.eml` sao nguyên byte, bản đọc HTML/PDF (giai đoạn sau), `manifest.json` + `manifest.csv` (email id, Message-ID, ngày, From/To, subject, eml_sha256, PST nguồn, folder, source_key, thời điểm quét), `chain_of_custody.txt` (ai/khi nào xuất, từ hold nào), hash của chính manifest. Tuỳ chọn PST con chỉ gồm các email này (tái dùng `PstExportService`).
+- `sources` lưu thêm `pst_sha256` tùy chọn (job riêng vì file lớn, chỉ đọc) và ảnh chụp size/mtime lúc quét — provenance đã có qua `email_occurrences` (PST, folder, source_key).
+- `holds(id, name, matter, reason, created_by, created_utc, released_utc)` + `hold_items(hold_id, email_id, thread_id, added_utc)`. **Email thuộc hold đang mở: không purge được, không đổi được hiệu lực DELETE thành xóa vật lý**; `Repository.PurgeDeleted` và `ExportService.PurgeDeleted` kiểm tra hold.
+- Gói bằng chứng (`EvidenceExportService`, job): thư mục/zip gồm `.eml` sao nguyên byte, bản đọc HTML/PDF (giai đoạn sau), `manifest.json` + `manifest.csv` (email id, Message-ID, ngày, From/To, subject, eml_sha256, PST nguồn, folder, source_key, thời điểm quét), `chain_of_custody.txt` (ai/khi nào xuất, từ hold nào), hash của chính manifest. Tùy chọn PST con chỉ gồm các email này (tái dùng `PstExportService`).
 - **Minh bạch**: manifest ghi rõ `.eml` được *dựng lại từ MAPI trong PST* (không phải MIME gốc của máy chủ), header transport gốc được giữ trong `X-`/header nguyên bản — để không tuyên bố quá mức về tính nguyên bản.
 - `verify-evidence <folder>` (CLI + MCP + Desktop): băm lại và đối chiếu manifest.
 
@@ -186,7 +186,7 @@ Nguồn duy nhất `skills/<name>/SKILL.md` (+ `references/*.md`), viết song n
 Quy ước chung cho mọi skill:
 1. Bắt đầu bằng `get_setup_status`; nếu thiếu điều kiện tiên quyết thì chuyển sang skill onboarding phần còn thiếu.
 2. Hỏi **tối đa 1–3 câu mỗi lượt**, luôn đề xuất mặc định hợp lý, cho phép "dùng mặc định".
-3. **Điểm xác nhận bắt buộc** trước mọi ghi hàng loạt/huỷ diệt: trình bày bản xem trước từ tool (preview + `confirmToken`), chờ "đồng ý" rõ ràng.
+3. **Điểm xác nhận bắt buộc** trước mọi ghi hàng loạt/hủy diệt: trình bày bản xem trước từ tool (preview + `confirmToken`), chờ "đồng ý" rõ ràng.
 4. Câu trả lời tri thức luôn kèm trích dẫn; không bao giờ diễn giải lại thay cho trích nguyên văn khi làm bằng chứng.
 5. Kết thúc bằng tóm tắt đã làm + bước tiếp theo đề xuất.
 
@@ -219,41 +219,8 @@ Tái dùng: style M3 trong `App.xaml`, `Loc`/`Strings.{vi,en}.xaml`, converter h
 
 ---
 
-## 7. Lộ trình triển khai (mỗi giai đoạn là một PR, Conventional Commits)
+## 7. Trạng thái
 
-| GĐ | Nội dung | Kết quả cho người dùng |
-|---|---|---|
-| 0 | Viết tài liệu thiết kế này vào `docs/design/knowledge-vault.md`; Setup (M8, `get_setup_status`, `update_settings`, ghi hai pha, phong bì kết quả), toolsets/read-only, MCP resources, nguồn `skills/` + `SkillInstaller` + 2 skill `onboarding`, `curate`; Desktop *Tổng quan* + *Trợ lý AI* | Thiết lập có dẫn hướng qua AI |
-| 1 | FTS5 (M9) + `SearchIndexer` + `search`, `get_email`; Desktop *Tra cứu* + `ThreadReader` WebView2; skill `research` | Tra cứu toàn văn nhanh, không dấu |
-| 2 | Bằng chứng (M11): `eml_sha256` + backfill, holds, chặn purge, gói bằng chứng, verify; Desktop *Bằng chứng*; skill `evidence`, `cleanup` | Bảo toàn & trích xuất bằng chứng |
-| 3 | Tri thức (M10): service lines, pass insight riêng, facts/topics, hồ sơ + `find_precedents`, `get_timeline`; Desktop *Hồ sơ*; skill `profile` | Hồ sơ KH/dự án/mảng, tiền lệ |
-| 4 | Trích text đính kèm (PDF/DOCX/XLSX/TXT, không OCR) vào FTS | Tìm trong tài liệu đính kèm |
-| 5 | Embeddings cục bộ + xếp hạng lai | Tìm theo ý nghĩa |
-
-Ước lượng phạm vi: GĐ0–1 có thể làm ngay; GĐ3 lớn nhất (prompt + validator + UI hồ sơ).
-
----
-
-## 8. File then chốt sẽ sửa/thêm
-- `src/MailVault.Core/Data/StateDatabase.cs` — migration M8–M11 (chỉ thêm cuối).
-- `src/MailVault.Core/Data/Repository.cs` — `PurgeDeleted` kiểm tra hold; tách repository theo module.
-- `src/MailVault.Core/Agent/WorkspaceOperations.cs`, `AgentBridge.cs` — tool mới, tái dùng lease cho insight/profile.
-- `src/MailVault.Core/Agent/McpClientInstaller.cs` — args toolsets/read-only; thêm `SkillInstaller.cs` cạnh nó.
-- `src/MailVault.Core/Ingestion/IngestionPipeline.cs` (ghi `.eml` → tính `eml_sha256`), `Export/ExportService.cs`, `Export/PstExportService.cs` (tái dùng cho gói bằng chứng).
-- `src/MailVault.Cli/McpTools.cs` → tách theo toolset; `Program.cs` (cờ `--toolsets`, `--read-only`, lệnh `reindex`, `verify-evidence`, `skills-install`).
-- `src/MailVault.Desktop/MainWindow.xaml`, `ViewModels/MainViewModel.cs` (điều hướng 3 khu), view/VM mới, `Resources/Strings.{vi,en}.xaml`.
-- Mới: `skills/**`, `docs/design/knowledge-vault.md`, module `Core/{Setup,Search,Knowledge,Evidence}`.
-
-## 9. Kiểm thử & xác minh
-- Unit (xUnit, dữ liệu giả `acmefirm.com`, "Tran Van An"; theo pattern `WorkspaceOperationsTests.SeedAsync` với `FakeMailSource`):
-  - `MigrationTests`: DB cũ nâng cấp lên M8–M11 có sao lưu, dữ liệu giữ nguyên.
-  - `SearchTests`: tìm không dấu ra kết quả có dấu; email purged/lạnh bị loại; reindex tăng dần.
-  - `EvidenceTests`: `eml_sha256` ổn định; manifest verify đạt, sửa 1 byte thì fail; email trong hold không purge được.
-  - `InsightTests`/`ProfileTests`: citation không tồn tại bị validator từ chối; luồng mới làm hồ sơ `stale`; dựng lại luồng không xoá insight (mở rộng bất biến hiện có).
-  - `ConfirmTokenTests`: ghi hai pha — token sai/hết hạn bị từ chối, đều được audit.
-  - `SkillInstallerTests` (như `McpClientInstallerTests`) + test đồng bộ prompt ↔ SKILL.md.
-  - Giữ xanh `IntegrityTests`, `VerifyTests`, `IncrementalAnalysisTests`, `SafeguardTests`, `ProjectClassificationTests`.
-- Chạy `dotnet build MailVault.slnx` và `dotnet test MailVault.slnx` mỗi giai đoạn.
-- End-to-end: workspace thử nghiệm riêng (không trỏ vào thư mục nguồn), quét PST mẫu qua `MAILVAULT_SAMPLE_PST`; dùng Claude Code với MCP `mailvault` chạy lần lượt skill onboarding → research → evidence, kiểm tra gói bằng chứng bằng `verify-evidence`; mở Desktop kiểm tra Tổng quan, Tra cứu, Bằng chứng ở cả sáng/tối, VI/EN.
-- Trước mỗi commit: rà `git diff --cached` không có dữ liệu thật.
-
+Cả 6 giai đoạn (GĐ0 thiết lập & MCP, GĐ1 tìm kiếm, GĐ2 bằng chứng, GĐ3 tri thức & hồ sơ, GĐ4 chữ trong tệp đính kèm,
+GĐ5 tìm theo ý nghĩa) đã triển khai; khác biệt so với đề xuất ghi ở phần đầu tài liệu. Bất biến hiện hành và nơi kiểm thử của
+từng phần nằm trong `CLAUDE.md`; danh sách tool trong `README.md`. Còn mở: hiển thị HTML (WebView2) trong khung đọc.

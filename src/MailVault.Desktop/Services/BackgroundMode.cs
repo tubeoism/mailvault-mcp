@@ -1,8 +1,8 @@
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media.Imaging;
-using H.NotifyIcon;
+using Drawing = System.Drawing;
+using Forms = System.Windows.Forms;
 using Microsoft.Win32;
 
 namespace MailVault.Desktop.Services;
@@ -72,38 +72,65 @@ public sealed class SingleInstance : IDisposable
     }
 }
 
-/// <summary>The notification-area icon: double-click or "Open" shows the window, "Exit" quits.</summary>
+/// <summary>
+/// The notification-area icon: a click (or "Open") shows the window, "Exit" quits. A plain Windows menu, like other small
+/// tray apps: a greyed status line (app and version), Open in bold as the default action, Exit. Uses the Windows Forms
+/// NotifyIcon that ships with .NET (no extra library); it re-adds itself when Explorer restarts.
+/// </summary>
 public sealed class TrayIcon : IDisposable
 {
-    private readonly TaskbarIcon _icon;
+    private readonly Forms.NotifyIcon _icon;
+    private readonly Forms.ContextMenuStrip _menu;
 
     public TrayIcon(Action open, Action exit)
     {
-        var menu = new ContextMenu();
-        var openItem = new MenuItem { Header = Loc.T("Tray.Open") };
-        openItem.Click += (_, _) => open();
-        var exitItem = new MenuItem { Header = Loc.T("Tray.Exit") };
-        exitItem.Click += (_, _) => exit();
-        menu.Items.Add(openItem);
-        menu.Items.Add(new Separator());
-        menu.Items.Add(exitItem);
-        _icon = new TaskbarIcon
+        var version = MailVault.Desktop.ViewModels.AppInfo.Version.Split('+')[0];
+        var status = new Forms.ToolStripMenuItem($"Mail Vault MCP {version}") { Enabled = false };
+        var openItem = new Forms.ToolStripMenuItem(Loc.T("Tray.Open"), null, (_, _) => Run(open));
+        openItem.Font = new Drawing.Font(openItem.Font, Drawing.FontStyle.Bold);
+        _menu = new Forms.ContextMenuStrip();
+        _menu.Items.AddRange(
+        [
+            status,
+            new Forms.ToolStripSeparator(),
+            openItem,
+            new Forms.ToolStripSeparator(),
+            new Forms.ToolStripMenuItem(Loc.T("Tray.Exit"), null, (_, _) => Run(exit)),
+        ]);
+        _icon = new Forms.NotifyIcon { Icon = LoadIcon(), Text = "Mail Vault MCP", ContextMenuStrip = _menu, Visible = true };
+        _icon.MouseClick += (_, e) =>
         {
-            ToolTipText = "Mail Vault MCP",
-            IconSource = BitmapFrame.Create(new Uri("pack://application:,,,/Resources/MailVault.ico", UriKind.Absolute)),
-            ContextMenu = menu,
-            NoLeftClickDelay = true,
+            if (e.Button == Forms.MouseButtons.Left) Run(open);
         };
-        _icon.TrayMouseDoubleClick += (_, _) => open();
-        _icon.TrayLeftMouseUp += (_, _) => open();
-        _icon.ForceCreate(enablesEfficiencyMode: false);
     }
 
     public void Notify(string message)
     {
-        try { _icon.ShowNotification("Mail Vault MCP", message); }
+        try { _icon.ShowBalloonTip(5000, "Mail Vault MCP", message, Forms.ToolTipIcon.None); }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { Debug.WriteLine(ex.Message); }
     }
 
-    public void Dispose() => _icon.Dispose();
+    // A menu action must never bring down the message loop: errors only go to the log.
+    private static void Run(Action action)
+    {
+        try { action(); }
+        catch (Exception ex) { App.LogError("tray", ex); }
+    }
+
+    private static Drawing.Icon LoadIcon()
+    {
+        try
+        {
+            if (Environment.ProcessPath is { } exe && Drawing.Icon.ExtractAssociatedIcon(exe) is { } icon) return icon;
+        }
+        catch (Exception ex) when (ex is ArgumentException or System.ComponentModel.Win32Exception or System.IO.IOException) { Debug.WriteLine(ex.Message); }
+        return Drawing.SystemIcons.Application;
+    }
+
+    public void Dispose()
+    {
+        _icon.Visible = false;   // no ghost icon in the tray after exit
+        _icon.Dispose();
+        _menu.Dispose();
+    }
 }

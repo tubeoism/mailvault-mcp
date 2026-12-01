@@ -62,7 +62,6 @@ public sealed partial class AssistantViewModel : ObservableObject
         foreach (var s in _skills.Skills)
             Skills.Add(new SkillRow { Name = s.Name, Description = s.Description });
         state.WorkspaceChanged += Refresh;
-        Refresh();
     }
 
     private string WorkspaceFolder => _state.Workspace.Root;

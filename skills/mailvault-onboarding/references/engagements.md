@@ -8,14 +8,14 @@
 | `internal` | Dự án chỉ có người nội bộ tham gia | `PROJECT/<dự án>` |
 
 ## Thứ tự phân nhóm (không đổi)
-gán tay → dự án đơn lẻ (từ khoá, hoặc các bên liên quan trong thời gian dự án) → khách hàng (+ dự án định kỳ) → dự án nội bộ → nội bộ.
+gán tay → dự án đơn lẻ (từ khóa, hoặc các bên liên quan trong thời gian dự án) → khách hàng (+ dự án định kỳ) → dự án nội bộ → nội bộ.
 Gán tay (`set_thread_classification`) không bao giờ bị quy tắc ghi đè.
 
 ## Nhận diện một thương vụ
 1. `suggest_projects` (mặc định `minThreads: 3`, `gapDays: 90`): các domain chưa gắn nhãn có hoạt động dồn thành đợt,
    kèm tên mã tìm thấy trong tiêu đề và các bên bên ngoài khác.
 2. Đọc vài luồng mẫu (`get_thread`) để xác định: tên dự án (vd. `DD - Project Phoenix`), khách hàng, bên mục tiêu,
-   tư vấn (luật, ngân hàng), đối tác; thời gian bắt đầu/kết thúc (`yyyy-MM-dd`); từ khoá tên mã.
+   tư vấn (luật, ngân hàng), đối tác; thời gian bắt đầu/kết thúc (`yyyy-MM-dd`); từ khóa tên mã.
 3. Trình bày cho người dùng xác nhận, rồi:
    - `upsert_project` (`kind: oneoff`, `client`, `keywords`, `start`, `end`, `note`)
    - `set_project_parties` (`add`: `[{ pattern, role, name }]`; role: client|target|advisor|counterparty|other)

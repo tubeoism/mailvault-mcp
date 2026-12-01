@@ -33,11 +33,10 @@
                     </TextBox.InputBindings>
                 </TextBox>
                 <ComboBox Grid.Column="1" ItemsSource="{Binding GroupFilterOptions}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedGroupFilter}"
-                          Margin="0,0,16,6" VerticalAlignment="Bottom" materialDesign:HintAssist.Hint="{DynamicResource Search.Group}"
-                          Style="{StaticResource MaterialDesignFloatingHintComboBox}" />
-                <controls:MultiSelectDropDown Grid.Column="2" DataContext="{Binding Labels.Client}" Margin="0,0,16,6" VerticalAlignment="Bottom" />
-                <controls:MultiSelectDropDown Grid.Column="3" DataContext="{Binding Labels.Project}" Margin="0,0,16,6" VerticalAlignment="Bottom" />
-                <controls:MultiSelectDropDown Grid.Column="4" DataContext="{Binding Labels.Topic}" Margin="0,0,0,6" VerticalAlignment="Bottom" />
+                          Margin="0,4,16,8" materialDesign:HintAssist.Hint="{DynamicResource Search.Group}" />
+                <controls:MultiSelectDropDown Grid.Column="2" DataContext="{Binding Labels.Client}" Margin="0,0,16,0" />
+                <controls:MultiSelectDropDown Grid.Column="3" DataContext="{Binding Labels.Project}" Margin="0,0,16,0" />
+                <controls:MultiSelectDropDown Grid.Column="4" DataContext="{Binding Labels.Topic}" />
             </Grid>
         </materialDesign:Card>
 
@@ -90,7 +89,7 @@
                                     </StackPanel>
                                     <Border Grid.Column="1" Width="26" Height="26" CornerRadius="13" Margin="8,0,0,0" VerticalAlignment="Center"
                                             Background="{Binding MaxScore, Converter={StaticResource ScoreBrush}}" ToolTip="{DynamicResource Review.ScoreTooltip}">
-                                        <TextBlock Text="{Binding MaxScore, TargetNullValue=–}" Foreground="{StaticResource ScoreForeground}" FontSize="12" FontWeight="Bold"
+                                        <TextBlock Text="{Binding MaxScore, TargetNullValue=–}" Foreground="{DynamicResource App.Brush.Score.Foreground}" FontSize="12" FontWeight="Bold"
                                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Border>
                                 </Grid>
@@ -243,8 +242,8 @@
 
                             <DockPanel Margin="0,16,0,6">
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                    <Button Style="{StaticResource MaterialDesignFlatButton}" Command="{Binding KeepAllCommand}" Content="{DynamicResource Review.KeepAll}" />
-                                    <Button Style="{StaticResource MaterialDesignFlatButton}" Command="{Binding DeleteAllCommand}" Content="{DynamicResource Review.DeleteAll}" />
+                                    <Button Style="{StaticResource TextButton}" Margin="0" Command="{Binding KeepAllCommand}" Content="{DynamicResource Review.KeepAll}" />
+                                    <Button Style="{StaticResource TextButton}" Margin="0" Command="{Binding DeleteAllCommand}" Content="{DynamicResource Review.DeleteAll}" />
                                 </StackPanel>
                                 <TextBlock Style="{StaticResource TitleMedium}" FontWeight="Medium" Text="{DynamicResource Review.Emails}" VerticalAlignment="Center" />
                             </DockPanel>
@@ -262,7 +261,7 @@
                                             </Grid.ColumnDefinitions>
                                             <Border Width="36" Height="36" CornerRadius="18" VerticalAlignment="Top"
                                                     Background="{Binding ScoreValue, Converter={StaticResource ScoreBrush}}" ToolTip="{DynamicResource Review.ScoreTooltip}">
-                                                <TextBlock Text="{Binding Score}" Foreground="{StaticResource ScoreForeground}" FontWeight="Bold" FontSize="15"
+                                                <TextBlock Text="{Binding Score}" Foreground="{DynamicResource App.Brush.Score.Foreground}" FontWeight="Bold" FontSize="15"
                                                            HorizontalAlignment="Center" VerticalAlignment="Center" />
                                             </Border>
                                             <StackPanel Grid.Column="1" Margin="12,0">
@@ -315,10 +314,8 @@
                         </StackPanel>
                     </ScrollViewer>
                     <!-- Empty state -->
-                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding HasSelection, Converter={StaticResource InvBoolToVis}}">
-                        <materialDesign:PackIcon Kind="EmailOpenMultipleOutline" Width="64" Height="64" HorizontalAlignment="Center" Opacity="0.35" />
-                        <TextBlock Text="{DynamicResource Review.Empty}" TextAlignment="Center" Opacity="0.7" Margin="0,8,0,0" TextWrapping="Wrap" MaxWidth="320" />
-                    </StackPanel>
+                    <controls:EmptyState Icon="EmailOpenMultipleOutline" Text="{DynamicResource Review.Empty}"
+                                         Visibility="{Binding HasSelection, Converter={StaticResource InvBoolToVis}}" />
                 </Grid>
             </materialDesign:Card>
 

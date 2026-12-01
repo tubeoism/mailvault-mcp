@@ -8,7 +8,7 @@ namespace MailVault.Desktop.ViewModels;
 public sealed partial class MainViewModel : ObservableObject
 {
     public OverviewViewModel Overview { get; }
-    public SourceRulesViewModel Sources { get; }
+    public SourceRulesViewModel Rules { get; }
     public IngestViewModel Ingest { get; }
     public ReviewViewModel Review { get; }
     public SearchViewModel Search { get; }
@@ -43,11 +43,11 @@ public sealed partial class MainViewModel : ObservableObject
         new(Loc.T("Nav.Settings"), PackIconKind.Cog, PackIconKind.CogOutline, ""),
     ];
 
-    public MainViewModel(OverviewViewModel overview, SourceRulesViewModel sources, IngestViewModel ingest, ReviewViewModel review,
+    public MainViewModel(OverviewViewModel overview, SourceRulesViewModel rules, IngestViewModel ingest, ReviewViewModel review,
         SearchViewModel search, ProfilesViewModel profiles, EvidenceViewModel evidence, ExportViewModel export, SettingsViewModel settings,
         HelpViewModel help, SnackbarMessageQueue snackbar)
     {
-        Overview = overview; Sources = sources; Ingest = ingest; Review = review; Search = search; Profiles = profiles; Evidence = evidence;
+        Overview = overview; Rules = rules; Ingest = ingest; Review = review; Search = search; Profiles = profiles; Evidence = evidence;
         Export = export; Settings = settings; Help = help; Snackbar = snackbar;
         Overview.Navigate = target =>
         {
@@ -67,6 +67,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             case Tabs.Overview: Overview.Refresh(); break;
             case Tabs.Sources: Ingest.Refresh(); break;
+            case Tabs.Rules: Rules.Refresh(); break;
             case Tabs.Review: Review.Reload(); break;
             case Tabs.Search: Search.Refresh(); break;
             case Tabs.Profiles: Profiles.Refresh(); break;

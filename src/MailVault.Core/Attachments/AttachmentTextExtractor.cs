@@ -29,6 +29,12 @@ public static partial class AttachmentTextExtractor
     /// <summary>Bump when extraction changes meaningfully: attachments are then extracted again.</summary>
     public const string Version = "1";
     public const int MaxChars = 200_000;
+
+    /// <summary>
+    /// Caps the XML read from any single part of a Word/Excel/PowerPoint file (a small zip can inflate to gigabytes of XML):
+    /// a part beyond it fails the extraction (status failed) instead of exhausting memory.
+    /// </summary>
+    private static readonly DocumentFormat.OpenXml.Packaging.OpenSettings OfficeLimits = new() { MaxCharactersInPart = 64L * 1024 * 1024 };
     public const int MaxPdfPages = 300;
     public const int MaxCells = 50_000;
 
@@ -78,7 +84,7 @@ public static partial class AttachmentTextExtractor
     private static ExtractedText Docx(byte[] data)
     {
         using var ms = new MemoryStream(data, writable: false);
-        using var doc = WordprocessingDocument.Open(ms, false);
+        using var doc = WordprocessingDocument.Open(ms, false, OfficeLimits);
         var sb = new StringBuilder();
         var body = doc.MainDocumentPart?.Document?.Body;
         if (body is not null)
@@ -93,7 +99,7 @@ public static partial class AttachmentTextExtractor
     private static ExtractedText Xlsx(byte[] data)
     {
         using var ms = new MemoryStream(data, writable: false);
-        using var doc = SpreadsheetDocument.Open(ms, false);
+        using var doc = SpreadsheetDocument.Open(ms, false, OfficeLimits);
         var wb = doc.WorkbookPart;
         if (wb?.Workbook?.Sheets is null) return new ExtractedText("empty", "");
         var shared = wb.SharedStringTablePart?.SharedStringTable?.Elements<S.SharedStringItem>().Select(i => i.InnerText).ToList() ?? [];
@@ -103,7 +109,7 @@ public static partial class AttachmentTextExtractor
         {
             if (sheet.Id?.Value is not { } rid || wb.GetPartById(rid) is not WorksheetPart part) continue;
             sb.Append("## ").AppendLine(sheet.Name?.Value);
-            foreach (var row in part.Worksheet.Descendants<S.Row>())
+            foreach (var row in part.Worksheet?.Descendants<S.Row>() ?? [])
             {
                 var values = new List<string>();
                 foreach (var c in row.Elements<S.Cell>())
@@ -124,13 +130,13 @@ public static partial class AttachmentTextExtractor
     private static ExtractedText Pptx(byte[] data)
     {
         using var ms = new MemoryStream(data, writable: false);
-        using var doc = PresentationDocument.Open(ms, false);
+        using var doc = PresentationDocument.Open(ms, false, OfficeLimits);
         var sb = new StringBuilder();
         var n = 0;
         foreach (var slide in doc.PresentationPart?.SlideParts ?? [])
         {
             sb.Append("## Slide ").AppendLine((++n).ToString(System.Globalization.CultureInfo.InvariantCulture));
-            foreach (var p in slide.Slide.Descendants<D.Paragraph>()) sb.AppendLine(p.InnerText);
+            foreach (var p in slide.Slide?.Descendants<D.Paragraph>() ?? []) sb.AppendLine(p.InnerText);
             if (sb.Length > MaxChars) break;
         }
         return ExtractedText.Of(sb.ToString());

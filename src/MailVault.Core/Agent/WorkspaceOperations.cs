@@ -59,7 +59,7 @@ internal sealed class ThreadRowRaw
         Status = (AnalysisStatus)St switch
         {
             AnalysisStatus.Pending => "PENDING", AnalysisStatus.Leased => "LEASED", AnalysisStatus.Done => "DONE",
-            AnalysisStatus.Failed => "FAILED", AnalysisStatus.NeedsUpdate => "NEEDS_UPDATE", _ => ((AnalysisStatus)St).ToString().ToUpperInvariant(),
+            AnalysisStatus.NeedsUpdate => "NEEDS_UPDATE", _ => ((AnalysisStatus)St).ToString().ToUpperInvariant(),
         },
         MaxScore = MaxScore, Keep = Keep, Delete = Delete,
     };
@@ -88,7 +88,12 @@ public sealed record ProjectSuggestion(string Key, string Period, int Threads, i
 
 public sealed record ClassificationChange(long ThreadId, string Subject, string Current, string Proposed, bool Manual);
 
-public sealed record PurgePreview(int Emails, long Bytes, int BlockedByPendingThreads, bool Purged, string? Backup, int KeptByLegalHold = 0);
+/// <summary>
+/// purge_deleted result. Preview (Purged=false): Emails/Bytes that would go and the ConfirmToken to apply exactly that set.
+/// Applied: Emails = removed, Failed = .eml files that could not be deleted (left untouched, retried next time).
+/// </summary>
+public sealed record PurgePreview(int Emails, long Bytes, int BlockedByPendingThreads, bool Purged, string? Backup, int KeptByLegalHold = 0,
+    string? ConfirmToken = null, int ExpiresInMinutes = 0, int Failed = 0);
 
 /// <summary>
 /// Everything an agent (MCP / CLI) can do with a workspace besides claim/submit: look things up, maintain the classification
@@ -105,40 +110,43 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
     // ================================================================================== look-ups
     public IReadOnlyList<SourceInfo> ListSources() => repo.GetSources();
 
+    public sealed record IngestIssue(long Id, string Source, string Folder, string SourceKey, string Kind, string Message, long Attempts,
+        string FirstUtc, string LastUtc);
+
+    /// <summary>
+    /// Items a scan could not read yet (open issues): why the scan step shows "needs attention". kind = folder (the whole
+    /// folder unreadable), message (one item) or eml (read, but its .eml could not be written). A later scan retries them.
+    /// </summary>
+    public Page<IngestIssue> ListIngestIssues(int limit = 50, int offset = 0)
+    {
+        using var c = repo.Db.Open();
+        var total = c.ExecuteScalar<int>("SELECT COUNT(*) FROM ingest_issues WHERE resolved_utc IS NULL");
+        var rows = c.Query<IngestIssue>("""
+            SELECT i.id AS Id, s.path AS Source, i.folder_path AS Folder, i.source_key AS SourceKey, i.kind AS Kind, i.message AS Message,
+                   i.attempts AS Attempts, i.first_utc AS FirstUtc, i.last_utc AS LastUtc
+            FROM ingest_issues i JOIN sources s ON s.id = i.source_id
+            WHERE i.resolved_utc IS NULL ORDER BY i.last_utc DESC, i.id DESC LIMIT @limit OFFSET @offset
+            """, new { limit = Math.Clamp(limit, 1, MaxPage), offset = Math.Max(0, offset) }).ToList();
+        return new Page<IngestIssue>(total, Math.Max(0, offset), rows);
+    }
+
     public Page<ThreadRow> SearchThreads(string? text = null, string? group = null, string? status = null, string? client = null,
         string? project = null, string? from = null, string? to = null, string? domain = null, bool? manual = null,
-        int limit = 50, int offset = 0)
+        int limit = 50, int offset = 0, string? disposition = null, bool sample = false)
     {
         var g = ParseGroupFilter(group);
         int? st = status?.Trim().ToUpperInvariant() switch
         {
             null or "" => null,
-            "PENDING" => 0, "LEASED" => 1, "DONE" or "ANALYSED" or "ANALYZED" => 2, "FAILED" => 3, "NEEDS_UPDATE" or "NEEDSUPDATE" => 5,
-            _ => throw new ArgumentException("status must be PENDING, LEASED, DONE, FAILED or NEEDS_UPDATE."),
+            "PENDING" => 0, "LEASED" => 1, "DONE" or "ANALYSED" or "ANALYZED" => 2, "NEEDS_UPDATE" or "NEEDSUPDATE" => 5,
+            _ => throw new ArgumentException("status must be PENDING, LEASED, DONE or NEEDS_UPDATE."),
         };
-        var p = new DynamicParameters();
-        var where = new List<string>();
-        if (g is { } gv) { where.Add("t.\"group\"=@g"); p.Add("g", (int)gv); }
-        if (st is { } sv) { where.Add("t.analysis_status=@st"); p.Add("st", sv); }
-        if (!string.IsNullOrWhiteSpace(text))
-        {
-            where.Add("(t.subject LIKE @like OR t.client_name LIKE @like OR t.project_name LIKE @like OR t.internal_topic LIKE @like OR t.problem_context LIKE @like)");
-            p.Add("like", "%" + text.Trim() + "%");
-        }
-        if (!string.IsNullOrWhiteSpace(client)) { where.Add("t.client_name LIKE @client"); p.Add("client", "%" + client.Trim() + "%"); }
-        if (!string.IsNullOrWhiteSpace(project)) { where.Add("t.project_name LIKE @project"); p.Add("project", "%" + project.Trim() + "%"); }
-        if (ParseDate(from) is { } f) { where.Add("t.last_sent_utc >= @from"); p.Add("from", f); }
-        if (ParseDate(to) is { } tt) { where.Add("t.first_sent_utc < @to"); p.Add("to", tt.AddDays(1)); }
-        if (manual is { } m) where.Add(m ? "t.class_override_group IS NOT NULL" : "t.class_override_group IS NULL");
-        if (!string.IsNullOrWhiteSpace(domain))
-        {
-            where.Add("""
-                EXISTS (SELECT 1 FROM emails e INDEXED BY ix_emails_people WHERE e.purged=0 AND e.thread_id=t.id
-                        AND (e.sender_address LIKE @dom OR e.to_list LIKE @dom OR e.cc_list LIKE @dom))
-                """);
-            p.Add("dom", "%" + domain.Trim().TrimStart('@') + "%");
-        }
-        var filter = where.Count == 0 ? "" : "WHERE " + string.Join(" AND ", where);
+        var tw = new ThreadWhere()
+            .Group(g).Status(st).Text(text).ClientContains(client).ProjectContains(project)
+            .Period(MailVault.Core.Search.Period.Start(from), MailVault.Core.Search.Period.LastDay(to))
+            .Manual(manual).Domain(domain).Disposition(disposition);
+        var p = tw.Parameters;
+        var filter = "WHERE " + tw.Sql;
         p.Add("limit", Math.Clamp(limit, 1, MaxPage));
         p.Add("offset", Math.Max(0, offset));
         using var c = repo.Db.Open();
@@ -148,10 +156,10 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
                    t.internal_topic AS topic, (t.class_override_group IS NOT NULL) AS manual, t.first_sent_utc AS first,
                    t.last_sent_utc AS last, t.email_count AS emails, t.analysis_status AS st,
                    (SELECT MAX(retention_score) FROM assessments a WHERE a.thread_id=t.id) AS max_score,
-                   (SELECT COUNT(*) FROM assessments a WHERE a.thread_id=t.id AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition)=0) AS keep,
-                   (SELECT COUNT(*) FROM assessments a WHERE a.thread_id=t.id AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition)=1) AS "delete"
+                   (SELECT COUNT(*) FROM assessments a WHERE a.thread_id=t.id AND {SqlText.FinalA}=0) AS keep,
+                   (SELECT COUNT(*) FROM assessments a WHERE a.thread_id=t.id AND {SqlText.FinalA}=1) AS "delete"
             FROM threads t {filter}
-            ORDER BY t.last_sent_utc DESC, t.id DESC LIMIT @limit OFFSET @offset
+            ORDER BY {(sample ? "random()" : "t.last_sent_utc DESC, t.id DESC")} LIMIT @limit OFFSET @offset
             """, p).Select(r => r.ToRow()).ToList();
         return new Page<ThreadRow>(total, Math.Max(0, offset), rows);
     }
@@ -204,7 +212,7 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
         var search = new MailVault.Core.Search.SearchService(repo);
         if (!string.IsNullOrWhiteSpace(text) && search.IndexComplete)
         {
-            var filters = new MailVault.Core.Search.SearchFilters(From: ParseDate(from), To: ParseDate(to), Sender: sender, Domain: domain,
+            var filters = new MailVault.Core.Search.SearchFilters(From: MailVault.Core.Search.Period.Start(from), To: MailVault.Core.Search.Period.LastDay(to), Sender: sender, Domain: domain,
                 IncludeCold: true, Recipient: recipient);
             var page = search.SearchEmails(text, filters, MailVault.Core.Search.SearchSort.Newest, limit, offset);
             return new Page<EmailHit>(page.Total, page.Offset, page.Items.Select(h => new EmailHit(h.EmailId, h.ThreadId, h.Sent, h.From, h.Subject,
@@ -225,8 +233,8 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
             where.Add("(e.sender_address LIKE @d OR e.to_list LIKE @d OR e.cc_list LIKE @d)");
             p.Add("d", "%" + domain.Trim().TrimStart('@') + "%");
         }
-        if (ParseDate(from) is { } f) { where.Add("e.sent_utc >= @from"); p.Add("from", f); }
-        if (ParseDate(to) is { } tt) { where.Add("e.sent_utc < @to"); p.Add("to", tt.AddDays(1)); }
+        if (MailVault.Core.Search.Period.Start(from) is { } f) { where.Add("e.sent_utc >= @from"); p.Add("from", f); }
+        if (MailVault.Core.Search.Period.LastDay(to) is { } tt) { where.Add("e.sent_utc < @to"); p.Add("to", tt.AddDays(1)); }
         var filter = "WHERE " + string.Join(" AND ", where);
         p.Add("limit", Math.Clamp(limit, 1, MaxPage));
         p.Add("offset", Math.Max(0, offset));
@@ -330,8 +338,8 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
             try { _ = new Regex(p.Pattern, RegexOptions.None, TimeSpan.FromMilliseconds(250)); }
             catch (ArgumentException ex) { throw new ArgumentException("Invalid regex: " + ex.Message); }
         }
-        if (input.Start is not null) p.StartUtc = input.Start.Length == 0 ? null : ParseDate(input.Start) ?? throw new ArgumentException("start must be yyyy-MM-dd.");
-        if (input.End is not null) p.EndUtc = input.End.Length == 0 ? null : ParseDate(input.End) ?? throw new ArgumentException("end must be yyyy-MM-dd.");
+        if (input.Start is not null) p.StartUtc = input.Start.Length == 0 ? null : MailVault.Core.Search.Period.Start(input.Start);
+        if (input.End is not null) p.EndUtc = input.End.Length == 0 ? null : MailVault.Core.Search.Period.Start(input.End);
         if (input.Note is not null) p.Note = input.Note.Length == 0 ? null : input.Note;
         if (p.EffectiveKind == ProjectKind.Recurring && string.IsNullOrWhiteSpace(p.ClientName))
             throw new ArgumentException("A recurring project needs its client.");
@@ -478,7 +486,7 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
         {
             var t = repo.GetThread(id, c);
             if (t is null) continue;
-            var r = overrides.TryGetValue(id, out var o) ? Repository.ResolveOverride(rules, o) : classifier.Classify(IngestionPipeline.BuildInput(repo.GetThreadEmails(id, c)));
+            var r = overrides.TryGetValue(id, out var o) ? Repository.ResolveOverride(rules, o) : classifier.Classify(IngestionPipeline.BuildInput(repo.GetThreadEmailsForClassification(id, c)));
             list.Add(new ClassificationChange(id, t.Subject, Describe(t), Describe(r), o is not null));
         }
         return list;
@@ -500,7 +508,7 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
             ct.ThrowIfCancellationRequested();
             if (overrides.ContainsKey(id)) continue;
             var t = repo.GetThread(id, c)!;
-            var r = classifier.Classify(IngestionPipeline.BuildInput(repo.GetThreadEmails(id, c)));
+            var r = classifier.Classify(IngestionPipeline.BuildInput(repo.GetThreadEmailsForClassification(id, c)));
             var before = Describe(t);
             var after = Describe(r);
             if (before != after)
@@ -543,13 +551,6 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
     };
 
     // ================================================================================== analysis & review
-    public object RetryFailed()
-    {
-        var before = repo.GetStats().ThreadsFailed;
-        repo.ResetFailed();
-        return new { Requeued = before };
-    }
-
     /// <summary>Re-analyses whole threads (e.g. after a rubric change): the summary is dropped and every email is sent again.</summary>
     public object ReanalyzeThreads(IReadOnlyCollection<long> threadIds)
     {
@@ -562,6 +563,12 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
                 UPDATE threads SET analysis_status=0, problem_context=NULL, professional_exchange_json=NULL, analysis_error=NULL
                 WHERE id=@id AND analysis_status<>1
                 """, threadIds.Select(id => new { id }), tx);
+            // old AI scores keep deciding until replaced, but no longer count as assessed: a thread longer than one part
+            // (AnalysisService.MaxEmailsPerPart) is then re-scored in full, not just its first part
+            c.Execute("""
+                UPDATE assessments SET source='stale'
+                WHERE thread_id=@id AND source='ai' AND EXISTS (SELECT 1 FROM threads t WHERE t.id=@id AND t.analysis_status=0)
+                """, threadIds.Select(id => new { id }), tx);
             Repository.Audit(c, tx, "analysis.reanalyze", "threads", string.Join(",", threadIds.Take(50)), $"{k} thread(s)");
             tx.Commit();
             return k;
@@ -571,9 +578,7 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
 
     public object SetThreshold(int threshold)
     {
-        if (threshold is < 1 or > 5) throw new ArgumentException("threshold must be 1–5.");
-        repo.SetSetting("ai.threshold", threshold.ToString(CultureInfo.InvariantCulture));
-        repo.ApplyThreshold(threshold);
+        repo.SetThreshold(threshold);
         var s = repo.GetStats();
         return new { Threshold = threshold, s.Keep, s.Delete };
     }
@@ -592,34 +597,51 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
         using (var c = repo.Db.Open())
             foreach (var t in threadIds ?? [])
                 ids.UnionWith(c.Query<long>("SELECT email_id FROM assessments WHERE thread_id=@t", new { t }));
-        if (ids.Count == 0) throw new ArgumentException("No emails: give email_ids or thread_ids of analysed threads.");
+        if (ids.Count == 0) throw new ArgumentException("No emails: give emailIds or threadIds of analysed threads.");
         var (updated, notAssessed) = repo.SetOverrides(ids, d, reason);
         return new { Updated = updated, NotAnalysedYet = notAssessed };
     }
 
     // ================================================================================== purge
-    public PurgePreview Purge(bool confirm)
+    /// <summary>
+    /// Two-phase purge. Without <paramref name="confirmToken"/>: preview (counts, bytes) and a token bound to the exact set of
+    /// emails shown. With it: purges at most that set — DELETE decisions, rules or threshold changes made after the preview
+    /// never widen it, and each email is re-checked against legal holds inside the purge transaction.
+    /// </summary>
+    public PurgePreview Purge(string? confirmToken)
     {
+        if (!string.IsNullOrWhiteSpace(confirmToken))
+        {
+            var approved = (IReadOnlyCollection<long>)Confirmations.Redeem(confirmToken, "purge_deleted", new { op = "purge" })!;
+            using var lck = WorkspaceLock.Acquire(workspace, "mcp: purge");
+            var r = new ExportService(repo, workspace).PurgeDeleted(approved);
+            return new PurgePreview(r.Purged, 0, 0, true, LatestPurgeBackup(), repo.CountHeldDeletedEmails(), Failed: r.Failed);
+        }
         var items = repo.GetDeletedEmails();
         long bytes = 0;
         foreach (var (_, path) in items)
             if (path is not null && new FileInfo(workspace.Resolve(path)) is { Exists: true } fi) bytes += fi.Length;
         int blocked;
         using (var c = repo.Db.Open())
-            blocked = c.ExecuteScalar<int>("""
-                SELECT COUNT(*) FROM emails e JOIN assessments a ON a.email_id=e.id JOIN threads t ON t.id=e.thread_id
-                WHERE e.purged=0 AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition)=1
+            blocked = c.ExecuteScalar<int>($"""
+                SELECT COUNT(*) {Repository.PurgeFrom}
+                WHERE e.purged=0 AND {SqlText.FinalA}=1
                   AND NOT (a.override_disposition=1 OR t.analysis_status=2)
                 """);
         var held = repo.CountHeldDeletedEmails();
-        if (!confirm || items.Count == 0) return new PurgePreview(items.Count, bytes, blocked, false, null, held);
-        using var lck = WorkspaceLock.Acquire(workspace, "mcp: purge");
-        var n = new ExportService(repo, workspace).PurgeDeleted();
-        var backup = Directory.Exists(Path.Combine(workspace.Root, StateDatabase.BackupFolder))
-            ? new DirectoryInfo(Path.Combine(workspace.Root, StateDatabase.BackupFolder)).GetFiles("*before-purge*.db")
-                .OrderByDescending(f => f.CreationTimeUtc).FirstOrDefault()?.FullName
+        if (items.Count == 0) return new PurgePreview(0, 0, blocked, false, null, held);
+        if (!Setup.WorkspaceSettings.GetBool(repo, Setup.WorkspaceSettings.PurgeEnabled))
+            throw new InvalidOperationException("Purge is disabled by the retention policy (retention.purge_enabled=false).");
+        var token = Confirmations.Issue("purge_deleted", new { op = "purge" }, state: items.Select(i => i.Id).ToArray());
+        return new PurgePreview(items.Count, bytes, blocked, false, null, held, token, (int)Setup.ConfirmTokens.DefaultLifetime.TotalMinutes);
+    }
+
+    private string? LatestPurgeBackup()
+    {
+        var folder = Path.Combine(workspace.Root, StateDatabase.BackupFolder);
+        return Directory.Exists(folder)
+            ? new DirectoryInfo(folder).GetFiles("*before-purge*.db").OrderByDescending(f => f.CreationTimeUtc).FirstOrDefault()?.FullName
             : null;
-        return new PurgePreview(n, bytes, blocked, true, backup, held);
     }
 
     // ================================================================================== jobs
@@ -676,18 +698,14 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
     public JobInfo StartExport(JobManager jobs, string? outputFolder, bool includePending, bool extractAttachments, string? scope = null)
     {
         var branches = ExportScopeItem.ParseList(scope);
-        var root = string.IsNullOrWhiteSpace(outputFolder) ? workspace.OutputRoot : Path.GetFullPath(outputFolder);
-        WorkspaceGuard.EnsureOutsideSources(root, Sources.SourceList.ProtectedRoots(repo));
+        var root = AgentOutput(outputFolder, workspace.OutputRoot, folder: true);
         return jobs.Start("export", (progress, ct) =>
             new ExportService(repo, workspace).Export(new ExportOptions(root, extractAttachments, includePending, branches), progress, ct));
     }
 
     public JobInfo StartExportPst(JobManager jobs, string? path, bool includePending)
     {
-        var target = string.IsNullOrWhiteSpace(path)
-            ? Path.Combine(workspace.OutputRoot, $"MailVault_Keep_{DateTime.Now:yyyyMMdd_HHmm}.pst")
-            : Path.GetFullPath(path);
-        WorkspaceGuard.EnsureOutsideSources(target, Sources.SourceList.ProtectedRoots(repo));
+        var target = AgentOutput(path, Path.Combine(workspace.OutputRoot, $"MailVault_Keep_{DateTime.Now:yyyyMMdd_HHmm}.pst"), folder: false);
         return jobs.Start("export-pst", (progress, ct) =>
             new PstExportService(repo, workspace).Export(new PstExportOptions(target, includePending), progress, ct));
     }
@@ -695,10 +713,7 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
     /// <summary>Background job: KEEP emails as mbox files (one per client / project / topic) in an empty folder.</summary>
     public JobInfo StartExportMbox(JobManager jobs, string? folder, bool includePending)
     {
-        var target = string.IsNullOrWhiteSpace(folder)
-            ? Path.Combine(workspace.OutputRoot, $"MailVault_Keep_{DateTime.Now:yyyyMMdd_HHmm}_mbox")
-            : Path.GetFullPath(folder);
-        WorkspaceGuard.EnsureOutsideSources(target, Sources.SourceList.ProtectedRoots(repo));
+        var target = AgentOutput(folder, Path.Combine(workspace.OutputRoot, $"MailVault_Keep_{DateTime.Now:yyyyMMdd_HHmm}_mbox"), folder: true);
         return jobs.Start("export-mbox", (progress, ct) =>
             new MboxExportService(repo, workspace).Export(new MboxExportOptions(target, includePending), progress, ct));
     }
@@ -709,6 +724,32 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
         public bool CanOpen(string path) => false;
         public IMailSource Open(string path) => throw new NotSupportedException();
     }
+
+    /// <summary>
+    /// Where an agent may write an export. Inside the workspace Output folder anything goes; elsewhere the target must be a
+    /// new file or a new/empty folder (an export never overwrites or mixes with the user's files) and never a system,
+    /// profile-startup or program folder — the path comes from an AI that may have read it in an email.
+    /// </summary>
+    internal string AgentOutput(string? requested, string fallback, bool folder)
+    {
+        var target = string.IsNullOrWhiteSpace(requested) ? fallback : Path.GetFullPath(requested);
+        WorkspaceGuard.EnsureOutsideSources(target, Sources.SourceList.ProtectedRoots(repo));
+        if (WorkspaceGuard.IsInside(target, workspace.OutputRoot)) return target;
+        foreach (var root in ForbiddenOutputRoots().Where(r => !WorkspaceGuard.IsInside(Path.GetTempPath(), r) || !WorkspaceGuard.IsInside(target, Path.GetTempPath())))
+            if (WorkspaceGuard.IsInside(target, root))
+                throw new ArgumentException($"Exports cannot be written under {root}. Use the workspace Output folder or a folder of your own.");
+        if (folder ? Directory.Exists(target) && Directory.EnumerateFileSystemEntries(target).Any() : File.Exists(target) || Directory.Exists(target))
+            throw new ArgumentException($"'{target}' already exists{(folder ? " and is not empty" : "")}: give a new {(folder ? "or empty folder" : "file name")} (exports never overwrite).");
+        return target;
+    }
+
+    private static IEnumerable<string> ForbiddenOutputRoots() => new[]
+        {
+            Environment.SpecialFolder.Windows, Environment.SpecialFolder.System, Environment.SpecialFolder.ProgramFiles,
+            Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.ApplicationData, Environment.SpecialFolder.LocalApplicationData,
+            Environment.SpecialFolder.CommonApplicationData, Environment.SpecialFolder.Startup, Environment.SpecialFolder.CommonStartup,
+        }
+        .Select(Environment.GetFolderPath).Where(p => p.Length > 0);
 
     // ================================================================================== helpers
     private static ProjectRule? FindProject(RuleSet rules, string name) =>
@@ -738,9 +779,4 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
         _ => throw new ArgumentException("group must be CLIENT, PROJECT, INTERNAL or UNCLASSIFIED."),
     };
 
-    internal static DateTime? ParseDate(string? s) =>
-        string.IsNullOrWhiteSpace(s) ? null
-        : DateTime.TryParseExact(s.Trim(), ["yyyy-MM-dd", "yyyy-MM", "yyyy"], CultureInfo.InvariantCulture,
-            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var d)
-            ? DateTime.SpecifyKind(d, DateTimeKind.Utc) : null;
 }

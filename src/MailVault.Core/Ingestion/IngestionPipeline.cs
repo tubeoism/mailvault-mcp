@@ -29,6 +29,8 @@ public sealed class PauseToken
 public sealed class IngestionPipeline(Repository repo, Workspace workspace, IMailSourceFactory factory)
 {
     public int BatchSize { get; init; } = 200;
+    /// <summary>A batch is also written once the messages it holds in memory reach this size (large mbox messages).</summary>
+    public long MaxBatchBytes { get; init; } = 64L * 1024 * 1024;
     public int MaxParallelSources { get; init; } = 2;
 
     public async Task IngestAsync(IReadOnlyList<string> sourcePaths, IProgress<PipelineProgress>? progress,
@@ -85,6 +87,7 @@ public sealed class IngestionPipeline(Repository repo, Workspace workspace, IMai
                 var skipped = new List<Repository.SkippedItem>();
                 var errors = new List<Repository.FailedItem>();
                 string? folderError = null;
+                long heldBytes = 0;
 
                 void Flush()
                 {
@@ -92,6 +95,7 @@ public sealed class IngestionPipeline(Repository repo, Workspace workspace, IMai
                     repo.IngestBatch(sourceId, folder.Path, batch, skipped, errors);
                     report(batch.Count + skipped.Count + errors.Count, 0, $"{name} › {folder.Path}");
                     batch.Clear(); skipped.Clear(); errors.Clear();
+                    heldBytes = 0;
                 }
 
                 foreach (var r in src.ReadFolder(folder, already, ct))
@@ -117,8 +121,9 @@ public sealed class IngestionPipeline(Repository repo, Workspace workspace, IMai
                         var env = r.Envelope;
                         var email = EmailFactory.Create(env.Message);
                         batch.Add(new Repository.IngestItem(email, r.SourceKey, folder.Path, rel => WriteEml(env, rel, name)));
+                        heldBytes += env.HeldBytes;
                     }
-                    if (batch.Count + skipped.Count + errors.Count >= BatchSize) Flush();
+                    if (batch.Count + skipped.Count + errors.Count >= BatchSize || heldBytes >= MaxBatchBytes) Flush();
                 }
                 Flush();
                 if (repo.FinishFolder(sourceId, folder.Path, folder.ItemCount, folderError) != "done") complete = false;
@@ -154,7 +159,8 @@ public sealed class IngestionPipeline(Repository repo, Workspace workspace, IMai
     private Evidence.EmlFingerprint? WriteEml(SourceEnvelope env, string relativePath, string sourceName)
     {
         var full = workspace.Resolve(relativePath);
-        var tmp = full + ".tmp";
+        // unique per write: two sources read in parallel can store the same (content-addressed) email at the same time
+        var tmp = $"{full}.{Guid.NewGuid():N}.tmp";
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(full)!);
@@ -236,7 +242,7 @@ public sealed class IngestionPipeline(Repository repo, Workspace workspace, IMai
             }
             else
             {
-                var emails = repo.GetThreadEmails(id, c);
+                var emails = repo.GetThreadEmailsForClassification(id, c);
                 results.Add((id, classifier.Classify(BuildInput(emails))));
             }
             if (results.Count >= 1000)

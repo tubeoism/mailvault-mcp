@@ -150,56 +150,6 @@ namespace XstReader
             return null;
         }
 
-        public void ExportToFile(string fullFileName, XstFile xstFile)
-        {
-            if (IsBodyHtml)
-            {
-                string body = GetBodyAsHtmlString();
-                if (MayHaveInlineAttachment)
-                    body = EmbedAttachments(body, xstFile);  // Returns null if this is not appropriate
-
-                if (body != null)
-                {
-                    body = EmbedHtmlPrintHeader(body);
-                    using (var stream = new FileStream(fullFileName, FileMode.Create))
-                    {
-                        var bytes = Encoding.UTF8.GetBytes(body);
-                        stream.Write(bytes, 0, bytes.Count());
-                    }
-                    if (Date != null)
-                        File.SetCreationTime(fullFileName, (DateTime)Date);
-                }
-            }
-            else if (IsBodyRtf)
-            {
-#if !NETCOREAPP
-
-                var doc = GetBodyAsFlowDocument();
-                EmbedRtfPrintHeader(doc);
-                TextRange content = new TextRange(doc.ContentStart, doc.ContentEnd);
-                using (var stream = new FileStream(fullFileName, FileMode.Create))
-                {
-                    content.Save(stream, DataFormats.Rtf);
-                }
-                if (Date != null)
-                    File.SetCreationTime(fullFileName, (DateTime)Date);
-#else
-                throw new XstException("Emails with body in RTF format not supported on this platform");
-#endif
-            }
-            else
-            {
-                var body = EmbedTextPrintHeader(Body);
-                using (var stream = new FileStream(fullFileName, FileMode.Create))
-                {
-                    var bytes = Encoding.UTF8.GetBytes(body);
-                    stream.Write(bytes, 0, bytes.Count());
-                }
-                if (Date != null)
-                    File.SetCreationTime(fullFileName, (DateTime)Date);
-            }
-        }
-
 #if !NETCOREAPP
         public FlowDocument GetBodyAsFlowDocument()
         {

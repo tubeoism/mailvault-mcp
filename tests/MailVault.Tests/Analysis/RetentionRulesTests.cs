@@ -72,7 +72,7 @@ public class RetentionRulesTests
     {
         using var ws = await SeedAsync();
         ws.Repo.SetSetting("ai.threshold", "1");
-        ws.Repo.ApplyThreshold(1);                                         // everything KEEP by score now
+        ws.Repo.SetThreshold(1);                                         // everything KEEP by score now
 
         RetentionRules.Add(ws.Repo, Disposition.Delete, "sender", "delta.vn", "newsletters");   // sub-domain mail.delta.vn
         RetentionRules.Add(ws.Repo, Disposition.Delete, "subject", "hop dong", null);           // accents ignored

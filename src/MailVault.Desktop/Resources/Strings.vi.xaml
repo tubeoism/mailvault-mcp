@@ -14,6 +14,8 @@
     <sys:String x:Key="Theme.Light">Sáng</sys:String>
     <sys:String x:Key="Theme.Dark">Tối</sys:String>
     <sys:String x:Key="App.ErrorTitle">Mail Vault MCP — Lỗi</sys:String>
+    <sys:String x:Key="Export.PurgeFailed">{0:N0} tệp không xóa được (đang mở hoặc bị khóa) nên được giữ nguyên; lần dọn sau sẽ thử lại.</sys:String>
+    <sys:String x:Key="App.ErrorBody">{0}&#x0a;&#x0a;Chi tiết đã được ghi vào nhật ký (thư mục logs trong thư mục làm việc). Dữ liệu không bị ảnh hưởng, bạn có thể tiếp tục dùng app.</sys:String>
     <sys:String x:Key="App.OpeningWorkspace">Đang mở thư mục làm việc {0}… Lần đầu sau khi cập nhật có thể mất một lúc với kho email lớn.</sys:String>
     <sys:String x:Key="App.WorkspaceFallback" xml:space="preserve">Không mở được thư mục làm việc '{0}': {1}&#10;Sẽ dùng thư mục mặc định trong %LOCALAPPDATA%\mailvault-mcp.</sys:String>
 
@@ -28,9 +30,9 @@
     <sys:String x:Key="Move.From">Hiện tại</sys:String>
     <sys:String x:Key="Move.To">Thư mục mới</sys:String>
     <sys:String x:Key="Move.Move">Di chuyển dữ liệu sang thư mục mới</sys:String>
-    <sys:String x:Key="Move.MoveHelp">Sao chép toàn bộ, kiểm tra từng file, rồi xoá thư mục cũ. Thư mục mới phải trống.</sys:String>
+    <sys:String x:Key="Move.MoveHelp">Sao chép toàn bộ, kiểm tra từng file, rồi xóa thư mục cũ. Thư mục mới phải trống.</sys:String>
     <sys:String x:Key="Move.Copy">Sao chép sang thư mục mới (giữ bản cũ)</sys:String>
-    <sys:String x:Key="Move.CopyHelp">Như trên nhưng không xoá thư mục cũ. Cần gấp đôi dung lượng.</sys:String>
+    <sys:String x:Key="Move.CopyHelp">Như trên nhưng không xóa thư mục cũ. Cần gấp đôi dung lượng.</sys:String>
     <sys:String x:Key="Move.Open">Chỉ mở thư mục mới</sys:String>
     <sys:String x:Key="Move.OpenHelp">Không chuyển dữ liệu. Nếu thư mục trống, ứng dụng bắt đầu một kho mới ở đó.</sys:String>
     <sys:String x:Key="Move.Run">Thực hiện</sys:String>
@@ -45,7 +47,7 @@
     <sys:String x:Key="Move.InSource">Thư mục làm việc không được nằm trong thư mục chứa file .pst gốc.</sys:String>
     <sys:String x:Key="Move.DoneMoved">Đã chuyển dữ liệu sang {0}.</sys:String>
     <sys:String x:Key="Move.DoneCopied">Đã sao chép dữ liệu sang {0}. Thư mục cũ vẫn còn.</sys:String>
-    <sys:String x:Key="Move.DoneOldKept">Đã chuyển dữ liệu sang {0}, nhưng chưa xoá được thư mục cũ (có file đang được dùng — hãy đóng Claude rồi xoá thủ công).</sys:String>
+    <sys:String x:Key="Move.DoneOldKept">Đã chuyển dữ liệu sang {0}, nhưng chưa xóa được thư mục cũ (có file đang được dùng — hãy đóng Claude rồi xóa thủ công).</sys:String>
     <sys:String x:Key="Move.McpUpdated">Đã cập nhật kết nối AI: {0}. Hãy khởi động lại công cụ đó.</sys:String>
     <sys:String x:Key="Mcp.Migrated">Đã chuyển kết nối AI sang Mail Vault MCP trong: {0}. Hãy khởi động lại công cụ đó.</sys:String>
 
@@ -67,7 +69,7 @@
 
     <!-- Step 1 -->
     <sys:String x:Key="Src.Title">Phân nhóm</sys:String>
-    <sys:String x:Key="Src.Subtitle">Quy tắc xếp cuộc hội thoại vào Khách hàng, Dự án hoặc Nội bộ. Bấm Lưu quy tắc, rồi “Phân nhóm lại” ở trang Nhập dữ liệu để áp dụng.</sys:String>
+    <sys:String x:Key="Src.Subtitle">Quy tắc xếp luồng vào Khách hàng, Dự án hoặc Nội bộ. Bấm Lưu quy tắc, rồi “Phân nhóm lại” ở trang Nhập dữ liệu để áp dụng.</sys:String>
     <sys:String x:Key="Src.Save">Lưu quy tắc</sys:String>
     <sys:String x:Key="Src.SaveTooltip">Lưu quy tắc phân nhóm</sys:String>
     <sys:String x:Key="Src.Saved">Đã lưu. Vào trang Nhập dữ liệu, bấm “Phân nhóm lại” để áp dụng quy tắc mới.</sys:String>
@@ -75,7 +77,6 @@
     <sys:String x:Key="Src.DataCard">Nguồn email</sys:String>
     <sys:String x:Key="Src.OutlookWarning">Đóng Outlook trước khi quét. Outlook đang mở có thể khóa hoặc tự ghi vào file .pst.</sys:String>
     <sys:String x:Key="Src.File">File</sys:String>
-    <sys:String x:Key="Src.Size">Dung lượng</sys:String>
     <sys:String x:Key="Src.Workspace">Thư mục làm việc</sys:String>
     <sys:String x:Key="Src.WorkspaceHelper">Nơi app lưu email đã trích ra, cơ sở dữ liệu và kết quả xuất.</sys:String>
     <sys:String x:Key="Src.PickWorkspace">Chọn thư mục làm việc</sys:String>
@@ -95,7 +96,7 @@
     <sys:String x:Key="Mcp.State.Error">File cấu hình lỗi — không sửa tự động</sys:String>
     <sys:String x:Key="Mcp.NoExe">Không tìm thấy mailvault-mcp.exe cạnh ứng dụng — hãy cài bằng bộ cài Mail Vault MCP.</sys:String>
     <sys:String x:Key="Mcp.NoClients">Không tìm thấy Claude Desktop, Claude Code hay Antigravity IDE trên máy.</sys:String>
-    <sys:String x:Key="Mcp.Command">Máy chủ: {0} · workspace: {1}</sys:String>
+    <sys:String x:Key="Mcp.Command">Máy chủ: {0} · thư mục làm việc: {1}</sys:String>
     <sys:String x:Key="Mcp.Installed">Đã cấu hình MCP cho: {0}. Hãy khởi động lại công cụ để nạp máy chủ “mailvault-mcp”.</sys:String>
     <sys:String x:Key="Mcp.AlreadyUpToDate">Cấu hình MCP đã đúng — không cần thay đổi.</sys:String>
     <sys:String x:Key="Ai.CopyMcp">Sao chép cấu hình MCP</sys:String>
@@ -117,7 +118,7 @@
     <sys:String x:Key="Rules.Tab.Neutral">Trung lập</sys:String>
     <sys:String x:Key="Rules.Tab.Topics">Chủ đề nội bộ</sys:String>
     <sys:String x:Key="Rules.InternalHelp">Tên miền email của công ty bạn (vd. acmefirm.com). Dùng để nhận ra thư nội bộ.</sys:String>
-    <sys:String x:Key="Rules.ClientHelp">Tên miền (vd. abc.com.vn) hoặc một địa chỉ cụ thể. Chỉ cần một người trong cuộc hội thoại khớp, cả cuộc được xếp vào Khách hàng.</sys:String>
+    <sys:String x:Key="Rules.ClientHelp">Tên miền (vd. abc.com.vn) hoặc một địa chỉ cụ thể. Chỉ cần một người trong luồng khớp, cả luồng được xếp vào Khách hàng.</sys:String>
     <sys:String x:Key="Rules.ProjectHelp">Loại dự án: "Khách hàng thường xuyên" → xếp vào KHÁCH HÀNG/&lt;khách hàng&gt;/&lt;dự án&gt;; "Dự án đơn lẻ" (M&amp;A, DD…) → DỰ ÁN/&lt;dự án&gt; (KH: …), kể cả khi có bên ngoài tham gia; "Nội bộ" → chỉ luồng toàn nội bộ. Từ khóa (cách nhau bởi dấu phẩy) hoặc regex so khớp tiêu đề và nội dung; có thể để trống nếu nhận diện bằng các bên liên quan. Từ ngày/Đến ngày giới hạn thời gian dự án.</sys:String>
     <sys:String x:Key="Rules.Kind">Loại</sys:String>
     <sys:String x:Key="Rules.Kind.Recurring">Khách hàng thường xuyên</sys:String>
@@ -141,7 +142,6 @@
     <sys:String x:Key="Rules.ClientName">Tên khách hàng</sys:String>
     <sys:String x:Key="Rules.ProjectName">Tên dự án</sys:String>
     <sys:String x:Key="Rules.Pattern">Từ khóa hoặc regex</sys:String>
-    <sys:String x:Key="Rules.OnlyClient">Chỉ cho khách hàng</sys:String>
     <sys:String x:Key="Rules.Note">Ghi chú</sys:String>
     <sys:String x:Key="Rules.Topic">Chủ đề</sys:String>
     <sys:String x:Key="Rules.Keywords">Từ khóa nội dung</sys:String>
@@ -184,8 +184,8 @@
     <sys:String x:Key="Disc.Kind.Domain">Tên miền</sys:String>
 
     <!-- Step 2 -->
-    <sys:String x:Key="Ingest.Title">Nhập dữ liệu vào kho</sys:String>
-    <sys:String x:Key="Ingest.Subtitle">Thêm nguồn rồi bấm Quét để nhập email vào kho: app đọc email, hợp nhất và bỏ bản trùng, sắp xếp thành cuộc hội thoại rồi xếp nhóm. Có thể tạm dừng bất cứ lúc nào; lần sau quét tiếp từ chỗ đã dừng.</sys:String>
+    <sys:String x:Key="Ingest.Title">Nhập dữ liệu</sys:String>
+    <sys:String x:Key="Ingest.Subtitle">Thêm nguồn rồi bấm Quét để nhập email vào kho: app đọc email, hợp nhất và bỏ bản trùng, sắp xếp thành luồng rồi xếp nhóm. Có thể tạm dừng bất cứ lúc nào; lần sau quét tiếp từ chỗ đã dừng.</sys:String>
     <sys:String x:Key="Ingest.Scan">Quét</sys:String>
     <sys:String x:Key="Ingest.ScanTooltip">Đọc các file đã chọn (phần đã đọc trước đó được bỏ qua)</sys:String>
     <sys:String x:Key="Ingest.Reclassify">Phân nhóm lại</sys:String>
@@ -197,7 +197,7 @@
     <sys:String x:Key="Ingest.Cancelled">Đã hủy. Tiến độ đã lưu — có thể chạy tiếp bất cứ lúc nào.</sys:String>
     <sys:String x:Key="Ingest.NoSources">Chưa có nguồn nào được chọn. Thêm thư mục hoặc file ở trên.</sys:String>
     <sys:String x:Key="Ingest.SomeFailed">Một số file chưa đọc được</sys:String>
-    <sys:String x:Key="Ingest.ScanDone">Xong: {0:N0} email (đã bỏ trùng), {1:N0} cuộc hội thoại.</sys:String>
+    <sys:String x:Key="Ingest.ScanDone">Xong: {0:N0} email (đã bỏ trùng), {1:N0} luồng.</sys:String>
     <sys:String x:Key="Ingest.ReclassifyDone">Đã phân nhóm lại: {0:N0} khách hàng · {1:N0} dự án · {2:N0} nội bộ.</sys:String>
     <sys:String x:Key="Ingest.SourcesCard">Kết quả quét từng file</sys:String>
     <sys:String x:Key="Ingest.Verify">Kiểm tra dữ liệu</sys:String>
@@ -213,8 +213,6 @@
     <sys:String x:Key="Ingest.Col.Duplicates">Trùng</sys:String>
     <sys:String x:Key="Ingest.Col.Errors">Lỗi</sys:String>
     <sys:String x:Key="Ingest.Col.Note">Ghi chú</sys:String>
-    <sys:String x:Key="Ingest.EstimateMcp">{0:N0} cuộc hội thoại ({1:N0} email) đang chờ AI phân tích · khoảng {2:N0} nghìn token.</sys:String>
-    <sys:String x:Key="Ingest.RetryQueued">Đã đưa các cuộc hội thoại lỗi về hàng chờ.</sys:String>
     <sys:String x:Key="Stage.Ingest">Trích xuất</sys:String>
     <sys:String x:Key="Stage.Thread">Dựng luồng</sys:String>
     <sys:String x:Key="Stage.Classify">Phân nhóm</sys:String>
@@ -225,24 +223,21 @@
     <sys:String x:Key="Kpi.Duplicates">Bản trùng đã bỏ</sys:String>
     <sys:String x:Key="Kpi.Skipped">Không phải email</sys:String>
     <sys:String x:Key="Kpi.Errors">Lỗi đọc</sys:String>
-    <sys:String x:Key="Kpi.Threads">Cuộc hội thoại</sys:String>
+    <sys:String x:Key="Kpi.Threads">Luồng</sys:String>
     <sys:String x:Key="Kpi.Analysed">AI đã phân tích</sys:String>
     <sys:String x:Key="Kpi.Keep">Email GIỮ</sys:String>
     <sys:String x:Key="Kpi.Delete">Email XÓA</sys:String>
 
     <!-- Step 3 -->
     <sys:String x:Key="Review.Title">Duyệt thủ công</sys:String>
-    <sys:String x:Key="Review.Subtitle">Xem từng cuộc hội thoại: tóm tắt, insight và điểm của từng email. Bấm GIỮ/XÓA để đổi quyết định của AI.</sys:String>
+    <sys:String x:Key="Review.Subtitle">Xem từng luồng: tóm tắt, insight và điểm của từng email. Bấm GIỮ/XÓA để đổi quyết định của AI.</sys:String>
     <sys:String x:Key="Review.Search">Tìm theo tiêu đề, khách hàng, dự án, tóm tắt…</sys:String>
-    <sys:String x:Key="Review.Threads">Cuộc hội thoại</sys:String>
-    <sys:String x:Key="Review.ThreadCount">{0:N0} cuộc hội thoại</sys:String>
-    <sys:String x:Key="Review.Truncated">Đang hiện {0:N0} cuộc đầu tiên — hãy tìm hoặc lọc để thu hẹp.</sys:String>
-    <sys:String x:Key="Review.Col.Date">Ngày</sys:String>
-    <sys:String x:Key="Review.Col.Subject">Tiêu đề</sys:String>
-    <sys:String x:Key="Review.Col.Score">Điểm</sys:String>
+    <sys:String x:Key="Review.Threads">Luồng</sys:String>
+    <sys:String x:Key="Review.ThreadCount">{0:N0} luồng</sys:String>
+    <sys:String x:Key="Review.Truncated">Đang hiện {0:N0} luồng đầu tiên — hãy tìm hoặc lọc để thu hẹp.</sys:String>
     <sys:String x:Key="Review.Context">Tóm tắt</sys:String>
     <sys:String x:Key="Review.Exchange">Nội dung chính</sys:String>
-    <sys:String x:Key="Review.Emails">Email trong cuộc hội thoại</sys:String>
+    <sys:String x:Key="Review.Emails">Email trong luồng</sys:String>
     <sys:String x:Key="Review.KeepAll">Giữ tất cả</sys:String>
     <sys:String x:Key="Review.DeleteAll">Xóa tất cả</sys:String>
     <sys:String x:Key="Review.KeptAll">Đã chuyển {0} email sang GIỮ.</sys:String>
@@ -250,12 +245,12 @@
     <sys:String x:Key="Review.ScoreTooltip">Điểm giữ (1 = không cần … 5 = rất quan trọng)</sys:String>
     <sys:String x:Key="Review.ToggleTooltip">Bấm để chuyển GIỮ ⇄ XÓA</sys:String>
     <sys:String x:Key="Review.NotAnalysed">Chưa phân tích</sys:String>
-    <sys:String x:Key="Review.NotAnalysedHint">Cuộc hội thoại này chưa được AI phân tích. Xem cách phân tích ở Cài đặt → Kết nối AI.</sys:String>
+    <sys:String x:Key="Review.NotAnalysedHint">Luồng này chưa được AI phân tích. Xem cách phân tích ở Cài đặt → Kết nối AI.</sys:String>
     <sys:String x:Key="Review.NeedsUpdateHint">Có email mới chưa được AI chấm. Lần phân tích tới chỉ gửi phần email mới.</sys:String>
     <sys:String x:Key="Review.DefaultKeep">AI bỏ sót email này nên đang tạm GIỮ — bạn nên xem lại</sys:String>
     <sys:String x:Key="Review.Manual">Nhóm gán tay</sys:String>
     <sys:String x:Key="Review.ClearManual">Bỏ nhóm gán tay, dùng lại quy tắc</sys:String>
-    <sys:String x:Key="Review.Empty">Chọn một cuộc hội thoại ở bên trái để xem chi tiết.</sys:String>
+    <sys:String x:Key="Review.Empty">Chọn một luồng ở bên trái để xem chi tiết.</sys:String>
     <sys:String x:Key="Review.EmptyEmail">Chọn một email để xem nội dung gốc.</sys:String>
     <sys:String x:Key="Review.From">Từ</sys:String>
     <sys:String x:Key="Review.To">Đến</sys:String>
@@ -270,7 +265,7 @@
     <sys:String x:Key="Disp.Pending">CHỜ</sys:String>
 
     <!-- Step 4 -->
-    <sys:String x:Key="Export.Title">Xuất &amp; Dọn dẹp</sys:String>
+    <sys:String x:Key="Export.Title">Xuất &amp; Dọn</sys:String>
     <sys:String x:Key="Export.Subtitle">Xuất các email GIỮ thành file PST (Outlook) hoặc .mbox, hoặc xuất thư mục kèm báo cáo Excel. File .pst gốc không bị thay đổi.</sys:String>
     <sys:String x:Key="Export.DestinationCard">Nơi lưu</sys:String>
     <sys:String x:Key="Export.OutputFolder">Thư mục xuất</sys:String>
@@ -305,15 +300,16 @@
     <sys:String x:Key="Export.FoldersTitle">Xuất dữ liệu</sys:String>
     <sys:String x:Key="Export.FoldersDone">Đã xuất {0:N0} luồng · {1:N0} email GIỮ · {2:N0} email XÓA (trong nhật ký) · {3:N0} chưa phân tích.</sys:String>
     <sys:String x:Key="Export.PurgeCard">Dọn email XÓA</sys:String>
-    <sys:String x:Key="Export.PurgeHelp">Xóa bản sao .eml của email bị đánh dấu XÓA khỏi thư mục làm việc để giải phóng dung lượng. File .pst gốc không bị thay đổi. Nên xuất báo cáo trước.</sys:String>
+    <sys:String x:Key="Export.PurgeHelp">Xóa bản sao .eml của email bị đánh dấu XÓA khỏi thư mục làm việc để ngừng giữ dung lượng. File .pst gốc không bị thay đổi. Nên xuất báo cáo trước.</sys:String>
     <sys:String x:Key="Export.PurgeButton">Dọn email XÓA…</sys:String>
-    <sys:String x:Key="Export.PurgeTitle">Dọn workspace</sys:String>
+    <sys:String x:Key="Export.PurgeTitle">Dọn thư mục làm việc</sys:String>
     <sys:String x:Key="Export.PurgeNothing">Không có email nào được đánh dấu XÓA.</sys:String>
     <sys:String x:Key="Export.PurgePending">Vẫn còn {0:N0} luồng chưa phân tích. Vẫn tiếp tục dọn các email đã đánh dấu XÓA?</sys:String>
-    <sys:String x:Key="Export.PurgeConfirmTitle">Xác nhận dọn workspace</sys:String>
+    <sys:String x:Key="Export.PurgeFinal">Xác nhận lần cuối: xóa vĩnh viễn {0:N0} file .eml? Thao tác này không thể hoàn tác.</sys:String>
+    <sys:String x:Key="Export.PurgeConfirmTitle">Xác nhận dọn thư mục làm việc</sys:String>
     <sys:String x:Key="Export.PurgeConfirm" xml:space="preserve">Sẽ xóa vĩnh viễn {0:N0} file .eml đã đánh dấu XÓA khỏi:&#10;{1}&#10;&#10;File .pst gốc KHÔNG bị thay đổi. Nên xuất báo cáo (Disposition_Audit_Log.xlsx) trước. Không thể hoàn tác. Tiếp tục?</sys:String>
     <sys:String x:Key="Export.Purging">Đang sao lưu dữ liệu và dọn các email XÓA… Với kho lớn có thể mất vài phút.</sys:String>
-    <sys:String x:Key="Export.Purged">Đã dọn {0:N0} email khỏi workspace.</sys:String>
+    <sys:String x:Key="Export.Purged">Đã dọn {0:N0} email khỏi thư mục làm việc.</sys:String>
 
     <!-- Overview, AI assistant, guided skills -->
     <sys:String x:Key="Nav.Overview">Tổng quan</sys:String>
@@ -335,7 +331,7 @@
     <sys:String x:Key="Setup.Step.retention">Email không giữ</sys:String>
     <sys:String x:Key="Setup.Desc.retention">Chọn ẩn đi hay cho phép xóa email không giữ. Đặt ở Cài đặt → Giữ email.</sys:String>
     <sys:String x:Key="Setup.Step.analysis">AI phân tích</sys:String>
-    <sys:String x:Key="Setup.Desc.analysis">AI tóm tắt và chấm điểm từng cuộc hội thoại, chạy trong Claude hoặc Antigravity của bạn.</sys:String>
+    <sys:String x:Key="Setup.Desc.analysis">AI tóm tắt và chấm điểm từng luồng, chạy trong Claude hoặc Antigravity của bạn.</sys:String>
     <sys:String x:Key="Setup.State.Pending">Chưa làm</sys:String>
     <sys:String x:Key="Setup.State.Done">Đã xong</sys:String>
     <sys:String x:Key="Setup.State.Attention">Cần xem lại</sys:String>
@@ -370,14 +366,14 @@
     <sys:String x:Key="Export.PurgeDisabled">Bạn đang chọn ẩn email XÓA thay vì xóa, nên chức năng dọn đang tắt. Đổi ở Cài đặt → Giữ email.</sys:String>
 
     <!-- Search -->
-    <sys:String x:Key="Nav.Search">Tìm kiếm</sys:String>
+    <sys:String x:Key="Nav.Search">Tra cứu</sys:String>
     <sys:String x:Key="Search.Title">Tra cứu</sys:String>
     <sys:String x:Key="Search.Subtitle">Tìm toàn văn trong tiêu đề, nội dung, người gửi/nhận, tên tệp đính kèm và tóm tắt AI — cùng chỉ mục mà trợ lý AI dùng qua tool search. Gõ có dấu hay không dấu đều được.</sys:String>
     <sys:String x:Key="Search.Hint">Tìm trong kho email</sys:String>
     <sys:String x:Key="Search.Syntax">Các từ đều phải có · "cụm từ chính xác" · a OR b · -loại trừ · tiền tố*</sys:String>
     <sys:String x:Key="Search.Run">Tìm</sys:String>
     <sys:String x:Key="Search.ScopeEmails">Email</sys:String>
-    <sys:String x:Key="Search.ScopeThreads">Luồng hội thoại</sys:String>
+    <sys:String x:Key="Search.ScopeThreads">Luồng</sys:String>
     <sys:String x:Key="Search.Group">Nhóm</sys:String>
     <sys:String x:Key="Search.AllGroups">Tất cả nhóm</sys:String>
     <sys:String x:Key="Search.Client">Khách hàng / dự án</sys:String>
@@ -406,7 +402,7 @@
     <sys:String x:Key="Search.CopyCitation">Sao chép trích dẫn</sys:String>
     <sys:String x:Key="Search.CitationCopied">Đã sao chép {0} — dán vào câu hỏi cho trợ lý AI để nó đọc đúng email này.</sys:String>
     <sys:String x:Key="Search.SourceTip">Nguồn: file .pst và thư mục Outlook mà email được đọc ra</sys:String>
-    <sys:String x:Key="Search.NoEml">Không còn file .eml của email này trong workspace.</sys:String>
+    <sys:String x:Key="Search.NoEml">Không còn file .eml của email này trong thư mục làm việc.</sys:String>
     <sys:String x:Key="Search.AiSummary">Tóm tắt AI</sys:String>
     <sys:String x:Key="Search.IndexMissing">Một phần email được lưu trước khi có tính năng tra cứu nên chưa tìm được. Dựng chỉ mục một lần (có thể mất vài phút với kho lớn); email mới tự được đưa vào.</sys:String>
     <sys:String x:Key="Search.BuildIndex">Dựng chỉ mục</sys:String>
@@ -436,11 +432,11 @@
     <sys:String x:Key="Evidence.ReasonRequired">Nhập lý do ngừng giữ (được ghi vào nhật ký).</sys:String>
     <sys:String x:Key="Evidence.ReleaseTitle">Ngừng giữ pháp lý</sys:String>
     <sys:String x:Key="Evidence.ReleaseConfirm">Ngừng giữ "{0}"? {1:N0} email sẽ không còn được bảo vệ và có thể bị dọn nếu đánh dấu XÓA. Chỉ làm khi vụ việc đã kết thúc. Lịch sử hồ sơ vẫn được lưu.</sys:String>
-    <sys:String x:Key="Evidence.AddHint">Thêm email hoặc cả luồng vào hồ sơ từ khung đọc của trang Tìm kiếm (nút Giữ pháp lý), hoặc nhờ trợ lý AI (skill mailvault-evidence).</sys:String>
+    <sys:String x:Key="Evidence.AddHint">Thêm email hoặc cả luồng vào hồ sơ từ trang Tra cứu hoặc Duyệt thủ công (nút Giữ pháp lý), hoặc nhờ trợ lý AI (skill mailvault-evidence).</sys:String>
     <sys:String x:Key="Evidence.Empty">Hồ sơ chưa có email nào.</sys:String>
     <sys:String x:Key="Evidence.Exporting">Đang xuất gói bằng chứng…</sys:String>
     <sys:String x:Key="Evidence.Exported">Đã xuất {0:N0} email ({1:N0} không còn trong kho). SHA-256 của manifest: {2}</sys:String>
-    <sys:String x:Key="Evidence.ChangedWarning">{0:N0} bản lưu trong workspace khác với dấu vân tay đã ghi lúc trích xuất. Xem FingerprintCheck trong manifest.json trước khi dùng các email này.</sys:String>
+    <sys:String x:Key="Evidence.ChangedWarning">{0:N0} bản lưu trong thư mục làm việc khác với dấu vân tay đã ghi lúc trích xuất. Xem FingerprintCheck trong manifest.json trước khi dùng các email này.</sys:String>
     <sys:String x:Key="Evidence.Verify">Kiểm tra gói…</sys:String>
     <sys:String x:Key="Evidence.VerifyTip">Chọn thư mục một gói bằng chứng để kiểm tra manifest và SHA-256 của từng email</sys:String>
     <sys:String x:Key="Evidence.PickPack">Chọn thư mục gói bằng chứng</sys:String>
@@ -491,20 +487,20 @@
     <sys:String x:Key="Profiles.NoProfile">Chưa có hồ sơ. Bấm "Sao chép yêu cầu cho AI" rồi dán vào trợ lý AI để lập hồ sơ.</sys:String>
     <sys:String x:Key="Profiles.LinesTitle">Mảng dịch vụ</sys:String>
     <sys:String x:Key="Profiles.LineName">Tên mảng</sys:String>
-    <sys:String x:Key="Profiles.LineKeywords">Từ khoá, ngăn cách bằng dấu phẩy (gõ không dấu cũng được)</sys:String>
+    <sys:String x:Key="Profiles.LineKeywords">Từ khóa, ngăn cách bằng dấu phẩy (gõ không dấu cũng được)</sys:String>
     <sys:String x:Key="Profiles.SaveLine">Lưu mảng</sys:String>
-    <sys:String x:Key="Profiles.RemoveLine">Xoá</sys:String>
-    <sys:String x:Key="Profiles.RemoveLineConfirm">Xoá mảng dịch vụ "{0}" ({1:N0} luồng đang thuộc mảng này)?</sys:String>
+    <sys:String x:Key="Profiles.RemoveLine">Xóa</sys:String>
+    <sys:String x:Key="Profiles.RemoveLineConfirm">Xóa mảng dịch vụ "{0}" ({1:N0} luồng đang thuộc mảng này)?</sys:String>
     <sys:String x:Key="Profiles.Suggested">Dùng danh sách gợi ý</sys:String>
     <sys:String x:Key="Profiles.SuggestedTip">Thêm các mảng dịch vụ phổ biến (thuế, kiểm toán, M&amp;A…) để chỉnh sửa tiếp</sys:String>
-    <sys:String x:Key="Profiles.SuggestedConfirm" xml:space="preserve">Thêm các mảng dịch vụ sau (sửa hoặc xoá được sau)?
+    <sys:String x:Key="Profiles.SuggestedConfirm" xml:space="preserve">Thêm các mảng dịch vụ sau (sửa hoặc xóa được sau)?
 
 {0}</sys:String>
     <sys:String x:Key="Profiles.SuggestedNone">Các mảng gợi ý đều đã có.</sys:String>
     <sys:String x:Key="Setup.Step.service_lines">Mảng dịch vụ</sys:String>
-    <sys:String x:Key="Setup.Desc.service_lines">Các mảng như thuế, kiểm toán, M&amp;A để lọc và lập hồ sơ theo mảng. Đặt ở trang Hồ sơ.</sys:String>
+    <sys:String x:Key="Setup.Desc.service_lines">Các mảng như thuế, kiểm toán, M&amp;A để lọc và lập hồ sơ theo mảng. Đặt ở Cài đặt → Mảng dịch vụ.</sys:String>
     <sys:String x:Key="Setup.Step.insights">Insight</sys:String>
-    <sys:String x:Key="Setup.Desc.insights">AI rút ra vấn đề, cách xử lý, kết quả và các mốc quan trọng của từng cuộc hội thoại.</sys:String>
+    <sys:String x:Key="Setup.Desc.insights">AI rút ra vấn đề, cách xử lý, kết quả và các mốc quan trọng của từng luồng.</sys:String>
 
     <!-- Attachments -->
     <sys:String x:Key="Search.ScopeAttachments">Tệp đính kèm</sys:String>
@@ -518,15 +514,16 @@
 
     <!-- Semantic search -->
     <sys:String x:Key="Search.UseMeaning">Theo ý nghĩa</sys:String>
-    <sys:String x:Key="Search.UseMeaningTip">Phạm vi Luồng: xếp hạng theo cả từ khoá và ý nghĩa (tìm được cách diễn đạt khác, tiếng Anh ↔ tiếng Việt). Chạy hoàn toàn trên máy.</sys:String>
-    <sys:String x:Key="Search.SemanticOff">Tìm theo ý nghĩa chưa dùng được — không thấy mô hình multilingual-e5-small đi kèm app (thư mục models cạnh chương trình). Hãy cài lại app; tìm theo từ khoá vẫn chạy bình thường.</sys:String>
-    <sys:String x:Key="Search.SemanticOn">Tìm theo ý nghĩa: {0:N0}/{1:N0} luồng cần vector đã có vector ({2}).</sys:String>
-    <sys:String x:Key="Search.Embed">Tạo vector còn thiếu</sys:String>
-    <sys:String x:Key="Search.EmbedAll">Tạo vector cho cả email XÓA</sys:String>
-    <sys:String x:Key="Search.EmbedAllCount">Tạo vector cho cả email XÓA ({0:N0})</sys:String>
-    <sys:String x:Key="Search.EmbedAllConfirm">Tạo vector cho {0:N0} luồng còn thiếu, kể cả các luồng mà mọi email đều XÓA. Việc này chạy trên máy và có thể mất nhiều phút. Tiếp tục?</sys:String>
-    <sys:String x:Key="Search.Embedding">Đang tạo vector ý nghĩa cho các luồng…</sys:String>
-    <sys:String x:Key="Search.Embedded">Đã tạo {0:N0} vector ({1:N0} giây).</sys:String>
+    <sys:String x:Key="Search.UseMeaningTip">Phạm vi Luồng: xếp hạng theo cả từ khóa và ý nghĩa (tìm được cách diễn đạt khác, tiếng Anh ↔ tiếng Việt). Chạy hoàn toàn trên máy.</sys:String>
+    <sys:String x:Key="Search.SemanticOff">Tìm theo ý nghĩa chưa dùng được — không thấy mô hình multilingual-e5-small đi kèm app (thư mục models cạnh chương trình). Hãy cài lại app; tìm theo từ khóa vẫn chạy bình thường.</sys:String>
+    <sys:String x:Key="Search.SemanticModel">Mô hình: {0} (chạy trên máy)</sys:String>
+    <sys:String x:Key="Search.SemanticOn">Sẵn sàng: {0:N0}/{1:N0} luồng tìm được theo ý nghĩa.</sys:String>
+    <sys:String x:Key="Search.Embed">Lập chỉ mục còn thiếu</sys:String>
+    <sys:String x:Key="Search.EmbedAll">Lập chỉ mục cả email XÓA</sys:String>
+    <sys:String x:Key="Search.EmbedAllCount">Lập chỉ mục cả email XÓA ({0:N0})</sys:String>
+    <sys:String x:Key="Search.EmbedAllConfirm">Lập chỉ mục ý nghĩa cho {0:N0} luồng còn thiếu, kể cả các luồng chỉ gồm email XÓA. Việc này chạy trên máy và có thể mất nhiều phút. Tiếp tục?</sys:String>
+    <sys:String x:Key="Search.Embedding">Đang lập chỉ mục ý nghĩa cho các luồng…</sys:String>
+    <sys:String x:Key="Search.Embedded">Đã lập chỉ mục {0:N0} luồng ({1:N0} giây).</sys:String>
     <sys:String x:Key="Search.ByMeaning">≈ ý nghĩa</sys:String>
     <sys:String x:Key="Setup.Step.semantic">Tìm theo ý nghĩa</sys:String>
     <sys:String x:Key="Setup.Desc.semantic">Tùy chọn: tìm được cả khi diễn đạt khác đi. Cần một mô hình chạy trên máy.</sys:String>
@@ -545,23 +542,19 @@
     <sys:String x:Key="Common.Close">Đóng</sys:String>
     <sys:String x:Key="Rules.Regex">Biểu thức (regex)</sys:String>
     <sys:String x:Key="Review.EmailsUnit">email</sys:String>
-    <sys:String x:Key="Review.EmailCount">{0} email</sys:String>
     <sys:String x:Key="Review.Cc">Cc</sys:String>
     <sys:String x:Key="Overview.NextTitle">VIỆC TIẾP THEO</sys:String>
     <sys:String x:Key="Overview.DoIt">Làm ngay</sys:String>
-    <sys:String x:Key="Overview.AllDoneHelp">Duyệt lại các cuộc hội thoại AI đã chấm, rồi xuất những email cần giữ.</sys:String>
+    <sys:String x:Key="Overview.AllDoneHelp">Duyệt lại các luồng AI đã chấm, rồi xuất những email cần giữ.</sys:String>
     <sys:String x:Key="Overview.GoReview">Duyệt thủ công</sys:String>
     <sys:String x:Key="Overview.GoExport">Xuất &amp; Dọn</sys:String>
-    <sys:String x:Key="Overview.AiPending">{0:N0} đang chờ · {1:N0} lỗi</sys:String>
-    <sys:String x:Key="Overview.RetryFailed">Thử lại phần lỗi</sys:String>
+    <sys:String x:Key="Overview.AiPending">{0:N0} đang chờ</sys:String>
     <sys:String x:Key="Overview.HowToAnalyse">Cách phân tích</sys:String>
-    <sys:String x:Key="Overview.AllSteps">Xem tất cả các bước</sys:String>
     <sys:String x:Key="Stage.Setup">Thiết lập</sys:String>
     <sys:String x:Key="Stage.Scan">Quét email</sys:String>
     <sys:String x:Key="Stage.Group">Phân nhóm</sys:String>
     <sys:String x:Key="Stage.Ai">AI phân tích</sys:String>
     <sys:String x:Key="Stage.Progress">{0}/{1} bước</sys:String>
-    <sys:String x:Key="Setup.Open">Mở</sys:String>
     <sys:String x:Key="Setup.Skip">Bỏ qua</sys:String>
     <sys:String x:Key="Settings.Title">Cài đặt</sys:String>
     <sys:String x:Key="Settings.Subtitle">Mọi thiết lập của app ở một chỗ.</sys:String>
@@ -599,7 +592,7 @@
     <sys:String x:Key="Retention.Title">Email không giữ (XÓA)</sys:String>
     <sys:String x:Key="Retention.Cold">Ẩn đi, không xóa (khuyên dùng)</sys:String>
     <sys:String x:Key="Retention.ColdHelp">Email vẫn còn trong kho để đối chiếu khi cần, chỉ bị ẩn khỏi kết quả tìm kiếm. Chức năng dọn bị tắt.</sys:String>
-    <sys:String x:Key="Retention.Purge">Cho phép xóa để giải phóng dung lượng</sys:String>
+    <sys:String x:Key="Retention.Purge">Cho phép xóa để ngừng giữ dung lượng</sys:String>
     <sys:String x:Key="Retention.PurgeHelp">Bạn có thể xóa bản sao .eml trong thư mục làm việc ở trang Xuất &amp; Dọn, sau khi xác nhận. File .pst gốc không bao giờ bị động đến.</sys:String>
     <sys:String x:Key="Advanced.Index">Chỉ mục tìm kiếm</sys:String>
     <sys:String x:Key="Advanced.IndexHelp">Dựng lại khi tìm kiếm thiếu kết quả, hoặc một lần cho email quét từ bản cũ.</sys:String>
@@ -614,27 +607,27 @@
     <sys:String x:Key="Help.Start.Title">Bắt đầu thế nào</sys:String>
     <sys:String x:Key="Help.Start.Body" xml:space="preserve">Mail Vault MCP giúp bạn giữ lại email quan trọng từ file Outlook (.pst) và tìm lại chúng dễ dàng.&#10;&#10;Các bước:&#10;1. Nhập dữ liệu: chọn file .pst và quét vào kho.&#10;2. Phân nhóm: cho biết khách hàng, dự án.&#10;3. Kết nối AI (Cài đặt) để AI tóm tắt và chấm điểm.&#10;4. Duyệt thủ công những chỗ cần sửa.&#10;5. Xuất &amp; Dọn: lưu email cần giữ.&#10;&#10;Trang Tổng quan luôn cho biết việc cần làm tiếp theo. File .pst gốc không bao giờ bị thay đổi.</sys:String>
     <sys:String x:Key="Help.Overview.Title">Trang Tổng quan</sys:String>
-    <sys:String x:Key="Help.Overview.Body" xml:space="preserve">Bốn ô trên cùng là bốn chặng: Thiết lập, Quét email, Phân nhóm, AI phân tích. Ô có viền xanh là chặng đang làm.&#10;&#10;Thẻ "Việc tiếp theo" chỉ một việc cần làm ngay; bấm "Làm ngay" để mở đúng chỗ.&#10;&#10;Các con số: số email (đã bỏ bản trùng), số cuộc hội thoại, số cuộc AI đã phân tích, số email GIỮ và XÓA.&#10;&#10;Muốn xem mọi bước, mở "Xem tất cả các bước" ở cuối trang.</sys:String>
-    <sys:String x:Key="Help.Sources.Title">Nhập dữ liệu vào kho</sys:String>
-    <sys:String x:Key="Help.Sources.Body" xml:space="preserve">Thêm nguồn: bấm “Thêm thư mục…” (đọc cả thư mục con) hoặc “Thêm tệp…” để chọn từng file .pst/.ost, từ nhiều nơi khác nhau. Bỏ chọn một mục để tạm không quét; gỡ khỏi danh sách không xóa file.&#10;&#10;Khi quét, app: đọc từng email (chỉ đọc), bỏ bản trùng, ghép email thành cuộc hội thoại, rồi xếp nhóm theo quy tắc.&#10;&#10;Bạn có thể Tạm dừng hoặc Hủy; lần quét sau tiếp tục từ chỗ đã dừng. Nên đóng Outlook trước khi quét.&#10;&#10;"Phân nhóm lại" áp dụng quy tắc mới mà không phải quét lại. "Kiểm tra dữ liệu" đối chiếu file .pst với dữ liệu đã quét và xuất báo cáo Excel.</sys:String>
+    <sys:String x:Key="Help.Overview.Body" xml:space="preserve">Bốn ô trên cùng là bốn chặng: Thiết lập, Quét email, Phân nhóm, AI phân tích. Ô có viền xanh là chặng đang làm.&#10;&#10;Thẻ "Việc tiếp theo" chỉ một việc cần làm ngay; bấm "Làm ngay" để mở đúng chỗ.&#10;&#10;Các con số: số email (đã bỏ bản trùng), số luồng, số luồng AI đã phân tích, số email GIỮ và XÓA.</sys:String>
+    <sys:String x:Key="Help.Sources.Title">Nhập dữ liệu</sys:String>
+    <sys:String x:Key="Help.Sources.Body" xml:space="preserve">Thêm nguồn: bấm “Thêm thư mục…” (đọc cả thư mục con) hoặc “Thêm tệp…” để chọn từng tệp .pst, .ost hoặc .mbox, từ nhiều nơi khác nhau. Bỏ chọn một mục để tạm không quét; gỡ khỏi danh sách không xóa file.&#10;&#10;Khi quét, app: đọc từng email (chỉ đọc), bỏ bản trùng, ghép email thành luồng, rồi xếp nhóm theo quy tắc.&#10;&#10;Bạn có thể Tạm dừng hoặc Hủy; lần quét sau tiếp tục từ chỗ đã dừng. Nên đóng Outlook trước khi quét.&#10;&#10;"Phân nhóm lại" áp dụng quy tắc mới mà không phải quét lại. "Kiểm tra dữ liệu" đối chiếu file .pst với dữ liệu đã quét và xuất báo cáo Excel.</sys:String>
     <sys:String x:Key="Help.Rules.Title">Phân nhóm</sys:String>
-    <sys:String x:Key="Help.Rules.Body" xml:space="preserve">Mỗi cuộc hội thoại được xếp vào một nhóm:&#10;• Khách hàng: có người của khách hàng tham gia.&#10;• Dự án: thuộc một dự án đơn lẻ (M&amp;A, DD…) hoặc dự án nội bộ.&#10;• Nội bộ: chỉ người trong công ty, xếp theo chủ đề.&#10;&#10;Cách làm nhanh: mở tab "Phát hiện tên miền", bấm "Quét danh sách", gắn nhãn cho các tên miền hay gặp, rồi bấm "Áp dụng nhãn".&#10;&#10;Sau khi lưu quy tắc, bấm "Phân nhóm lại" ở trang Nhập dữ liệu để áp dụng.</sys:String>
+    <sys:String x:Key="Help.Rules.Body" xml:space="preserve">Mỗi luồng được xếp vào một nhóm:&#10;• Khách hàng: có người của khách hàng tham gia.&#10;• Dự án: thuộc một dự án đơn lẻ (M&amp;A, DD…) hoặc dự án nội bộ.&#10;• Nội bộ: chỉ người trong công ty, xếp theo chủ đề.&#10;&#10;Cách làm nhanh: mở tab "Phát hiện tên miền", bấm "Quét danh sách", gắn nhãn cho các tên miền hay gặp, rồi bấm "Áp dụng nhãn".&#10;&#10;Sau khi lưu quy tắc, bấm "Phân nhóm lại" ở trang Nhập dữ liệu để áp dụng.</sys:String>
     <sys:String x:Key="Help.ManualGroup.Title">Nhóm gán tay</sys:String>
-    <sys:String x:Key="Help.ManualGroup.Body" xml:space="preserve">Khi quy tắc xếp sai, bấm "Đổi nhóm…" ở trang Duyệt thủ công để tự chọn nhóm cho cuộc hội thoại (Khách hàng, Dự án hoặc Nội bộ, kèm tên và ghi chú).&#10;&#10;Thứ tự ưu tiên khi xếp nhóm:&#10;1. Nhóm gán tay&#10;2. Dự án đơn lẻ (theo từ khóa, hoặc bên liên quan trong thời gian dự án)&#10;3. Khách hàng (theo tên miền hoặc địa chỉ)&#10;4. Dự án nội bộ&#10;5. Nội bộ (theo chủ đề)&#10;&#10;Nhóm gán tay không bao giờ bị quy tắc ghi đè, kể cả khi phân nhóm lại. Muốn dùng lại quy tắc, bấm dấu × trên nhãn "Nhóm gán tay".</sys:String>
+    <sys:String x:Key="Help.ManualGroup.Body" xml:space="preserve">Khi quy tắc xếp sai, bấm "Đổi nhóm…" ở trang Duyệt thủ công để tự chọn nhóm cho luồng (Khách hàng, Dự án hoặc Nội bộ, kèm tên và ghi chú).&#10;&#10;Thứ tự ưu tiên khi xếp nhóm:&#10;1. Nhóm gán tay&#10;2. Dự án đơn lẻ (theo từ khóa, hoặc bên liên quan trong thời gian dự án)&#10;3. Khách hàng (theo tên miền hoặc địa chỉ)&#10;4. Dự án nội bộ&#10;5. Nội bộ (theo chủ đề)&#10;&#10;Nhóm gán tay không bao giờ bị quy tắc ghi đè, kể cả khi phân nhóm lại. Muốn dùng lại quy tắc, bấm dấu × trên nhãn "Nhóm gán tay".</sys:String>
     <sys:String x:Key="Help.Ai.Title">AI phân tích làm gì</sys:String>
-    <sys:String x:Key="Help.Ai.Body" xml:space="preserve">AI đọc từng cuộc hội thoại và:&#10;• viết tóm tắt và các ý chính;&#10;• chấm mỗi email từ 1 đến 5 theo mức quan trọng.&#10;&#10;Điểm này quyết định email được GIỮ hay XÓA (theo Mức giữ email). Từ đó:&#10;• Xuất dữ liệu chỉ lấy email GIỮ;&#10;• Dọn dẹp chỉ xóa email XÓA;&#10;• Tìm kiếm ẩn email XÓA.&#10;&#10;App không tự gọi AI. Việc phân tích chạy trong Claude Desktop, Claude Code hoặc Antigravity:&#10;1. Cài đặt → Kết nối AI → Cài đặt cho công cụ của bạn, rồi khởi động lại công cụ.&#10;2. Trong công cụ đó, gõ: "Dùng Mail Vault phân tích 10 cuộc hội thoại nhóm khách hàng".&#10;Kết quả ghi về app ngay sau mỗi cuộc. Cuộc nào có email mới chỉ gửi phần mới.</sys:String>
+    <sys:String x:Key="Help.Ai.Body" xml:space="preserve">AI đọc từng luồng và:&#10;• viết tóm tắt và các ý chính;&#10;• chấm mỗi email từ 1 đến 5 theo mức quan trọng.&#10;&#10;Điểm này quyết định email được GIỮ hay XÓA (theo Mức giữ email). Từ đó:&#10;• Xuất dữ liệu chỉ lấy email GIỮ;&#10;• Dọn dẹp chỉ xóa email XÓA;&#10;• Tìm kiếm ẩn email XÓA.&#10;&#10;App không tự gọi AI. Việc phân tích chạy trong Claude Desktop, Claude Code hoặc Antigravity:&#10;1. Cài đặt → Kết nối AI → Cài đặt cho công cụ của bạn, rồi khởi động lại công cụ.&#10;2. Trong công cụ đó, gõ: "Dùng Mail Vault phân tích 10 luồng nhóm khách hàng".&#10;Kết quả ghi về app ngay sau mỗi luồng. Luồng nào có email mới chỉ gửi phần mới.</sys:String>
     <sys:String x:Key="Help.Review.Title">Duyệt thủ công</sys:String>
-    <sys:String x:Key="Help.Review.Body" xml:space="preserve">Bên trái là danh sách cuộc hội thoại, xếp theo nhóm. Chọn một cuộc để xem:&#10;• Tóm tắt và Insight của AI;&#10;• từng email với điểm 1–5 và lý do;&#10;• nội dung email gốc ở cột phải.&#10;&#10;Bấm nút GIỮ/XÓA trên một email để đổi quyết định của AI ("thủ công" sẽ hiện kèm). "Giữ tất cả"/"Xóa tất cả" áp cho cả cuộc.&#10;&#10;Nếu cuộc bị xếp sai nhóm, đổi nhóm bằng tay (xem "Nhóm gán tay").</sys:String>
+    <sys:String x:Key="Help.Review.Body" xml:space="preserve">Bên trái là danh sách luồng, xếp theo nhóm. Chọn một luồng để xem:&#10;• Tóm tắt và Insight của AI;&#10;• từng email với điểm 1–5 và lý do;&#10;• nội dung email gốc ở cột phải.&#10;&#10;Bấm nút GIỮ/XÓA trên một email để đổi quyết định của AI ("thủ công" sẽ hiện kèm). "Giữ tất cả"/"Xóa tất cả" áp cho cả luồng.&#10;&#10;Nếu luồng bị xếp sai nhóm, đổi nhóm bằng tay (xem "Nhóm gán tay").</sys:String>
     <sys:String x:Key="Help.Insight.Title">Insight khác tóm tắt thế nào</sys:String>
-    <sys:String x:Key="Help.Insight.Body" xml:space="preserve">Tóm tắt được viết khi AI chấm điểm: cuộc hội thoại nói về việc gì và các ý chính.&#10;&#10;Insight là lượt AI thứ hai, dành cho tra cứu về sau:&#10;• Vấn đề — khách hàng hỏi gì;&#10;• Cách xử lý — đã tư vấn, làm thế nào;&#10;• Kết quả;&#10;• Các mốc: quyết định, cam kết, hạn chót, phí, lập trường, rủi ro tranh chấp… mỗi mốc dẫn đúng email gốc;&#10;• Chủ đề và mảng dịch vụ.&#10;&#10;Insight dùng để lập hồ sơ khách hàng/dự án và tìm tiền lệ. Chỉ làm cho cuộc có email GIỮ. Nhờ trợ lý AI: "Dùng Mail Vault rút insight cho các cuộc hội thoại đã chấm điểm".</sys:String>
+    <sys:String x:Key="Help.Insight.Body" xml:space="preserve">Tóm tắt được viết khi AI chấm điểm: luồng nói về việc gì và các ý chính.&#10;&#10;Insight là lượt AI thứ hai, dành cho tra cứu về sau:&#10;• Vấn đề — khách hàng hỏi gì;&#10;• Cách xử lý — đã tư vấn, làm thế nào;&#10;• Kết quả;&#10;• Các mốc: quyết định, cam kết, hạn chót, phí, lập trường, rủi ro tranh chấp… mỗi mốc dẫn đúng email gốc;&#10;• Chủ đề và mảng dịch vụ.&#10;&#10;Insight dùng để lập hồ sơ khách hàng/dự án và tìm tiền lệ. Chỉ làm cho luồng có email GIỮ. Nhờ trợ lý AI: "Dùng Mail Vault rút insight cho các luồng đã chấm điểm".</sys:String>
     <sys:String x:Key="Help.Export.Title">Xuất &amp; Dọn dẹp</sys:String>
-    <sys:String x:Key="Help.Export.Body" xml:space="preserve">Xuất email GIỮ: chọn PST (mỗi nhóm một file .pst mở được bằng Outlook, mỗi khách hàng/dự án/chủ đề là một thư mục; file vượt ~3,4 GB tự tách phần) hoặc .mbox (mỗi khách hàng/dự án/chủ đề một file, mở bằng Thunderbird, Apple Mail…).&#10;&#10;Xuất thư mục: mỗi cuộc hội thoại một thư mục gồm bản tóm tắt, file .eml và tệp đính kèm, kèm báo cáo Excel (danh mục email và nhật ký email XÓA).&#10;&#10;Dọn email XÓA: xóa bản sao .eml trong thư mục làm việc để giải phóng dung lượng. Chỉ làm được khi bạn cho phép trong Cài đặt → Giữ email. Email đang giữ pháp lý không bao giờ bị dọn. File .pst gốc không bị động đến.</sys:String>
+    <sys:String x:Key="Help.Export.Body" xml:space="preserve">Xuất email GIỮ: chọn PST (mỗi nhóm một file .pst mở được bằng Outlook, mỗi khách hàng/dự án/chủ đề là một thư mục; file vượt ~3,4 GB tự tách phần) hoặc .mbox (mỗi khách hàng/dự án/chủ đề một file, mở bằng Thunderbird, Apple Mail…).&#10;&#10;Xuất thư mục: mỗi luồng một thư mục gồm bản tóm tắt, file .eml và tệp đính kèm, kèm báo cáo Excel (danh mục email và nhật ký email XÓA).&#10;&#10;Dọn email XÓA: xóa bản sao .eml trong thư mục làm việc để ngừng giữ dung lượng. Chỉ làm được khi bạn cho phép trong Cài đặt → Giữ email. Email đang giữ pháp lý không bao giờ bị dọn. File .pst gốc không bị động đến.</sys:String>
     <sys:String x:Key="Help.Search.Title">Tìm kiếm</sys:String>
-    <sys:String x:Key="Help.Search.Body" xml:space="preserve">Gõ từ cần tìm. Có dấu hay không dấu đều được.&#10;&#10;Mẹo:&#10;• "cụm từ" — tìm đúng cụm;&#10;• a OR b — một trong hai;&#10;• -từ — loại trừ;&#10;• tiền tố* — từ bắt đầu bằng.&#10;&#10;Chọn phạm vi: Email, Cuộc hội thoại hoặc Tệp đính kèm. Email XÓA bị ẩn, trừ khi bật "Gồm email XÓA".&#10;&#10;"Sao chép trích dẫn" giúp hỏi trợ lý AI đúng email đó.</sys:String>
+    <sys:String x:Key="Help.Search.Body" xml:space="preserve">Gõ từ cần tìm. Có dấu hay không dấu đều được.&#10;&#10;Mẹo:&#10;• "cụm từ" — tìm đúng cụm;&#10;• a OR b — một trong hai;&#10;• -từ — loại trừ;&#10;• tiền tố* — từ bắt đầu bằng.&#10;&#10;Chọn phạm vi: Email, Luồng hoặc Tệp đính kèm. Lọc thêm theo nhóm, khách hàng, dự án, khoảng ngày, người gửi và người nhận. Bật "Theo ý nghĩa" để tìm cả cách diễn đạt khác. Email XÓA bị ẩn, trừ khi bật "Gồm email XÓA".&#10;&#10;"Sao chép trích dẫn" giúp hỏi trợ lý AI đúng email đó.</sys:String>
     <sys:String x:Key="Help.Profiles.Title">Hồ sơ</sys:String>
     <sys:String x:Key="Help.Profiles.Body" xml:space="preserve">Hồ sơ tóm lược mọi việc với một khách hàng, dự án hoặc mảng dịch vụ: tổng quan, dòng thời gian, đầu mối, vấn đề thường gặp, cách xử lý, rủi ro, việc còn mở. Mỗi ý đều dẫn email gốc.&#10;&#10;Hồ sơ do trợ lý AI viết từ Insight. Bấm "Sao chép yêu cầu cho AI" rồi dán vào Claude hoặc Antigravity. App giữ lại các phiên bản cũ.</sys:String>
     <sys:String x:Key="Help.Evidence.Title">Bằng chứng</sys:String>
-    <sys:String x:Key="Help.Evidence.Body" xml:space="preserve">Dùng khi có tranh chấp, khiếu nại, thanh tra hay kiểm toán.&#10;&#10;1. Tạo hồ sơ giữ cho vụ việc.&#10;2. Thêm email hoặc cả cuộc hội thoại từ trang Tìm kiếm (nút "Giữ pháp lý").&#10;3. Xuất gói bằng chứng: kèm mã SHA-256 từng email, nguồn file .pst và biên bản giao nhận.&#10;&#10;Email đang được giữ không bao giờ bị dọn. Chỉ ngừng giữ khi vụ việc đã kết thúc.</sys:String>
+    <sys:String x:Key="Help.Evidence.Body" xml:space="preserve">Dùng khi có tranh chấp, khiếu nại, thanh tra hay kiểm toán.&#10;&#10;1. Tạo hồ sơ giữ cho vụ việc.&#10;2. Thêm email hoặc cả luồng từ trang Tra cứu hoặc Duyệt thủ công (nút "Giữ pháp lý").&#10;3. Xuất gói bằng chứng: kèm mã SHA-256 từng email, nguồn file .pst và biên bản giao nhận.&#10;&#10;Email đang được giữ không bao giờ bị dọn. Chỉ ngừng giữ khi vụ việc đã kết thúc.</sys:String>
     <sys:String x:Key="Help.Workspace.Title">Thư mục làm việc</sys:String>
     <sys:String x:Key="Help.Workspace.Body" xml:space="preserve">Đây là nơi app lưu dữ liệu của nó: email đã trích ra (.eml), cơ sở dữ liệu và kết quả xuất. Không đặt trong thư mục chứa file .pst gốc.&#10;&#10;Khi đổi thư mục, bạn chọn:&#10;• Di chuyển: chép sang thư mục mới, kiểm tra từng file, rồi xóa thư mục cũ;&#10;• Sao chép: như trên nhưng giữ thư mục cũ;&#10;• Chỉ mở: dùng thư mục mới mà không chuyển gì.&#10;&#10;Kết nối AI được tự cập nhật theo thư mục mới. Gỡ cài đặt app không xóa thư mục này; lần cài sau app tự dùng lại.</sys:String>
     <sys:String x:Key="Help.Keep.Title">Mức giữ email</sys:String>
@@ -644,17 +637,16 @@
     <sys:String x:Key="Help.Connect.Title">Kết nối AI</sys:String>
     <sys:String x:Key="Help.Connect.Body" xml:space="preserve">1. Bấm "Cài cho tất cả công cụ" (hoặc Cài đặt ở từng dòng). App thêm mục "mailvault-mcp" vào cấu hình của Claude Desktop, Claude Code và Antigravity, có sao lưu file cũ.&#10;2. Khởi động lại công cụ AI.&#10;3. Trong công cụ, dán câu mở đầu (nút "Sao chép câu mở đầu").&#10;&#10;Mỗi công cụ được ghi nhận riêng: claude-desktop, claude-code, antigravity.&#10;&#10;Chế độ chỉ đọc: AI chỉ tra cứu, không sửa gì. Bộ skill: kịch bản hướng dẫn AI làm đúng từng việc; cài cho Claude Code, hoặc xuất gói .zip cho Claude Desktop.</sys:String>
     <sys:String x:Key="Help.Advanced.Title">Nâng cao</sys:String>
-    <sys:String x:Key="Help.Advanced.Body" xml:space="preserve">Chỉ mục tìm kiếm: dựng lại khi tìm kiếm thiếu kết quả, hoặc một lần cho email quét từ bản cũ.&#10;&#10;Nội dung tệp đính kèm: đọc chữ trong PDF, Word, Excel, PowerPoint để tìm được bên trong tệp. Ảnh scan không đọc được.&#10;&#10;Tìm theo ý nghĩa: tìm được cả khi diễn đạt khác hoặc khác ngôn ngữ. Cần tự tải một mô hình (vd. multilingual-e5-small, khoảng 120 MB) rồi chọn thư mục; mô hình chạy trên máy, không gửi dữ liệu ra ngoài.</sys:String>
-    <sys:String x:Key="Search.GroupLabel">Nhóm: {0}</sys:String>
+    <sys:String x:Key="Help.Advanced.Body" xml:space="preserve">Chỉ mục tìm kiếm: dựng lại khi tìm kiếm thiếu kết quả, hoặc một lần cho email quét từ bản cũ.&#10;&#10;Nội dung tệp đính kèm: đọc chữ trong PDF, Word, Excel, PowerPoint để tìm được bên trong tệp. Ảnh scan không đọc được.&#10;&#10;Tìm theo ý nghĩa: tìm được cả khi diễn đạt khác hoặc khác ngôn ngữ. Mô hình đi kèm app và chạy ngay trên máy, không gửi dữ liệu ra ngoài. Bấm "Lập chỉ mục còn thiếu" sau khi chấm điểm xong.</sys:String>
     <sys:String x:Key="Search.AiBadge">AI</sys:String>
     <sys:String x:Key="Search.DispScore">{0} · điểm {1}</sys:String>
-    <sys:String x:Key="Evidence.EmailsAndDate">{0} email · {1}</sys:String>
+    <sys:String x:Key="Evidence.EmailUnit" xml:space="preserve"> email</sys:String>
     <sys:String x:Key="Sources.Title">Nguồn email</sys:String>
     <sys:String x:Key="Sources.Help">Thêm cả thư mục (gồm thư mục con) hoặc từng file .pst/.ost (Outlook) hay .mbox (Gmail Takeout, Thunderbird, Apple Mail), từ bất kỳ đâu. Bỏ chọn để tạm không quét. Gỡ khỏi danh sách không xóa file gốc.</sys:String>
     <sys:String x:Key="Sources.AddFolder">Thêm thư mục…</sys:String>
     <sys:String x:Key="Sources.AddFiles">Thêm tệp…</sys:String>
-    <sys:String x:Key="Sources.AddFolderTitle">Chọn thư mục chứa file .pst</sys:String>
-    <sys:String x:Key="Sources.AddFilesTitle">Chọn file .pst hoặc .ost</sys:String>
+    <sys:String x:Key="Sources.AddFolderTitle">Chọn thư mục chứa tệp .pst, .ost hoặc .mbox</sys:String>
+    <sys:String x:Key="Sources.AddFilesTitle">Chọn tệp .pst, .ost hoặc .mbox</sys:String>
     <sys:String x:Key="Sources.FileFilter">Hộp thư (.pst, .ost, .mbox)</sys:String>
     <sys:String x:Key="Sources.Kind.Folder">Thư mục</sys:String>
     <sys:String x:Key="Sources.Kind.File">Tệp</sys:String>
@@ -674,8 +666,8 @@
     <sys:String x:Key="Criteria.Extra">Tiêu chí bổ sung (mỗi dòng một ý)</sys:String>
     <sys:String x:Key="Criteria.ExtraHelper">Ví dụ: "Email có tờ khai thuế đã nộp luôn được 5 điểm."</sys:String>
     <sys:String x:Key="Criteria.Reset">Dùng lại tiêu chí mặc định</sys:String>
-    <sys:String x:Key="Criteria.Rescore" xml:space="preserve">Tiêu chí đã thay đổi. Chấm lại các cuộc hội thoại đã phân tích theo tiêu chí mới?&#10;&#10;Chúng sẽ được đưa lại vào hàng chờ của AI. Các quyết định GIỮ/XÓA bạn đã chọn tay vẫn được giữ.</sys:String>
-    <sys:String x:Key="Criteria.Requeued">Đã đưa {0:N0} cuộc hội thoại vào hàng chờ để AI chấm lại.</sys:String>
+    <sys:String x:Key="Criteria.Rescore" xml:space="preserve">Tiêu chí đã thay đổi. Chấm lại các luồng đã phân tích theo tiêu chí mới?&#10;&#10;Chúng sẽ được đưa lại vào hàng chờ của AI. Các quyết định GIỮ/XÓA bạn đã chọn tay vẫn được giữ.</sys:String>
+    <sys:String x:Key="Criteria.Requeued">Đã đưa {0:N0} luồng vào hàng chờ để AI chấm lại.</sys:String>
     <sys:String x:Key="Rules2.Title">Quy tắc luôn giữ / luôn xóa</sys:String>
     <sys:String x:Key="Rules2.Help">App tự áp các quy tắc này, không cần AI. Thứ tự quyết định: chọn tay → quy tắc → điểm AI. Khi hai quy tắc trái nhau, "Luôn giữ" thắng.</sys:String>
     <sys:String x:Key="Rules2.Empty">Chưa có quy tắc nào.</sys:String>
@@ -702,7 +694,7 @@
     <sys:String x:Key="Rules2.RemoveConfirm">Xóa quy tắc "{0}"? Các email nó quyết định sẽ quay về theo điểm AI.</sys:String>
     <sys:String x:Key="ManualGroup.Open">Đổi nhóm…</sys:String>
     <sys:String x:Key="ManualGroup.Title">Đổi nhóm bằng tay</sys:String>
-    <sys:String x:Key="ManualGroup.Help">Chọn nhóm đúng cho cuộc hội thoại này. Nhóm gán tay luôn được ưu tiên và không bị quy tắc ghi đè, kể cả khi phân nhóm lại.</sys:String>
+    <sys:String x:Key="ManualGroup.Help">Chọn nhóm đúng cho luồng này. Nhóm gán tay luôn được ưu tiên và không bị quy tắc ghi đè, kể cả khi phân nhóm lại.</sys:String>
     <sys:String x:Key="ManualGroup.Group">Nhóm</sys:String>
     <sys:String x:Key="ManualGroup.Name">Khách hàng / dự án / chủ đề</sys:String>
     <sys:String x:Key="ManualGroup.NameHelp">Chọn trong danh sách hoặc gõ tên mới.</sys:String>
@@ -711,10 +703,10 @@
     <sys:String x:Key="ManualGroup.Done">Đã đổi nhóm.</sys:String>
     <sys:String x:Key="Review.TabSummary">Tóm tắt</sys:String>
     <sys:String x:Key="Review.TabInsight">Insight</sys:String>
-    <sys:String x:Key="Review.NoInsight">Chưa có insight cho cuộc hội thoại này. Insight là lượt AI thứ hai, làm cho các cuộc đã chấm điểm và có email GIỮ. Nhờ trợ lý AI: "Dùng Mail Vault rút insight cho các cuộc hội thoại đã chấm điểm".</sys:String>
+    <sys:String x:Key="Review.NoInsight">Chưa có insight cho luồng này. Insight là lượt AI thứ hai, làm cho các luồng đã chấm điểm và có email GIỮ. Nhờ trợ lý AI: "Dùng Mail Vault rút insight cho các luồng đã chấm điểm".</sys:String>
     <sys:String x:Key="Review.NotAnalysedShort">Chưa được AI phân tích.</sys:String>
     <sys:String x:Key="Review.ByRule">Theo quy tắc luôn giữ / luôn xóa</sys:String>
-    <sys:String x:Key="Review.AgentTip">Công cụ AI đã phân tích cuộc hội thoại này</sys:String>
+    <sys:String x:Key="Review.AgentTip">Công cụ AI đã phân tích luồng này</sys:String>
     <sys:String x:Key="Disp.KeepRule">GIỮ · quy tắc</sys:String>
     <sys:String x:Key="Disp.DeleteRule">XÓA · quy tắc</sys:String>
     <sys:String x:Key="Insight.Issue">Vấn đề</sys:String>
@@ -731,20 +723,18 @@
     <sys:String x:Key="Fact.Kind.legal_ref">Căn cứ pháp lý</sys:String>
     <sys:String x:Key="Fact.Kind.deliverable">Sản phẩm bàn giao</sys:String>
     <sys:String x:Key="Help.Criteria.Title">Tiêu chí và quy tắc giữ email</sys:String>
-    <sys:String x:Key="Help.Criteria.Body" xml:space="preserve">Có hai cách tùy biến việc giữ email:&#10;&#10;1. Tiêu chí cho AI: viết lại ý nghĩa của từng mức 1–5, hoặc thêm tiêu chí riêng (vd. "email có tờ khai thuế đã nộp luôn 5 điểm"). AI dùng tiêu chí mới từ lần phân tích tới; app hỏi có muốn chấm lại các cuộc đã phân tích không.&#10;&#10;2. Quy tắc luôn giữ / luôn xóa: app tự áp, không cần AI, theo nhóm, khách hàng, dự án, người gửi, chữ trong tiêu đề hoặc tệp đính kèm. Ví dụ: luôn giữ mọi email của khách hàng ABC; luôn xóa bản tin từ news@delta.vn.&#10;&#10;Thứ tự quyết định cho mỗi email: chọn tay → quy tắc → điểm AI so với mức giữ. Khi hai quy tắc trái nhau, "Luôn giữ" thắng. Email đang giữ pháp lý không bao giờ bị dọn.</sys:String>
+    <sys:String x:Key="Help.Criteria.Body" xml:space="preserve">Có hai cách tùy biến việc giữ email:&#10;&#10;1. Tiêu chí cho AI: viết lại ý nghĩa của từng mức 1–5, hoặc thêm tiêu chí riêng (vd. "email có tờ khai thuế đã nộp luôn 5 điểm"). AI dùng tiêu chí mới từ lần phân tích tới; app hỏi có muốn chấm lại các luồng đã phân tích không.&#10;&#10;2. Quy tắc luôn giữ / luôn xóa: app tự áp, không cần AI, theo nhóm, khách hàng, dự án, người gửi, chữ trong tiêu đề hoặc tệp đính kèm. Ví dụ: luôn giữ mọi email của khách hàng ABC; luôn xóa bản tin từ news@delta.vn.&#10;&#10;Thứ tự quyết định cho mỗi email: chọn tay → quy tắc → điểm AI so với mức giữ. Khi hai quy tắc trái nhau, "Luôn giữ" thắng. Email đang giữ pháp lý không bao giờ bị dọn.</sys:String>
     <sys:String x:Key="Filter.All">Tất cả</sys:String>
     <sys:String x:Key="Filter.Selected">{0} đã chọn</sys:String>
     <sys:String x:Key="Filter.Unlabeled">(Chưa gắn nhãn)</sys:String>
     <sys:String x:Key="Filter.Clear">Bỏ chọn</sys:String>
-    <sys:String x:Key="Filter.Apply">Áp dụng</sys:String>
     <sys:String x:Key="Filter.NotApplicable">Không áp dụng cho nhóm này</sys:String>
-    <sys:String x:Key="Filter.Search">Lọc nhanh…</sys:String>
     <sys:String x:Key="Search.Clients">Khách hàng</sys:String>
     <sys:String x:Key="Search.Projects">Dự án</sys:String>
     <sys:String x:Key="Search.Sender">Người gửi (tên hoặc domain)</sys:String>
     <sys:String x:Key="Search.Recipient">Người nhận (tên hoặc domain)</sys:String>
-    <sys:String x:Key="Search.PeopleTip">Gõ một phần tên, địa chỉ hoặc domain (vd. acmefirm.com). Không cần nhập từ khoá: chỉ lọc theo người cũng được.</sys:String>
-    <sys:String x:Key="Search.AttachmentsNeedWords">Tìm trong tệp đính kèm cần có từ khoá.</sys:String>
+    <sys:String x:Key="Search.PeopleTip">Gõ một phần tên, địa chỉ hoặc domain (vd. acmefirm.com). Không cần nhập từ khóa: chỉ lọc theo người cũng được.</sys:String>
+    <sys:String x:Key="Search.AttachmentsNeedWords">Tìm trong tệp đính kèm cần có từ khóa.</sys:String>
     <sys:String x:Key="Review.Topics">Chủ đề nội bộ</sys:String>
     <sys:String x:Key="Review.NoHold">Chưa chọn hồ sơ giữ — chọn một hồ sơ đang mở hoặc bấm "Hồ sơ giữ mới".</sys:String>
     <sys:String x:Key="Review.Held">Đã giữ {0} trong "{1}" ({2:N0} email).</sys:String>
@@ -753,18 +743,18 @@
     <sys:String x:Key="Review.HeldTip">Luồng (hoặc một số email của luồng) đang thuộc hồ sơ giữ pháp lý đang mở: không bao giờ bị dọn.</sys:String>
     <sys:String x:Key="Review.HoldPickTip">Hồ sơ giữ pháp lý sẽ nhận luồng hoặc email bạn chọn</sys:String>
     <sys:String x:Key="Review.HoldThread">Giữ cả luồng</sys:String>
-    <sys:String x:Key="Review.HoldThreadTip">Đưa luồng này vào hồ sơ giữ đã chọn. Gồm mọi email hay chỉ email GIỮ tuỳ thiết lập ở Cài đặt → Lưu giữ.</sys:String>
+    <sys:String x:Key="Review.HoldThreadTip">Đưa luồng này vào hồ sơ giữ đã chọn. Gồm mọi email hay chỉ email GIỮ tùy thiết lập ở Cài đặt → Giữ email.</sys:String>
     <sys:String x:Key="Review.NewHold">Hồ sơ giữ mới</sys:String>
     <sys:String x:Key="Review.EmailHeld">Email đang được giữ pháp lý</sys:String>
     <sys:String x:Key="Review.HoldEmailTip">Giữ pháp lý email này (vào hồ sơ đã chọn)</sys:String>
-    <sys:String x:Key="Evidence.DeleteHold">Huỷ hồ sơ</sys:String>
-    <sys:String x:Key="Evidence.DeleteReason">Lý do huỷ hồ sơ</sys:String>
-    <sys:String x:Key="Evidence.DeleteTip">Xoá hẳn hồ sơ giữ đã giải phóng và danh sách email của nó. Nhật ký chỉ giữ bản tóm tắt; gói bằng chứng đã xuất không bị đụng tới.</sys:String>
-    <sys:String x:Key="Evidence.DeleteReasonRequired">Nhập lý do huỷ hồ sơ (được ghi vào nhật ký).</sys:String>
-    <sys:String x:Key="Evidence.DeleteTitle">Huỷ hồ sơ giữ</sys:String>
-    <sys:String x:Key="Evidence.DeleteConfirm">Huỷ hẳn hồ sơ giữ "{0}" ({1:N0} email)? Danh sách email của hồ sơ sẽ bị xoá; email trong kho không bị xoá.</sys:String>
-    <sys:String x:Key="Evidence.DeleteConfirm2">Xác nhận lần nữa: không thể hoàn tác việc huỷ hồ sơ "{0}". Tiếp tục?</sys:String>
-    <sys:String x:Key="Evidence.Deleted">Đã huỷ hồ sơ giữ "{0}".</sys:String>
+    <sys:String x:Key="Evidence.DeleteHold">Hủy hồ sơ</sys:String>
+    <sys:String x:Key="Evidence.DeleteReason">Lý do hủy hồ sơ</sys:String>
+    <sys:String x:Key="Evidence.DeleteTip">Xóa hẳn hồ sơ giữ đã ngừng giữ và danh sách email của nó. Nhật ký chỉ giữ bản tóm tắt; gói bằng chứng đã xuất không bị đụng tới.</sys:String>
+    <sys:String x:Key="Evidence.DeleteReasonRequired">Nhập lý do hủy hồ sơ (được ghi vào nhật ký).</sys:String>
+    <sys:String x:Key="Evidence.DeleteTitle">Hủy hồ sơ giữ</sys:String>
+    <sys:String x:Key="Evidence.DeleteConfirm">Hủy hẳn hồ sơ giữ "{0}" ({1:N0} email)? Danh sách email của hồ sơ sẽ bị xóa; email trong kho không bị xóa.</sys:String>
+    <sys:String x:Key="Evidence.DeleteConfirm2">Xác nhận lần nữa: không thể hoàn tác việc hủy hồ sơ "{0}". Tiếp tục?</sys:String>
+    <sys:String x:Key="Evidence.Deleted">Đã hủy hồ sơ giữ "{0}".</sys:String>
     <sys:String x:Key="HoldScope.Title">Khi giữ pháp lý cả luồng</sys:String>
     <sys:String x:Key="HoldScope.All">Giữ mọi email của luồng (khuyên dùng)</sys:String>
     <sys:String x:Key="HoldScope.AllHelp">Gồm cả email nhãn XÓA và email đến sau vào luồng — an toàn nhất cho tranh chấp.</sys:String>
@@ -780,18 +770,18 @@
     <sys:String x:Key="Lines.Summary">{0:N0} mảng · {1:N0} lượt gắn vào luồng</sys:String>
     <sys:String x:Key="Lines.New">Thêm mảng</sys:String>
     <sys:String x:Key="Lines.Edit">Quy tắc của mảng</sys:String>
-    <sys:String x:Key="Lines.Help">Luồng thuộc một mảng khi tiêu đề/nội dung chứa từ khoá, hoặc thư mục Outlook chứa từ khoá thư mục; AI (lượt insight) và gán tay cũng thêm được. Một luồng có thể thuộc nhiều mảng. Lưu sẽ áp lại quy tắc cho mọi luồng.</sys:String>
+    <sys:String x:Key="Lines.Help">Luồng thuộc một mảng khi tiêu đề/nội dung chứa từ khóa, hoặc thư mục Outlook chứa từ khóa thư mục; AI (lượt insight) và gán tay cũng thêm được. Một luồng có thể thuộc nhiều mảng. Lưu sẽ áp lại quy tắc cho mọi luồng.</sys:String>
     <sys:String x:Key="Lines.KeywordsHelp">vd. thuế, quyết toán, hoàn thuế, chuyển giá</sys:String>
-    <sys:String x:Key="Lines.Folders">Từ khoá thư mục Outlook, ngăn cách bằng dấu phẩy</sys:String>
+    <sys:String x:Key="Lines.Folders">Từ khóa thư mục Outlook, ngăn cách bằng dấu phẩy</sys:String>
     <sys:String x:Key="Lines.FoldersHelp">Luồng nằm trong thư mục có tên chứa từ này (vd. "Thue", "Audit") thuộc mảng</sys:String>
     <sys:String x:Key="Lines.Note">Ghi chú (phạm vi, người phụ trách…)</sys:String>
     <sys:String x:Key="Lines.ThreadsUnit">luồng</sys:String>
     <sys:String x:Key="Lines.Saved">Đã lưu mảng "{0}" và áp lại cho mọi luồng.</sys:String>
     <sys:String x:Key="Help.ServiceLines.Title">Mảng dịch vụ</sys:String>
-    <sys:String x:Key="Help.ServiceLines.Body" xml:space="preserve">Mảng dịch vụ là các lĩnh vực của công ty (thuế, kiểm toán, M&amp;A, pháp lý…). Chúng giúp lọc tiền lệ và lập hồ sơ theo mảng.&#10;&#10;Mỗi mảng có:&#10;• từ khoá — tìm trong tiêu đề và nội dung;&#10;• từ khoá thư mục — khớp tên thư mục Outlook;&#10;• ghi chú.&#10;&#10;Bấm "Dùng danh sách gợi ý" để bắt đầu nhanh rồi sửa lại. Lưu một mảng sẽ áp lại quy tắc cho mọi luồng; AI cũng gắn mảng trong lượt insight.</sys:String>
+    <sys:String x:Key="Help.ServiceLines.Body" xml:space="preserve">Mảng dịch vụ là các lĩnh vực của công ty (thuế, kiểm toán, M&amp;A, pháp lý…). Chúng giúp lọc tiền lệ và lập hồ sơ theo mảng.&#10;&#10;Mỗi mảng có:&#10;• từ khóa — tìm trong tiêu đề và nội dung;&#10;• từ khóa thư mục — khớp tên thư mục Outlook;&#10;• ghi chú.&#10;&#10;Bấm "Dùng danh sách gợi ý" để bắt đầu nhanh rồi sửa lại. Lưu một mảng sẽ áp lại quy tắc cho mọi luồng; AI cũng gắn mảng trong lượt insight.</sys:String>
     <sys:String x:Key="Profiles.ExportPdf">Xuất PDF</sys:String>
     <sys:String x:Key="Profiles.CitationTip">Mở email gốc (.eml); trích dẫn luồng thì được sao chép</sys:String>
-    <sys:String x:Key="Search.SemanticSkipped">{0:N0}/{1:N0} luồng chưa cần vector vì mọi email đều XÓA hoặc đã dọn (vẫn tìm được bằng từ khoá khi bật "Gồm email XÓA"; có thể tạo vector cho cả các luồng này).</sys:String>
+    <sys:String x:Key="Search.SemanticSkipped">{0:N0} luồng chỉ gồm email XÓA chưa được lập chỉ mục ý nghĩa (vẫn tìm được bằng từ khóa khi bật "Gồm email XÓA").</sys:String>
     <sys:String x:Key="Ingest.Col.Size">GB</sys:String>
     <sys:String x:Key="Ingest.Col.Skipped">Bỏ qua</sys:String>
     <sys:String x:Key="Ingest.Totals">Tổng {0:N0} file ({7:N0} quét xong) · {1:N2} GB · {2:N0} mục · đã xử lý {3:N0} · trùng {4:N0} · bỏ qua (không phải email) {5:N0} · lỗi {6:N0}</sys:String>

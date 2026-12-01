@@ -19,7 +19,6 @@
             <conv:InverseBoolToVisibilityConverter x:Key="InvBoolToVis" />
             <conv:InverseBoolConverter x:Key="InvBool" />
             <conv:ScoreToBrushConverter x:Key="ScoreBrush" />
-            <x:Static x:Key="ScoreForeground" Member="services:ScoreBrushes.Foreground" />
             <conv:GroupToTextConverter x:Key="GroupText" />
             <conv:NullOrEmptyToVisibilityConverter x:Key="EmptyToVis" />
             <conv:ZeroToVisibilityConverter x:Key="ZeroToVis" />
@@ -44,6 +43,12 @@
                 <Setter Property="Margin" Value="0,0,0,4" />
             </Style>
             <Style x:Key="TitleMedium" TargetType="TextBlock" BasedOn="{StaticResource CardTitle}" />
+            <!-- Title of the item open in a reader pane (email, thread, hold, profile) -->
+            <Style x:Key="ReaderTitle" TargetType="TextBlock" BasedOn="{StaticResource MaterialDesignTitleLargeTextBlock}">
+                <Setter Property="FontSize" Value="18" />
+                <Setter Property="FontWeight" Value="Medium" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+            </Style>
             <Style x:Key="Hint" TargetType="TextBlock" BasedOn="{StaticResource MaterialDesignBodySmallTextBlock}">
                 <Setter Property="Foreground" Value="{DynamicResource MaterialDesign.Brush.ForegroundLight}" />
                 <Setter Property="TextWrapping" Value="Wrap" />
@@ -101,6 +106,9 @@
                 <Setter Property="Margin" Value="0,4,0,8" />
             </Style>
             <Style TargetType="ComboBox" BasedOn="{StaticResource MaterialDesignOutlinedComboBox}">
+                <Setter Property="Margin" Value="0,4,0,8" />
+            </Style>
+            <Style TargetType="DatePicker" BasedOn="{StaticResource MaterialDesignOutlinedDatePicker}">
                 <Setter Property="Margin" Value="0,4,0,8" />
             </Style>
             <Style x:Key="CellComboBox" TargetType="ComboBox" BasedOn="{StaticResource MaterialDesignComboBox}">

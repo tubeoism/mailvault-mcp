@@ -28,7 +28,7 @@ public sealed partial class WorkspaceOperations
             "keyword" or "keywords" or "hybrid" or "semantic" or "meaning" => mode.Trim().ToLowerInvariant(),
             _ => throw new ArgumentException("mode must be auto, keyword, semantic or hybrid."),
         };
-        var filters = new SearchFilters(ParseGroupFilter(group), client, project, SearchService.ParseDay(from), EndOfPeriod(to),
+        var filters = new SearchFilters(ParseGroupFilter(group), client, project, Period.Start(from), Period.LastDay(to),
             sender, domain, hasAttachments, includeCold, recipient);
         var s = sort?.Trim().ToLowerInvariant() switch
         {
@@ -89,24 +89,16 @@ public sealed partial class WorkspaceOperations
         return new ToolResult(page, warnings, next, citations);
     }
 
-    /// <summary>The end of a period typed as yyyy, yyyy-MM or yyyy-MM-dd (the last day it covers).</summary>
-    private static DateTime? EndOfPeriod(string? s)
-    {
-        var d = SearchService.ParseDay(s);
-        if (d is null) return null;
-        var t = s!.Trim();
-        return t.Length == 4 ? d.Value.AddYears(1).AddDays(-1) : t.Length == 7 ? d.Value.AddMonths(1).AddDays(-1) : d;
-    }
 
     public EmailDetail GetEmail(long emailId, int maxChars = 20_000, bool includeQuoted = true)
     {
         maxChars = Math.Clamp(maxChars, 200, 200_000);
         using var c = repo.Db.Open();
-        var e = c.QuerySingleOrDefault<EmailDetailRow>("""
+        var e = c.QuerySingleOrDefault<EmailDetailRow>($"""
             SELECT e.id, e.thread_id, e.message_id, e.in_reply_to, e.sent_utc AS sent, e.sender_name, e.sender_address, e.to_list, e.cc_list,
                    e.subject, e.folder_path AS folder, e.attachment_names, e.body_text, e.body_delta, e.eml_path, e.purged,
                    t.subject AS thread_subject, t."group" AS grp, t.client_name AS client, t.project_name AS project, t.internal_topic AS topic,
-                   a.retention_score AS score, COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition) AS disp, a.rationale
+                   a.retention_score AS score, {Data.SqlText.FinalA} AS disp, a.rationale
             FROM emails e LEFT JOIN threads t ON t.id = e.thread_id LEFT JOIN assessments a ON a.email_id = e.id
             WHERE e.id = @emailId
             """, new { emailId }) ?? throw new ArgumentException($"Email {emailId} not found.");

@@ -2,6 +2,67 @@
 
 All notable changes to Mail Vault MCP. Versions follow SemVer; this file is updated by release.bat.
 
+## v0.10.0 — 2026-12-01
+
+### Features
+- one EmptyState control for every 'nothing here yet' (6728c17)
+- bulk writes by the agent are two-phase (4bc7460)
+
+### Fixes
+- label filter's hint floats instead of overlapping the value (550e0f1)
+- label filters are native ComboBoxes like the group filter (8a0feb3)
+- plain, compact tray menu; drop H.NotifyIcon (16906a9)
+- multi-select filters apply as you tick, like the group filter (62535cc)
+- filter drop-downs respond like a ComboBox; Material tray menu (86e49f7)
+- overview drops the full step list; rule tables start right under their help text (d9af50b)
+- fast purge preview; list_ingest_issues works (8f714ff)
+- filter drop-downs stay open; lock files no longer churn (708cb47)
+
+### Other changes
+- CLAUDE.md describes the ComboBox-based label filter (eccc173)
+- shorter README; build signs when a certificate is configured (31d3011)
+- one ThreadWhere builder for every thread filter (f9312a4)
+
+## v0.9.0 — 2026-12-01
+
+### Features
+- list_ingest_issues and DELETE sampling for search_threads; skills point to app pages (5471931)
+- restore a database backup; prune old logs and stray journals (592ecd8)
+- migration v20 — fact index, unique retention rules, quieter insight trigger (40c5472)
+
+### Fixes
+- teach camelCase argument names; current tool descriptions (7b22628)
+- consistent buttons, headers and states across pages (d2b19e3)
+- pages load when shown; remove the hidden AI estimate on Import data (2bf2f92)
+- correct help, one name per page, one term per concept, classic Vietnamese spelling (14dbbdd)
+- plain, consistent 'search by meaning' status (6a5f034)
+- filter fields share one outlined style and font (b807b97)
+- one date parser, literal name filters, strict group names (3beb0b1)
+- treat email text as untrusted data for the agent (16b3645)
+- cap XML read per Office part (d91eec2)
+- guard agent export targets, mark extracted files, neutralise CSV formulas (636ee31)
+- bound memory for large attachments and mbox messages (e1f87e2)
+- holds follow merged threads; drop data of vanished threads (7802b36)
+- re-score long threads in full and refuse submits from expired leases (be89f02)
+- two-phase purge bound to the previewed emails, re-checked per batch (1139b17)
+- theme switch no longer crashes on a frozen score brush (606982c)
+
+### Other changes
+- drop generated icon preview PNGs and ignore them (fe72153)
+- lock files include the win-x64 publish graph (b3078ea)
+- README tool list and CLI match the code; design doc keeps decisions, drops the finished roadmap (13db3cf)
+- CLAUDE.md records the invariants added by the audit (c562209)
+- leaner skills, optional parts as references; fix concurrent upgrade race (cebf027)
+- ignore mbox, logs, journals, backups-in-progress and local Claude settings (238bda1)
+- lock package graph, take minor updates, pin PDFsharp by test (b6044f5)
+- wake job waiters on completion instead of polling; unique .eml temp files (6b2d0bd)
+- read only the columns classification needs (3a417ee)
+- write .eml files before the batch transaction (49edca0)
+- remove the vendored reader's file-writing APIs (930c32b)
+- store the KEEP threshold and recompute decisions in one transaction (e7281a0)
+- one shared final-disposition expression (c0812c0)
+- remove the never-set Failed analysis state and other dead code (12cf22f)
+
 ## v0.8.0 — 2026-11-30
 
 ### Features

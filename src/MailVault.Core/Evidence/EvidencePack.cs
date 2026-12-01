@@ -157,7 +157,8 @@ public sealed class EvidencePackService(Repository repo, Workspace workspace)
         foreach (var it in manifest.Items)
         {
             listed.Add(it.File.Replace('/', Path.DirectorySeparatorChar));
-            var path = Path.Combine(folder, it.File.Replace('/', Path.DirectorySeparatorChar));
+            var path = Path.GetFullPath(Path.Combine(folder, it.File.Replace('/', Path.DirectorySeparatorChar)));
+            if (!WorkspaceGuard.IsInside(path, folder)) { problems.Add(new EvidenceCheck(it.File, "outside the pack folder")); continue; }
             if (!File.Exists(path)) { problems.Add(new EvidenceCheck(it.File, "missing")); continue; }
             if (EmlFingerprint.Of(path).Sha256 != it.Sha256) problems.Add(new EvidenceCheck(it.File, "changed: SHA-256 differs from the manifest"));
         }
@@ -173,7 +174,13 @@ public sealed class EvidencePackService(Repository repo, Workspace workspace)
 
     private static void WriteCsv(string path, IReadOnlyList<EvidenceItem> items)
     {
-        static string Q(string? s) => "\"" + (s ?? "").Replace("\"", "\"\"").Replace("\r", " ").Replace("\n", " ") + "\"";
+        // a cell starting with = + - @ (e.g. a subject written by an outsider) would run as a formula when opened in Excel
+        static string Q(string? s)
+        {
+            var t = (s ?? "").Replace("\r", " ").Replace("\n", " ");
+            if (t.Length > 0 && t[0] is '=' or '+' or '-' or '@' or '\t') t = "'" + t;
+            return "\"" + t.Replace("\"", "\"\"") + "\"";
+        }
         var sb = new StringBuilder("EmailId,ThreadId,File,Sha256,Size,SentUtc,From,To,Cc,Subject,MessageId,Attachments,Sources,FingerprintCheck\r\n");
         foreach (var i in items)
             sb.Append(i.EmailId).Append(',').Append(i.ThreadId).Append(',').Append(Q(i.File)).Append(',').Append(i.Sha256).Append(',')

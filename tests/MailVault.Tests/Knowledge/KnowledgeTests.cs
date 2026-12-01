@@ -133,7 +133,7 @@ public class KnowledgeTests
         var view = svc.Get(vat)!;
         Assert.Equal(["Thuế GTGT"], view.ServiceLines);
         Assert.Equal(2, view.Facts.Count);
-        Assert.Equal(new InsightProgress(1, 1, 0, 0, 0), svc.Progress());
+        Assert.Equal(new InsightProgress(1, 1, 0, 0), svc.Progress());
 
         var precedents = new KnowledgeQueries(env.Ws.Repo).FindPrecedents("Làm thế nào để được hoàn thue GTGT cho du an dau tu?");
         var p = Assert.Single(precedents);

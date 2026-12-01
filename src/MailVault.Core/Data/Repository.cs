@@ -51,7 +51,6 @@ public sealed class PipelineStats
     public long ThreadsPending { get; set; }
     /// <summary>Analysed threads that gained emails; only the new emails are sent to the AI.</summary>
     public long ThreadsNeedingUpdate { get; set; }
-    public long ThreadsFailed { get; set; }
     public long Keep { get; set; }
     public long Delete { get; set; }
     public long Client { get; set; }
@@ -409,8 +408,31 @@ public sealed class Repository
     /// non-email items and read errors. Items read successfully resolve their earlier issues.
     /// </summary>
     public BatchResult IngestBatch(long sourceId, string folderPath, IReadOnlyList<IngestItem> items,
-        IReadOnlyList<SkippedItem>? skipped = null, IReadOnlyList<FailedItem>? errors = null) =>
-        SqliteBusy.Retry(() => IngestBatchCore(sourceId, folderPath, items, skipped ?? [], errors ?? []));
+        IReadOnlyList<SkippedItem>? skipped = null, IReadOnlyList<FailedItem>? errors = null)
+    {
+        var written = WriteEmlsAhead(items);
+        return SqliteBusy.Retry(() => IngestBatchCore(sourceId, folderPath, items, skipped ?? [], errors ?? [], written));
+    }
+
+    /// <summary>
+    /// Writes the .eml of every item that will need one (new email, or a stored email whose .eml is missing) BEFORE the
+    /// write transaction: building the MIME, reading PST attachments and flushing files no longer happens while the database
+    /// write lock is held, so the desktop app and the AI assistant are not kept waiting. Files are content-addressed
+    /// (path from the hash), so writing one that another process stores meanwhile, or a batch that is retried, is harmless.
+    /// </summary>
+    private Dictionary<IngestItem, Evidence.EmlFingerprint?> WriteEmlsAhead(IReadOnlyList<IngestItem> items)
+    {
+        var written = new Dictionary<IngestItem, Evidence.EmlFingerprint?>(ReferenceEqualityComparer.Instance);
+        using var c = Db.Open();
+        foreach (var it in items)
+        {
+            if (it.WriteEml is null) continue;
+            var existing = FindDuplicate(c, null, it.Email);
+            var needed = existing is null || (existing.Purged == 0 && existing.EmlPath is null);
+            if (needed && it.Email.EmlPath is { } path) written[it] = it.WriteEml(path);
+        }
+        return written;
+    }
 
     private sealed class ExistingEmail
     {
@@ -424,7 +446,7 @@ public sealed class Repository
     /// The existing email with the same content hash. Same sender, second, subject and body but different attachments
     /// (e.g. sent twice with another file) is a different email: it is stored under a variant hash instead of being merged.
     /// </summary>
-    private static ExistingEmail? FindDuplicate(IDbConnection c, IDbTransaction tx, EmailRecord e)
+    private static ExistingEmail? FindDuplicate(IDbConnection c, IDbTransaction? tx, EmailRecord e)
     {
         const string sql = "SELECT id, eml_path, purged, attachment_names FROM emails WHERE content_hash=@h";
         var existing = c.QuerySingleOrDefault<ExistingEmail>(sql, new { h = e.ContentHash }, tx);
@@ -436,8 +458,10 @@ public sealed class Repository
     }
 
     private BatchResult IngestBatchCore(long sourceId, string folderPath, IReadOnlyList<IngestItem> items,
-        IReadOnlyList<SkippedItem> skipped, IReadOnlyList<FailedItem> errors)
+        IReadOnlyList<SkippedItem> skipped, IReadOnlyList<FailedItem> errors, Dictionary<IngestItem, Evidence.EmlFingerprint?> written)
     {
+        // written ahead; only an item whose state changed since (another process stored it) is written here
+        Evidence.EmlFingerprint? Eml(IngestItem it, string path) => written.TryGetValue(it, out var fp) ? fp : it.WriteEml!(path);
         using var c = Db.Open();
         using var tx = c.BeginTransaction();
         var now = DateTime.UtcNow;
@@ -454,7 +478,7 @@ public sealed class Repository
                 // Heal a missing .eml (an earlier write failed) from this copy. Purged emails stay purged.
                 if (existing.Purged == 0 && existing.EmlPath is null && it.WriteEml is not null && e.EmlPath is not null)
                 {
-                    var fp = it.WriteEml(e.EmlPath);
+                    var fp = Eml(it, e.EmlPath);
                     emlOk = fp is not null;
                     if (fp is not null)
                         c.Execute("UPDATE emails SET eml_path=@p, eml_sha256=@Sha256, eml_size=@Size, eml_hashed_utc=@now WHERE id=@id",
@@ -475,7 +499,7 @@ public sealed class Repository
                 added++;
                 if (it.WriteEml is not null && e.EmlPath is not null)
                 {
-                    var fp = it.WriteEml(e.EmlPath);
+                    var fp = Eml(it, e.EmlPath);
                     emlOk = fp is not null;
                     if (fp is null) c.Execute("UPDATE emails SET eml_path=NULL WHERE id=@id", new { id }, tx);
                     else c.Execute("UPDATE emails SET eml_sha256=@Sha256, eml_size=@Size, eml_hashed_utc=@now WHERE id=@id",
@@ -670,13 +694,18 @@ public sealed class Repository
             """, transaction: tx);
         c.Execute("DELETE FROM threads WHERE id NOT IN (SELECT DISTINCT thread_id FROM emails WHERE thread_id IS NOT NULL AND purged=0)",
             transaction: tx);
-        c.Execute("UPDATE assessments SET thread_id=(SELECT thread_id FROM emails WHERE emails.id=assessments.email_id)", transaction: tx);
+        // only rows whose thread really changed: rewriting every row (rationale included) bloats the WAL on a large store
+        c.Execute("""
+            UPDATE assessments SET thread_id=(SELECT thread_id FROM emails WHERE emails.id=assessments.email_id)
+            WHERE thread_id IS NOT (SELECT thread_id FROM emails WHERE emails.id=assessments.email_id)
+            """, transaction: tx);
+        MoveThreadKeyedData(c, tx, merges);
 
         foreach (var id in changedThreads)
         {
             var unassessed = c.ExecuteScalar<long>("""
                 SELECT COUNT(*) FROM emails e WHERE e.thread_id=@id AND e.purged=0
-                  AND NOT EXISTS (SELECT 1 FROM assessments a WHERE a.email_id=e.id)
+                  AND NOT EXISTS (SELECT 1 FROM assessments a WHERE a.email_id=e.id AND a.source<>'stale')
                 """, new { id }, tx);
             var prev = oldThreads.GetValueOrDefault(id);
             var hasSummary = prev?.ProblemContext is not null;
@@ -691,12 +720,49 @@ public sealed class Repository
         tx.Commit();
     }
 
+    /// <summary>
+    /// Keeps thread-keyed data consistent after a rebuild. Legal holds and manual service lines follow a merged thread to its
+    /// new id (a hold on "the whole thread" then also covers the emails that joined it); email holds track their email's
+    /// thread. Derived data of threads that no longer exist (insight, facts, topics, AI/rule service lines, vectors) is
+    /// dropped: the merged thread is analysed again and gets its own.
+    /// </summary>
+    private static void MoveThreadKeyedData(IDbConnection c, IDbTransaction tx, IReadOnlyList<(long OldId, long NewId)> moves)
+    {
+        var merges = moves.Select(m => new { m.OldId, m.NewId }).ToList();
+        c.Execute("UPDATE hold_items SET thread_id=@NewId WHERE kind='thread' AND thread_id=@OldId", merges, tx);
+        c.Execute("""
+            INSERT OR IGNORE INTO thread_service_lines(thread_id, service_line, source)
+            SELECT @NewId, service_line, source FROM thread_service_lines WHERE thread_id=@OldId AND source='manual'
+            """, merges, tx);
+        c.Execute("""
+            UPDATE hold_items SET thread_id=(SELECT thread_id FROM emails WHERE emails.id=hold_items.email_id)
+            WHERE kind='email' AND thread_id IS NOT (SELECT thread_id FROM emails WHERE emails.id=hold_items.email_id)
+            """, transaction: tx);
+        c.Execute($"""
+            DELETE FROM thread_insights WHERE thread_id NOT IN (SELECT id FROM threads);
+            DELETE FROM thread_facts WHERE thread_id NOT IN (SELECT id FROM threads);
+            DELETE FROM thread_topics WHERE thread_id NOT IN (SELECT id FROM threads);
+            DELETE FROM thread_service_lines WHERE thread_id NOT IN (SELECT id FROM threads);
+            DELETE FROM embeddings WHERE kind='{Semantic.SemanticService.Kind}' AND ref_id NOT IN (SELECT id FROM threads);
+            """, transaction: tx);
+    }
+
     // ------------------------------------------------------------------ classification
     public IReadOnlyList<long> GetThreadIds()
     {
         using var c = Db.Open();
         return c.Query<long>("SELECT id FROM threads ORDER BY id").ToList();
     }
+
+    /// <summary>
+    /// The emails of a thread with only what classification reads (participants, subject, new text, folder, date) — not the
+    /// full quoted body, which is most of the table: reclassifying a large archive reads a fraction of the data.
+    /// </summary>
+    public IReadOnlyList<EmailRecord> GetThreadEmailsForClassification(long threadId, IDbConnection c) =>
+        c.Query<EmailRecord>("""
+            SELECT id, sender_address, to_list, cc_list, bcc_list, subject, body_delta, folder_path, sent_utc
+            FROM emails WHERE thread_id=@threadId AND purged=0 ORDER BY sent_utc, id
+            """, new { threadId }).ToList();
 
     public IReadOnlyList<EmailRecord> GetThreadEmails(long threadId, IDbConnection? conn = null)
     {
@@ -713,9 +779,9 @@ public sealed class Repository
     public bool ThreadHasKeep(long threadId)
     {
         using var c = Db.Open();
-        return c.ExecuteScalar<int>("""
+        return c.ExecuteScalar<int>($"""
             SELECT EXISTS (SELECT 1 FROM assessments a WHERE a.thread_id = @threadId
-                           AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition) = 0)
+                           AND {SqlText.FinalA} = 0)
             """, new { threadId }) == 1;
     }
 
@@ -729,14 +795,6 @@ public sealed class Repository
                 new { threadId }).ToList();
         }
         finally { if (conn is null) c.Dispose(); }
-    }
-
-    /// <summary>Threads not yet done by the agent (pending, leased, failed or needing an update), optionally in one group. Reads threads only.</summary>
-    public int CountPendingThreads(ThreadGroup? group = null)
-    {
-        using var c = Db.Open();
-        return c.ExecuteScalar<int>("""SELECT COUNT(*) FROM threads WHERE analysis_status IN (0,1,3,5) AND "group" <> 0 AND (@g IS NULL OR "group"=@g)""",
-            new { g = (int?)group });
     }
 
     /// <summary>
@@ -766,8 +824,8 @@ public sealed class Repository
         var p = new DynamicParameters();
         var sb = new System.Text.StringBuilder();
         if (f.Group is { } g) { sb.Append(" AND t.\"group\"=@g"); p.Add("g", (int)g); }
-        if (!string.IsNullOrWhiteSpace(f.Client)) { sb.Append(" AND t.client_name LIKE @client"); p.Add("client", "%" + f.Client.Trim() + "%"); }
-        if (!string.IsNullOrWhiteSpace(f.Project)) { sb.Append(" AND t.project_name LIKE @project"); p.Add("project", "%" + f.Project.Trim() + "%"); }
+        if (!string.IsNullOrWhiteSpace(f.Client)) { sb.Append(" AND t.client_name LIKE @client ESCAPE '!'"); p.Add("client", SqlText.Contains(f.Client)); }
+        if (!string.IsNullOrWhiteSpace(f.Project)) { sb.Append(" AND t.project_name LIKE @project ESCAPE '!'"); p.Add("project", SqlText.Contains(f.Project)); }
         if (f.ThreadIds is { Count: > 0 } ids) { sb.Append(" AND t.id IN @ids"); p.Add("ids", ids.ToArray()); }
         return (sb.ToString(), p);
     }
@@ -928,7 +986,7 @@ public sealed class Repository
         try
         {
             return c.Query<long>("""
-                SELECT a.email_id FROM assessments a JOIN emails e ON e.id=a.email_id WHERE e.thread_id=@threadId
+                SELECT a.email_id FROM assessments a JOIN emails e ON e.id=a.email_id WHERE e.thread_id=@threadId AND a.source<>'stale'
                 """, new { threadId }).ToHashSet();
         }
         finally { if (conn is null) c.Dispose(); }
@@ -966,6 +1024,15 @@ public sealed class Repository
     }
 
     /// <summary>Returns leased threads to the queue at once (e.g. the part of a claim that did not fit its budget).</summary>
+    /// <summary>The owner of a thread's lease while it is still running; null when the thread is not leased or the lease expired.</summary>
+    public string? GetActiveLeaseOwner(long threadId)
+    {
+        using var c = Db.Open();
+        return c.ExecuteScalar<string?>(
+            "SELECT lease_owner FROM threads WHERE id=@threadId AND analysis_status=1 AND lease_until_utc >= @now",
+            new { threadId, now = DateTime.UtcNow });
+    }
+
     public void ReleaseThreads(IEnumerable<long> ids) =>
         SqliteBusy.Retry(() => ReleaseThreadsCore(ids));
 
@@ -1003,12 +1070,6 @@ public sealed class Repository
         tx.Commit();
         return n;
     });
-
-    public void ReleaseAllLeases()
-    {
-        using var c = Db.Open();
-        c.Execute($"UPDATE threads SET analysis_status={IdleStatusSql}, lease_until_utc=NULL, lease_owner=NULL WHERE analysis_status=1");
-    }
 
     /// <summary>Provenance of a saved analysis.</summary>
     public sealed record AnalysisMeta(string Model, string PromptVersion, bool Truncated, bool Incremental,
@@ -1048,7 +1109,7 @@ public sealed class Repository
             }), tx);
         var unassessed = c.ExecuteScalar<long>("""
             SELECT COUNT(*) FROM emails e WHERE e.thread_id=@threadId AND e.purged=0
-              AND NOT EXISTS (SELECT 1 FROM assessments a WHERE a.email_id=e.id)
+              AND NOT EXISTS (SELECT 1 FROM assessments a WHERE a.email_id=e.id AND a.source<>'stale')
             """, new { threadId }, tx);
         c.Execute("""
             UPDATE threads SET analysis_status=@status, problem_context=@problemContext, professional_exchange_json=@professionalExchangeJson,
@@ -1078,29 +1139,24 @@ public sealed class Repository
         c.Execute("UPDATE threads SET analysis_status=2, lease_until_utc=NULL, lease_owner=NULL WHERE id=@threadId", new { threadId });
     });
 
-    public void MarkAnalysisFailed(long threadId, string error) =>
-        SqliteBusy.Retry(() => MarkAnalysisFailedCore(threadId, error));
-
-    private void MarkAnalysisFailedCore(long threadId, string error)
+    /// <summary>
+    /// Stores the KEEP threshold (ai.threshold) and recomputes the AI dispositions from the scores in ONE transaction, so the
+    /// setting and the decisions never disagree (overrides and rule decisions untouched). The single entry point for MCP,
+    /// update_settings and the desktop app.
+    /// </summary>
+    public void SetThreshold(int threshold)
     {
-        using var c = Db.Open();
-        c.Execute("UPDATE threads SET analysis_status=3, analysis_error=@error, lease_until_utc=NULL, lease_owner=NULL WHERE id=@threadId",
-            new { threadId, error });
+        if (threshold is < 1 or > 5) throw new ArgumentException("threshold must be 1–5.");
+        SqliteBusy.Retry(() => SetThresholdCore(threshold));
     }
 
-    public void ResetFailed()
+    private void SetThresholdCore(int threshold)
     {
-        using var c = Db.Open();
-        var n = c.Execute($"UPDATE threads SET analysis_status={IdleStatusSql}, analysis_error=NULL WHERE analysis_status=3");
-        Audit(c, null, "analysis.retry_failed", "threads", "", $"{n} thread(s)");
-    }
-
-    /// <summary>Recomputes AI dispositions from scores for a new threshold (overrides untouched).</summary>
-    public void ApplyThreshold(int threshold)
-    {
-        using var perfScope = Diagnostics.Perf.Measure("Repository.ApplyThreshold");
+        using var perfScope = Diagnostics.Perf.Measure("Repository.SetThreshold");
         using var c = Db.Open();
         using var tx = c.BeginTransaction();
+        c.Execute("INSERT INTO settings(key,value) VALUES('ai.threshold',@v) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            new { v = threshold.ToString(System.Globalization.CultureInfo.InvariantCulture) }, tx);
         c.Execute("UPDATE assessments SET ai_disposition = CASE WHEN retention_score >= @threshold THEN 0 ELSE 1 END WHERE source <> @rule",
             new { threshold, rule = EmailAssessment.SourceRule }, tx);
         Audit(c, tx, "threshold", "settings", "ai.threshold", threshold.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -1119,13 +1175,9 @@ public sealed class Repository
     {
         using var perfScope = Diagnostics.Perf.Measure("Repository.QueryThreads");
         using var c = Db.Open();
-        var like = string.IsNullOrWhiteSpace(q.Search) ? null : "%" + q.Search.Trim() + "%";
-        var p = new DynamicParameters(new { g = (int?)q.Group, like, limit = q.Limit });
-        var labels = new List<string>();
-        Label("client_name", "clients", q.Clients, q.ClientUnlabeled);
-        Label("project_name", "projects", q.Projects, q.ProjectUnlabeled);
-        Label("internal_topic", "topics", q.Topics, q.TopicUnlabeled);
-        var extra = labels.Count == 0 ? "" : " AND " + string.Join(" AND ", labels);
+        var where = new ThreadWhere(new DynamicParameters(new { limit = q.Limit }))
+            .Group(q.Group).Text(q.Search)
+            .Clients(q.Clients, q.ClientUnlabeled).Projects(q.Projects, q.ProjectUnlabeled).Topics(q.Topics, q.TopicUnlabeled);
         return c.Query<ThreadListItem>($"""
             SELECT t.id, t.subject, t."group" AS "Group",
                    CASE t."group" WHEN 1 THEN COALESCE(t.client_name,'')
@@ -1134,23 +1186,13 @@ public sealed class Repository
                                   ELSE COALESCE(t.internal_topic,'General Internal') END AS entity_name,
                    t.first_sent_utc, t.last_sent_utc, t.email_count, t.analysis_status,
                    (SELECT MAX(retention_score) FROM assessments a WHERE a.thread_id=t.id) AS max_score,
-                   (SELECT COUNT(*) FROM assessments a WHERE a.thread_id=t.id AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition)=0) AS keep_count,
-                   (SELECT COUNT(*) FROM assessments a WHERE a.thread_id=t.id AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition)=1) AS delete_count
+                   (SELECT COUNT(*) FROM assessments a WHERE a.thread_id=t.id AND {SqlText.FinalA}=0) AS keep_count,
+                   (SELECT COUNT(*) FROM assessments a WHERE a.thread_id=t.id AND {SqlText.FinalA}=1) AS delete_count
             FROM threads t
-            WHERE (@g IS NULL OR t."group"=@g)
-              AND (@like IS NULL OR t.subject LIKE @like OR t.client_name LIKE @like OR t.project_name LIKE @like
-                   OR t.internal_topic LIKE @like OR t.problem_context LIKE @like){extra}
+            WHERE {where.Sql}
             ORDER BY t."group", entity_name, t.last_sent_utc DESC
             LIMIT @limit
-            """, p).ToList();
-
-        void Label(string column, string name, IReadOnlyList<string>? values, bool unlabeled)
-        {
-            var parts = new List<string>();
-            if (values is { Count: > 0 }) { parts.Add($"t.{column} IN @{name}"); p.Add(name, values); }
-            if (unlabeled) parts.Add($"(t.{column} IS NULL OR t.{column} = '')");
-            if (parts.Count > 0) labels.Add("(" + string.Join(" OR ", parts) + ")");
-        }
+            """, where.Parameters).ToList();
     }
 
     /// <summary>The client, project and internal-topic labels in use on threads, with their thread counts (unlabeled = "").</summary>
@@ -1233,7 +1275,7 @@ public sealed class Repository
     {
         using var perfScope = Diagnostics.Perf.Measure("Repository.GetStats");
         using var c = Db.Open();
-        return c.QuerySingle<PipelineStats>("""
+        return c.QuerySingle<PipelineStats>($"""
             SELECT
               (SELECT COUNT(*) FROM sources) AS sources,
               (SELECT COUNT(*) FROM sources WHERE status='done') AS sources_done,
@@ -1246,9 +1288,8 @@ public sealed class Repository
               (SELECT COUNT(*) FROM threads WHERE analysis_status=2) AS threads_analyzed,
               (SELECT COUNT(*) FROM threads WHERE analysis_status IN (0,1,5)) AS threads_pending,
               (SELECT COUNT(*) FROM threads WHERE analysis_status=5) AS threads_needing_update,
-              (SELECT COUNT(*) FROM threads WHERE analysis_status=3) AS threads_failed,
-              (SELECT COUNT(*) FROM assessments WHERE COALESCE(override_disposition, rule_disposition, ai_disposition)=0) AS keep,
-              (SELECT COUNT(*) FROM assessments WHERE COALESCE(override_disposition, rule_disposition, ai_disposition)=1) AS "delete",
+              (SELECT COUNT(*) FROM assessments WHERE {SqlText.Final}=0) AS keep,
+              (SELECT COUNT(*) FROM assessments WHERE {SqlText.Final}=1) AS "delete",
               (SELECT COUNT(*) FROM threads WHERE "group"=1) AS client,
               (SELECT COUNT(*) FROM threads WHERE "group"=2) AS project,
               (SELECT COUNT(*) FROM threads WHERE "group"=3) AS internal
@@ -1289,9 +1330,6 @@ public sealed class Repository
     }
 
     // ------------------------------------------------------------------ export / purge
-    public IEnumerable<ThreadRecord> StreamThreads(IDbConnection c) =>
-        c.Query<ThreadRecord>("SELECT * FROM threads ORDER BY \"group\", id", buffered: false);
-
     /// <summary>
     /// Emails that may be purged: effective disposition DELETE, and either a manual DELETE or a thread whose analysis is
     /// complete (an email of a thread still waiting for new emails to be scored is not purged yet).
@@ -1300,14 +1338,59 @@ public sealed class Repository
     {
         using var c = Db.Open();
         return c.Query<EmailRecord>($"""
-            SELECT e.id, e.eml_path FROM emails e JOIN assessments a ON a.email_id=e.id JOIN threads t ON t.id=e.thread_id
-            WHERE e.purged=0 AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition)=1
-              AND (a.override_disposition=1 OR t.analysis_status=2)
-              AND NOT {HeldSql}
+            SELECT e.id, e.eml_path {PurgeFrom}
+            WHERE {PurgeableSql} AND NOT {HeldByAssessmentSql}
             """).Select(x => (x.Id, x.EmlPath)).ToList();
     }
 
+    /// <summary>
+    /// Emails <c>e</c> (assessment <c>a</c>, thread <c>t</c>) a purge may remove, before the legal-hold check: final decision
+    /// DELETE, and either a manual DELETE or a fully analysed thread.
+    /// </summary>
+    public const string PurgeableSql = $"""
+        e.purged=0 AND {SqlText.FinalA}=1
+          AND (a.override_disposition=1 OR t.analysis_status=2)
+        """;
+
+    /// <summary>
+    /// Purges one batch inside a single write transaction: re-checks every email (still purgeable, not under an open legal
+    /// hold — a hold added after the preview wins), deletes its .eml through <paramref name="deleteFile"/> and marks purged
+    /// only the emails whose file is really gone. A file that cannot be deleted (locked, access denied) leaves its email
+    /// untouched, so a later purge retries it.
+    /// </summary>
+    public (int Purged, int Failed) PurgeBatch(IReadOnlyCollection<long> emailIds, Func<string?, bool> deleteFile) =>
+        SqliteBusy.Retry(() =>
+        {
+            using var c = Db.Open();
+            using var tx = c.BeginTransaction();
+            var rows = c.Query<EmailRecord>($"""
+                SELECT e.id, e.eml_path FROM assessments a JOIN emails e ON e.id=a.email_id JOIN threads t ON t.id=a.thread_id
+                WHERE e.id IN @emailIds AND {PurgeableSql} AND NOT {HeldByAssessmentSql}
+                  AND NOT {HeldSql}   -- the last check before a file goes also reads the email's own thread
+                """, new { emailIds }, tx).ToList();
+            var done = new List<long>(rows.Count);
+            foreach (var r in rows)
+                if (deleteFile(r.EmlPath)) done.Add(r.Id);
+            MarkPurgedCore(c, tx, done);
+            tx.Commit();
+            return (done.Count, rows.Count - done.Count);
+        });
+
     /// <summary>True for an email <c>e</c> covered by an open legal hold (held itself, or its whole thread is held).</summary>
+    /// <summary>
+    /// FROM clause of the purge look-ups: the thread comes from the assessment, so the email side is answered from the
+    /// covering index (purged, eml_path) and never reads email rows, whose bodies make the table over 1 GB (the preview
+    /// took minutes on a real archive, longer than an AI tool waits).
+    /// </summary>
+    internal const string PurgeFrom =
+        "FROM assessments a JOIN emails e INDEXED BY ix_emails_attach ON e.id=a.email_id JOIN threads t ON t.id=a.thread_id";
+
+    /// <summary><see cref="HeldSql"/> for queries that take the thread from the assessment <c>a</c>.</summary>
+    internal const string HeldByAssessmentSql = """
+        EXISTS (SELECT 1 FROM hold_items hi JOIN holds h ON h.id = hi.hold_id
+                WHERE h.released_utc IS NULL AND (hi.email_id = e.id OR (hi.kind = 'thread' AND hi.thread_id = a.thread_id)))
+        """;
+
     public const string HeldSql = """
         EXISTS (SELECT 1 FROM hold_items hi JOIN holds h ON h.id = hi.hold_id
                 WHERE h.released_utc IS NULL AND (hi.email_id = e.id OR (hi.kind = 'thread' AND hi.thread_id = e.thread_id)))
@@ -1318,27 +1401,27 @@ public sealed class Repository
     {
         using var c = Db.Open();
         return c.ExecuteScalar<int>($"""
-            SELECT COUNT(*) FROM emails e JOIN assessments a ON a.email_id=e.id JOIN threads t ON t.id=e.thread_id
-            WHERE e.purged=0 AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition)=1
-              AND (a.override_disposition=1 OR t.analysis_status=2)
-              AND {HeldSql}
+            SELECT COUNT(*) {PurgeFrom}
+            WHERE {PurgeableSql} AND {HeldByAssessmentSql}
             """);
     }
 
     public void MarkPurged(IEnumerable<long> emailIds) =>
-        SqliteBusy.Retry(() => MarkPurgedCore(emailIds));
+        SqliteBusy.Retry(() =>
+        {
+            using var c = Db.Open();
+            using var tx = c.BeginTransaction();
+            MarkPurgedCore(c, tx, emailIds.ToList());
+            tx.Commit();
+        });
 
-    private void MarkPurgedCore(IEnumerable<long> emailIds)
+    private void MarkPurgedCore(IDbConnection c, IDbTransaction tx, IReadOnlyList<long> ids)
     {
-        using var c = Db.Open();
-        using var tx = c.BeginTransaction();
-        var ids = emailIds.ToList();
+        if (ids.Count == 0) return;
         c.Execute("UPDATE emails SET purged=1, body_text='', eml_path=NULL WHERE id=@id", ids.Select(id => new { id }), tx);
         c.Execute("DELETE FROM attachments WHERE email_id=@id; DELETE FROM attachment_scans WHERE email_id=@id;", ids.Select(id => new { id }), tx);
         c.Execute("DELETE FROM attachment_texts WHERE id NOT IN (SELECT text_id FROM attachments WHERE text_id IS NOT NULL)", transaction: tx);
-        if (ids.Count > 0)
-            Audit(c, tx, "purge", "emails", $"{ids.Min()}..{ids.Max()}", $"{ids.Count} email(s): .eml removed from the workspace store");
-        tx.Commit();
+        Audit(c, tx, "purge", "emails", $"{ids.Min()}..{ids.Max()}", $"{ids.Count} email(s): .eml removed from the workspace store");
     }
 
     private sealed class DateTimeHandler : SqlMapper.TypeHandler<DateTime>

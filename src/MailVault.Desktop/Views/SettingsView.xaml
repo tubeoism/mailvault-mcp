@@ -5,9 +5,12 @@
              xmlns:controls="clr-namespace:MailVault.Desktop.Controls"
              xmlns:views="clr-namespace:MailVault.Desktop.Views">
     <DockPanel>
-        <Border DockPanel.Dock="Top" Padding="24,16,24,0">
+        <Border DockPanel.Dock="Top" Padding="24,16,24,8">
             <StackPanel>
-                <TextBlock Style="{StaticResource PageTitle}" Text="{DynamicResource Settings.Title}" />
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource PageTitle}" Text="{DynamicResource Settings.Title}" VerticalAlignment="Center" />
+                    <controls:HelpButton Topic="Workspace" />
+                </StackPanel>
                 <TextBlock Style="{StaticResource PageSubtitle}" Text="{DynamicResource Settings.Subtitle}" />
             </StackPanel>
         </Border>
@@ -107,7 +110,7 @@
                                 <DockPanel Margin="0,12,0,4">
                                     <Border DockPanel.Dock="Right" Width="40" Height="40" CornerRadius="20" Margin="16,0,0,0"
                                             Background="{Binding Threshold, Converter={StaticResource ScoreBrush}}">
-                                        <TextBlock Text="{Binding Threshold}" Foreground="{StaticResource ScoreForeground}" FontWeight="Bold" FontSize="16"
+                                        <TextBlock Text="{Binding Threshold}" Foreground="{DynamicResource App.Brush.Score.Foreground}" FontWeight="Bold" FontSize="16"
                                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Border>
                                     <Slider Minimum="1" Maximum="5" TickFrequency="1" IsSnapToTickEnabled="True" TickPlacement="BottomRight"
@@ -123,7 +126,7 @@
                                                 <DockPanel>
                                                     <Border DockPanel.Dock="Left" Width="32" Height="32" CornerRadius="16" Margin="0,0,14,0" VerticalAlignment="Top"
                                                             Background="{Binding Score, Converter={StaticResource ScoreBrush}}">
-                                                        <TextBlock Text="{Binding Score}" Foreground="{StaticResource ScoreForeground}" FontWeight="Bold"
+                                                        <TextBlock Text="{Binding Score}" Foreground="{DynamicResource App.Brush.Score.Foreground}" FontWeight="Bold"
                                                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                     </Border>
                                                     <Border DockPanel.Dock="Right" CornerRadius="12" Padding="10,3" Margin="12,2,0,0" VerticalAlignment="Top">
@@ -179,7 +182,7 @@
                                                     <DockPanel Margin="0,4">
                                                         <Border DockPanel.Dock="Left" Width="28" Height="28" CornerRadius="14" Margin="0,8,12,0" VerticalAlignment="Top"
                                                                 Background="{Binding Score, Converter={StaticResource ScoreBrush}}">
-                                                            <TextBlock Text="{Binding Score}" Foreground="{StaticResource ScoreForeground}" FontWeight="Bold"
+                                                            <TextBlock Text="{Binding Score}" Foreground="{DynamicResource App.Brush.Score.Foreground}" FontWeight="Bold"
                                                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                         </Border>
                                                         <TextBox Text="{Binding Custom, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" AcceptsReturn="False"
@@ -438,7 +441,7 @@
                             <StackPanel>
                                 <TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Advanced.Semantic}" />
                                 <TextBlock Style="{StaticResource Hint}" Text="{DynamicResource Advanced.SemanticHelp}" />
-                                <TextBlock Text="{Binding SemanticText}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                <TextBlock Text="{Binding SemanticText}" ToolTip="{Binding SemanticModelTip}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 <WrapPanel Margin="0,8,0,0">
                                     <Button Style="{StaticResource SecondaryButton}" Command="{Binding EmbedCommand}" Margin="0,0,8,8"
                                             IsEnabled="{Binding CanEmbed}">
@@ -448,7 +451,7 @@
                                         </StackPanel>
                                     </Button>
                                     <Button Style="{StaticResource SecondaryButton}" Command="{Binding EmbedAllCommand}" Margin="0,0,8,8"
-                                            IsEnabled="{Binding CanEmbedAll}">
+                                            Visibility="{Binding CanEmbedAll, Converter={StaticResource BoolToVis}}">
                                         <StackPanel Orientation="Horizontal">
                                             <materialDesign:PackIcon Kind="VectorCombine" Margin="0,0,8,0" />
                                             <TextBlock Text="{Binding EmbedAllText}" />

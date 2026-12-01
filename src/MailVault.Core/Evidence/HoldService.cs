@@ -62,7 +62,7 @@ public sealed class HoldService(Repository repo)
     {
         var hold = Require(holdId);
         if (!hold.IsOpen) throw new InvalidOperationException($"Hold '{hold.Name}' was released; create a new one.");
-        if ((emailIds?.Count ?? 0) + (threadIds?.Count ?? 0) == 0) throw new ArgumentException("Give email_ids and/or thread_ids.");
+        if ((emailIds?.Count ?? 0) + (threadIds?.Count ?? 0) == 0) throw new ArgumentException("Give emailIds and/or threadIds.");
         using var c = repo.Db.Open();
         using var tx = c.BeginTransaction();
         var now = DateTime.UtcNow;
@@ -74,10 +74,10 @@ public sealed class HoldService(Repository repo)
             if (keepOnly)
             {
                 // Final decision = manual > rule > AI; emails not decided yet are held too (preserving is the safe side).
-                var added = c.Execute("""
+                var added = c.Execute($"""
                     INSERT OR IGNORE INTO hold_items(hold_id, kind, email_id, thread_id, added_by, added_utc, note)
                     SELECT @holdId, 'email', e.id, e.thread_id, @by, @now, @note FROM emails e LEFT JOIN assessments a ON a.email_id = e.id
-                    WHERE e.thread_id=@t AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition, 0) = 0
+                    WHERE e.thread_id=@t AND {SqlText.FinalAOrKeep} = 0
                     """, new { holdId, t, by = Repository.Actor, now, note = Blank(note) }, tx);
                 if (added == 0) already++; else threads++;
                 emails += added;

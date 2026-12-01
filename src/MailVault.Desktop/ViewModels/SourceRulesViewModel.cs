@@ -58,7 +58,6 @@ public sealed partial class SourceRulesViewModel : ObservableObject
         _ui = ui;
         Discovery = new DomainDiscoveryViewModel(state, ui, LoadRules);
         state.WorkspaceChanged += LoadRules;
-        LoadRules();
         foreach (var c in new System.Collections.Specialized.INotifyCollectionChanged[] { InternalDomains, ClientDomains, ProjectRules, InternalTopics, Neutral })
             c.CollectionChanged += (_, _) => IsDirty = true;
         SelectedProjectParties.CollectionChanged += (_, _) =>
@@ -70,6 +69,12 @@ public sealed partial class SourceRulesViewModel : ObservableObject
     }
 
     private readonly BackgroundLoader _loader = new();
+
+    /// <summary>Loads the rules when the page is shown, unless there are unsaved edits on it.</summary>
+    public void Refresh()
+    {
+        if (!IsDirty) LoadRules();
+    }
 
     /// <summary>Reads the rules in the background and shows them (not dirty afterwards).</summary>
     private void LoadRules()

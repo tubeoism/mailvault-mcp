@@ -228,56 +228,6 @@ namespace XstReader
             }
         }
 
-        public void SaveVisibleAttachmentsToAssociatedFolder(string fullFileName, Message m)
-        {
-            if (m.HasVisibleFileAttachment)
-            {
-                var targetFolder = Path.Combine(Path.GetDirectoryName(fullFileName),
-                    Path.GetFileNameWithoutExtension(fullFileName) + " Attachments");
-                if (!Directory.Exists(targetFolder))
-                {
-                    Directory.CreateDirectory(targetFolder);
-                    if (m.Date != null)
-                        Directory.SetCreationTime(targetFolder, (DateTime)m.Date);
-                }
-                SaveAttachmentsToFolder(targetFolder, m.Date, m.Attachments.Where(a => a.IsFile && !a.Hide));
-            }
-        }
-
-        public void SaveAttachmentsToFolder(string fullFolderName, DateTime? creationTime, IEnumerable<Attachment> attachments)
-        {
-            foreach (var a in attachments)
-            {
-                SaveAttachmentToFolder(fullFolderName, creationTime, a);
-            }
-        }
-
-        const int MaxPath = 260;
-        public void SaveAttachmentToFolder(string folderpath, DateTime? creationTime, Attachment a)
-        {
-            var fullFileName = Path.Combine(folderpath, a.FileName);
-
-            // If the result is too long, truncate the attachment name as required
-            if (fullFileName.Length >= MaxPath)
-            {
-                var ext = Path.GetExtension(a.FileName);
-                var att = Path.GetFileNameWithoutExtension(a.FileName)
-                    .Truncate(MaxPath - folderpath.Length - ext.Length - 5) + ext;
-                fullFileName = Path.Combine(folderpath, att);
-            }
-            SaveAttachment(fullFileName, creationTime, a);
-        }
-
-        public void SaveAttachment(string fullFileName, DateTime? creationTime, Attachment a)
-        {
-            using (var afs = new FileStream(fullFileName, FileMode.Create, FileAccess.Write))
-            {
-                SaveAttachment(afs, a);
-            }
-            if (creationTime != null)
-                File.SetCreationTime(fullFileName, (DateTime)creationTime);
-        }
-
         public void SaveAttachment(Stream s, Attachment a)
         {
             if (a.WasLoadedFromMime)

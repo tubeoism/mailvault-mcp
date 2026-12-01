@@ -46,7 +46,7 @@ public sealed class AttachmentService(Repository repo, Workspace workspace)
                 LEFT JOIN attachment_scans s ON s.email_id = e.id AND s.version = @version
                 LEFT JOIN assessments a ON a.email_id = e.id
                 WHERE {Candidates} AND s.email_id IS NULL
-                ORDER BY CASE COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition) WHEN 0 THEN 0 WHEN 1 THEN 2 ELSE 1 END, e.sent_utc DESC
+                ORDER BY CASE {SqlText.FinalA} WHEN 0 THEN 0 WHEN 1 THEN 2 ELSE 1 END, e.sent_utc DESC
                 LIMIT @limit
                 """, new { version = AttachmentTextExtractor.Version, limit = (long)(maxEmails ?? int.MaxValue) }).ToList();
         int emails = 0, attachments = 0, fresh = 0, reused = 0, errors = 0;
@@ -55,9 +55,9 @@ public sealed class AttachmentService(Repository repo, Workspace workspace)
             ct.ThrowIfCancellationRequested();
             if (i % 25 == 0) progress?.Report(new Ingestion.PipelineProgress("attachments", "Reading attachment text", i, pending.Count));
             var (emailId, rel) = pending[i];
-            List<(int Ordinal, string Name, string? Type, byte[] Data)> parts;
+            List<StoredAttachment> parts;
             string? error = null;
-            try { parts = ReadAttachments(workspace.Resolve(rel)); }
+            try { parts = ReadAttachments(workspace.Resolve(rel), maxBytes); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or ParseException)
             {
                 parts = [];
@@ -67,13 +67,12 @@ public sealed class AttachmentService(Repository repo, Workspace workspace)
             // Text extraction (PDF/Office parsing) runs before the write transaction, so the database write lock is held
             // only for the inserts and other sessions (the desktop app, the AI assistant) are not kept waiting.
             const string FindText = "SELECT id FROM attachment_texts WHERE sha256 = @sha AND extractor = @v";
-            var prepared = new List<(int Ordinal, string Name, string? Type, long Size, string Sha, ExtractedText? Text, byte[] Data)>();
+            var prepared = new List<(int Ordinal, string Name, string? Type, long Size, string Sha, ExtractedText? Text, byte[]? Data)>();
             using (var rc = repo.Db.Open())
-                foreach (var (ordinal, name, type, data) in parts)
+                foreach (var a in parts)
                 {
-                    var sha = Convert.ToHexStringLower(SHA256.HashData(data));
-                    var known = rc.QuerySingleOrDefault<long?>(FindText, new { sha, v = AttachmentTextExtractor.Version });
-                    prepared.Add((ordinal, name, type, data.LongLength, sha, known is null ? Extract(name, data, maxBytes) : null, data));
+                    var known = rc.QuerySingleOrDefault<long?>(FindText, new { sha = a.Sha, v = AttachmentTextExtractor.Version });
+                    prepared.Add((a.Ordinal, a.Name, a.Type, a.Size, a.Sha, known is null ? Extract(a.Name, a.Data) : null, a.Data));
                 }
             using var c = repo.Db.Open();
             using var tx = c.BeginTransaction();
@@ -83,7 +82,7 @@ public sealed class AttachmentService(Repository repo, Workspace workspace)
                 var textId = c.QuerySingleOrDefault<long?>(FindText, new { sha, v = AttachmentTextExtractor.Version }, tx);
                 if (textId is null)
                 {
-                    var x = extracted ?? Extract(name, data, maxBytes);   // removed meanwhile (purge): extract now
+                    var x = extracted ?? Extract(name, data);   // removed meanwhile (purge): extract now
                     textId = c.ExecuteScalar<long>("""
                         INSERT INTO attachment_texts(sha256, status, error, text, chars, extractor, extracted_utc)
                         VALUES(@sha, @Status, @Error, @Text, @chars, @v, @now)
@@ -116,17 +115,25 @@ public sealed class AttachmentService(Repository repo, Workspace workspace)
         return new AttachmentRunResult(emails, attachments, fresh, reused, errors, Progress().Pending);
     }
 
-    private static ExtractedText Extract(string name, byte[] data, long maxBytes) =>
-        data.LongLength > maxBytes ? new ExtractedText("too_large", "")
+    /// <summary>Data is null when the attachment is larger than the extraction limit (status too_large, never held in memory).</summary>
+    private static ExtractedText Extract(string name, byte[]? data) =>
+        data is null ? new ExtractedText("too_large", "")
         : AttachmentTextExtractor.IsSupported(name) ? AttachmentTextExtractor.Extract(name, data)
         : new ExtractedText("unsupported", "");
 
-    /// <summary>The attachments of a stored .eml in order: files (not inline images of the body) and attached emails.</summary>
-    internal static List<(int Ordinal, string Name, string? Type, byte[] Data)> ReadAttachments(string emlPath)
+    /// <summary>An attachment of a stored .eml: its decoded size and SHA-256, and its bytes only when within the limit.</summary>
+    internal sealed record StoredAttachment(int Ordinal, string Name, string? Type, long Size, string Sha, byte[]? Data);
+
+    /// <summary>
+    /// The attachments of a stored .eml in order: files (not inline images of the body) and attached emails. The message is
+    /// parsed with persistent (file-backed) content and every part is decoded through a hashing stream that keeps the bytes
+    /// only up to <paramref name="maxBytes"/>, so a 1 GB attachment costs a hash, not gigabytes of memory.
+    /// </summary>
+    internal static List<StoredAttachment> ReadAttachments(string emlPath, long maxBytes)
     {
-        var list = new List<(int, string, string?, byte[])>();
+        var list = new List<StoredAttachment>();
         using var fs = new FileStream(emlPath, FileMode.Open, FileAccess.Read, FileShare.Read);
-        var message = MimeMessage.Load(fs);
+        var message = MimeMessage.Load(fs, persistent: true);
         var ordinal = 0;
         foreach (var part in message.BodyParts)
         {
@@ -134,18 +141,18 @@ public sealed class AttachmentService(Repository repo, Workspace workspace)
             {
                 case MessagePart mp when mp.Message is not null:
                 {
-                    using var ms = new MemoryStream();
-                    mp.Message.WriteTo(ms);
+                    using var capture = new BoundedCapture(maxBytes);
+                    mp.Message.WriteTo(capture);
                     var name = mp.ContentDisposition?.FileName ?? ((mp.Message.Subject ?? "message").Trim() + ".eml");
                     if (!name.EndsWith(".eml", StringComparison.OrdinalIgnoreCase)) name += ".eml";
-                    list.Add((ordinal++, name, "message/rfc822", ms.ToArray()));
+                    list.Add(new StoredAttachment(ordinal++, name, "message/rfc822", capture.Length, capture.Sha256(), capture.Bytes()));
                     break;
                 }
                 case MimePart p when p.FileName is { Length: > 0 } && (p.IsAttachment || !p.ContentType.MediaType.Equals("image", StringComparison.OrdinalIgnoreCase)):
                 {
-                    using var ms = new MemoryStream();
-                    p.Content?.DecodeTo(ms);
-                    list.Add((ordinal++, p.FileName, p.ContentType.MimeType, ms.ToArray()));
+                    using var capture = new BoundedCapture(maxBytes);
+                    p.Content?.DecodeTo(capture);
+                    list.Add(new StoredAttachment(ordinal++, p.FileName, p.ContentType.MimeType, capture.Length, capture.Sha256(), capture.Bytes()));
                     break;
                 }
             }

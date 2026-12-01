@@ -5,7 +5,7 @@ public enum ThreadGroup { Unclassified = 0, Client = 1, Project = 2, Internal = 
 public enum Disposition { Keep, Delete }
 
 /// <summary>NeedsUpdate = analysed before, then the thread gained emails: only those are sent to the AI, with the summary.</summary>
-public enum AnalysisStatus { Pending = 0, Leased = 1, Done = 2, Failed = 3, Skipped = 4, NeedsUpdate = 5 }
+public enum AnalysisStatus { Pending = 0, Leased = 1, Done = 2, Skipped = 4, NeedsUpdate = 5 }
 
 /// <summary>A message as produced by an <see cref="Ingestion.IMailSource"/> (one physical copy in one source file).</summary>
 public sealed class SourceMessage
@@ -153,6 +153,14 @@ public sealed class EmailAssessment
     public const string SourceDefaultMissing = "default_missing";
     /// <summary>Decided by an "always delete" retention rule before any AI scoring (score 0; never sent to the AI).</summary>
     public const string SourceRule = "rule";
+    /// <summary>
+    /// An AI score queued for re-scoring (reanalyze_threads): it still decides KEEP/DELETE until the new score replaces it,
+    /// but counts as unassessed, so every part of a long thread is sent again.
+    /// </summary>
+    public const string SourceStale = "stale";
+
+    /// <summary>SQL: an assessment row <c>a</c> that counts as assessed (not waiting for a re-score).</summary>
+    public const string AssessedSql = "a.source<>'stale'";
 }
 
 // ---------- Rules ----------

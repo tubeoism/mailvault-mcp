@@ -7,13 +7,14 @@ description: Điểm bắt đầu cho người dùng Mail Vault mới hoặc qua
 
 Bạn giúp người dùng nắm kho email trong một lượt, chọn việc tiếp theo, và (nếu họ muốn) lập lịch để Claude tự làm các việc
 không cần quyết định của người khi có hạn mức dư.
+Tên trang trong app và cách gọi GIỮ/XÓA, các nhóm khi nói với người dùng: *references/app-pages.md*.
 
 ## 1. Hiện trạng
 1. `get_setup_status`. Nếu còn bước **bắt buộc** chưa xong (firm, internal_domains, scan, tag_domains, threshold…), nói ngắn
    gọn và đề nghị chạy skill **mailvault-onboarding** trước — chưa thiết lập xong thì chạy tự động cũng không có giá trị.
 2. `get_overview` → trình bày **một bảng ngắn** (không dán JSON):
-   - Kho: số email, luồng, file nguồn; CLIENT / PROJECT / INTERNAL; KEEP / DELETE.
-   - Hàng đợi: luồng chờ chấm điểm (theo nhóm, kèm ước tính token), cần cập nhật, lỗi; insight còn thiếu; tệp đính kèm
+   - Kho: số email, luồng, file nguồn; Khách hàng / Dự án / Nội bộ; GIỮ / XÓA.
+   - Hàng đợi: luồng chờ chấm điểm (theo nhóm, kèm ước tính token), cần cập nhật; insight còn thiếu; tệp đính kèm
      chưa đọc; chỉ mục tìm kiếm; vector ý nghĩa; hồ sơ thiếu/cũ; giữ pháp lý đang mở.
    - Job đang chạy (nếu có). Job chạy quá lâu hoặc người dùng muốn dừng: `list_jobs` → `cancel_job` (quét dừng giữa chừng
      sẽ tiếp tục ở lần sau).
@@ -57,21 +58,12 @@ Desktop dạng chat: giải thích là chưa lập lịch được và gợi ý 
    - Task chỉ chạy khi app Claude đang mở và máy thức (bật "giữ máy thức" trong app nếu cần); lỡ giờ thì chạy bù một lần khi mở lại.
    - Lượt tự động chỉ chấm điểm/tri thức và chạy job cục bộ; mọi quyết định (gắn nhãn, quy tắc, KEEP/DELETE tay, dọn dẹp,
      giữ pháp lý) vẫn chờ người dùng.
-   - Tắt ngay: `autorun.enabled=false` (lượt kế tiếp sẽ dừng ngay), hoặc tắt/xoá task trong danh sách scheduled task.
+   - Tắt ngay: `autorun.enabled=false` (lượt kế tiếp sẽ dừng ngay), hoặc tắt/xóa task trong danh sách scheduled task.
    - Kết quả các lượt: hỏi "tình hình chạy tự động" → `get_overview` (`Autorun.RecentRuns`) và `get_audit_log`.
 
 ### Quyền cho chế độ tự động
-Ở chế độ tự động (auto mode) hoặc trong scheduled task, công cụ AI có thể chặn hoặc hỏi lại từng lần gọi tool. Đề nghị người
-dùng cho phép sẵn các tool chấm điểm và tra cứu của Mail Vault — chỉ là các tool không xoá gì (tool xoá/gỡ đều được đánh dấu
-destructive và vẫn phải hỏi). Trong Claude Code: thêm vào `permissions.allow` của `~/.claude/settings.json` (người dùng tự
-sửa, hoặc nhờ bạn sửa khi họ đồng ý):
-```json
-"mcp__mailvault-mcp__claim_threads", "mcp__mailvault-mcp__submit_analysis", "mcp__mailvault-mcp__release_threads",
-"mcp__mailvault-mcp__claim_insights", "mcp__mailvault-mcp__submit_insights", "mcp__mailvault-mcp__release_insights",
-"mcp__mailvault-mcp__record_autorun", "mcp__mailvault-mcp__get_overview", "mcp__mailvault-mcp__get_progress",
-"mcp__mailvault-mcp__get_job", "mcp__mailvault-mcp__get_setup_status"
-```
-Không tự ý thêm quyền cho tool ghi khác (gắn nhãn, quy tắc, purge, giữ pháp lý).
+Công cụ AI có thể hỏi lại từng lần gọi tool trong scheduled task: xem *references/permissions.md* (chỉ cho phép sẵn tool
+không xóa gì, và chỉ khi người dùng đồng ý).
 
 ## 4. Quay lại sau các lượt tự động
 `get_overview` → báo các lượt gần đây (thời gian, số luồng/insight, lý do dừng), chi phí đo được, hàng đợi còn lại; đề nghị

@@ -11,7 +11,6 @@ public sealed class AnalysisValidationException(string message) : Exception(mess
 public static class AnalysisValidator
 {
     /// <summary>Rationale of assessments stored before v0.8, when skipped emails were kept by default (no longer written).</summary>
-    public const string NotAssessedRationale = "Không được AI đánh giá — giữ lại mặc định (Not assessed by AI — kept by default).";
 
     /// <summary>
     /// Validates an analysis against the emails it must assess (<paramref name="emailIds"/>). Disposition is always recomputed

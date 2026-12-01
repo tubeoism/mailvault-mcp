@@ -104,7 +104,7 @@ public sealed class ServiceLineService(Repository repo)
     /// <summary>Manual membership: add, remove or replace (replace = the given lines only, as manual entries).</summary>
     public int SetManual(IReadOnlyCollection<long> threadIds, IReadOnlyCollection<string> lines, string mode)
     {
-        if (threadIds.Count == 0) throw new ArgumentException("Give thread_ids.");
+        if (threadIds.Count == 0) throw new ArgumentException("Give threadIds.");
         var known = Names().ToDictionary(n => n, StringComparer.OrdinalIgnoreCase);
         var unknown = lines.Where(l => !known.ContainsKey(l.Trim())).ToList();
         if (unknown.Count > 0) throw new ArgumentException($"Unknown service line(s): {string.Join(", ", unknown)}. Known: {string.Join(", ", known.Keys)}.");
