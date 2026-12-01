@@ -17,6 +17,14 @@ public sealed class DependentLabelFilters
     public DependentLabelFilters()
     {
         Client.Changed += () => { if (!_loading) LoadProjects(); };
+        // Only one list open at a time: opening one closes the others.
+        foreach (var f in new[] { Client, Project, Topic })
+            f.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName != nameof(MultiSelectFilter.IsOpen) || !f.IsOpen) return;
+                foreach (var other in new[] { Client, Project, Topic })
+                    if (!ReferenceEquals(other, f)) other.IsOpen = false;
+            };
     }
 
     public MultiSelectFilter Client { get; } = new("Search.Clients");

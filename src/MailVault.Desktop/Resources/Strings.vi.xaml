@@ -729,7 +729,6 @@
     <sys:String x:Key="Filter.Unlabeled">(Chưa gắn nhãn)</sys:String>
     <sys:String x:Key="Filter.Clear">Bỏ chọn</sys:String>
     <sys:String x:Key="Filter.NotApplicable">Không áp dụng cho nhóm này</sys:String>
-    <sys:String x:Key="Filter.Search">Lọc nhanh…</sys:String>
     <sys:String x:Key="Search.Clients">Khách hàng</sys:String>
     <sys:String x:Key="Search.Projects">Dự án</sys:String>
     <sys:String x:Key="Search.Sender">Người gửi (tên hoặc domain)</sys:String>

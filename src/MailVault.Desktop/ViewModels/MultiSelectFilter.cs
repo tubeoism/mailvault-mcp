@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Windows.Data;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MailVault.Core.Data;
@@ -8,9 +7,36 @@ using MailVault.Desktop.Services;
 
 namespace MailVault.Desktop.ViewModels;
 
-/// <summary>One choice of a <see cref="MultiSelectFilter"/>: a label value in use ("" = not labelled yet) and its thread count.</summary>
-public sealed partial class FilterOption : ObservableObject
+/// <summary>An entry of the filter's ComboBox: the summary shown in the closed box, a choice, or the "clear" action.</summary>
+public abstract class FilterEntry : ObservableObject
 {
+    public virtual bool IsSummary => false;
+    public virtual bool IsClear => false;
+    /// <summary>Text used by the ComboBox's type-ahead (TextSearch).</summary>
+    public abstract string SearchText { get; }
+}
+
+/// <summary>Hidden first entry, always selected: the closed ComboBox shows it ("All", one name, or "N selected").</summary>
+public sealed class FilterSummary : FilterEntry
+{
+    private string _text = "";
+    public string Text { get => _text; set => SetProperty(ref _text, value); }
+    public override bool IsSummary => true;
+    public override string SearchText => "";
+}
+
+/// <summary>Last entry: clears the selection.</summary>
+public sealed class FilterClear : FilterEntry
+{
+    public string Text => Loc.T("Filter.Clear");
+    public override bool IsClear => true;
+    public override string SearchText => Text;
+}
+
+/// <summary>One choice of a <see cref="MultiSelectFilter"/>: a label value in use ("" = not labelled yet) and its thread count.</summary>
+public sealed partial class FilterOption : FilterEntry
+{
+    public override string SearchText => Label;
     public required string Value { get; init; }
     public required string Label { get; init; }
     [ObservableProperty] public partial int Count { get; set; }
@@ -36,16 +62,19 @@ public sealed partial class MultiSelectFilter : ObservableObject
     public MultiSelectFilter(string hintKey)
     {
         HintKey = hintKey;
-        View = CollectionViewSource.GetDefaultView(Options);
-        View.Filter = o => string.IsNullOrWhiteSpace(Search) || o is FilterOption f
-            && (f.IsUnlabeled || f.Label.Contains(Search.Trim(), StringComparison.CurrentCultureIgnoreCase));
+        Entries.Add(SummaryEntry);
+        Entries.Add(_clear);
+        SummaryEntry.Text = Summary;
     }
 
     public string HintKey { get; }
     public string Hint => Loc.T(HintKey);
     public ObservableCollection<FilterOption> Options { get; } = [];
-    public ICollectionView View { get; }
-    [ObservableProperty] public partial string Search { get; set; } = "";
+
+    /// <summary>What the ComboBox lists: the hidden summary, the choices, then "clear".</summary>
+    public ObservableCollection<FilterEntry> Entries { get; } = [];
+    public FilterSummary SummaryEntry { get; } = new();
+    private readonly FilterClear _clear = new();
     [ObservableProperty] public partial bool IsOpen { get; set; }
 
     /// <summary>False when the filter means nothing for the chosen group: shown greyed out and not applied.</summary>
@@ -59,13 +88,14 @@ public sealed partial class MultiSelectFilter : ObservableObject
 
     partial void OnIsOpenChanged(bool value)
     {
-        if (value) { Search = ""; return; }
+        if (value) return;
         CommitNow();   // ticks still waiting take effect when the list closes
     }
 
     partial void OnIsEnabledChanged(bool value)
     {
         if (!value) IsOpen = false;
+        SummaryEntry.Text = Summary;
     }
 
     public IReadOnlyList<string> SelectedValues => IsEnabled ? Options.Where(o => !o.IsUnlabeled && _applied.Contains(o.Value)).Select(o => o.Value).ToList() : [];
@@ -85,8 +115,6 @@ public sealed partial class MultiSelectFilter : ObservableObject
             return on.Count switch { 0 => Loc.T("Filter.All"), 1 => on[0].Label, _ => Loc.F("Filter.Selected", on.Count) };
         }
     }
-
-    partial void OnSearchChanged(string value) => View.Refresh();
 
     /// <summary>
     /// Replaces the choices with <paramref name="labels"/>. Applied values that no longer exist are dropped; returns true
@@ -117,6 +145,7 @@ public sealed partial class MultiSelectFilter : ObservableObject
             {
                 foreach (var o in Options) o.PropertyChanged -= OnOptionChanged;
                 Options.Clear();
+                while (Entries.Count > 2) Entries.RemoveAt(1);
                 foreach (var l in list)
                 {
                     var o = new FilterOption
@@ -126,6 +155,7 @@ public sealed partial class MultiSelectFilter : ObservableObject
                     };
                     o.PropertyChanged += OnOptionChanged;
                     Options.Add(o);
+                    Entries.Insert(Entries.Count - 1, o);
                 }
             }
         }
@@ -170,8 +200,16 @@ public sealed partial class MultiSelectFilter : ObservableObject
         CommitNow();
     }
 
+    /// <summary>The user picked <paramref name="entry"/> in the list (a click beside its box, or Enter): tick or clear.</summary>
+    public void Pick(FilterEntry? entry)
+    {
+        if (entry is FilterOption o) o.IsChecked = !o.IsChecked;
+        else if (entry is FilterClear) ClearAll();
+    }
+
     private void Notify()
     {
+        SummaryEntry.Text = Summary;
         OnPropertyChanged(nameof(Summary));
         OnPropertyChanged(nameof(HasSelection));
     }
