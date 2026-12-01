@@ -2,6 +2,27 @@
 
 All notable changes to Mail Vault MCP. Versions follow SemVer; this file is updated by release.bat.
 
+## v0.10.0 — 2026-12-01
+
+### Features
+- one EmptyState control for every 'nothing here yet' (6728c17)
+- bulk writes by the agent are two-phase (4bc7460)
+
+### Fixes
+- label filter's hint floats instead of overlapping the value (550e0f1)
+- label filters are native ComboBoxes like the group filter (8a0feb3)
+- plain, compact tray menu; drop H.NotifyIcon (16906a9)
+- multi-select filters apply as you tick, like the group filter (62535cc)
+- filter drop-downs respond like a ComboBox; Material tray menu (86e49f7)
+- overview drops the full step list; rule tables start right under their help text (d9af50b)
+- fast purge preview; list_ingest_issues works (8f714ff)
+- filter drop-downs stay open; lock files no longer churn (708cb47)
+
+### Other changes
+- CLAUDE.md describes the ComboBox-based label filter (eccc173)
+- shorter README; build signs when a certificate is configured (31d3011)
+- one ThreadWhere builder for every thread filter (f9312a4)
+
 ## v0.9.0 — 2026-12-01
 
 ### Features
