@@ -130,6 +130,35 @@ public class WorkspaceOperationsTests
     }
 
     [Fact]
+    public async Task Bulk_writes_from_the_agent_are_previewed_first()
+    {
+        using var env = await SeedAsync();
+        // tags: preview shows the change, nothing is saved until the token comes back
+        var tag = Assert.IsType<WritePreview>(env.Ops.TagParticipants([new TagItem("abc.com.vn", "CLIENT", "ABC")], null).Data);
+        Assert.Empty(env.Repo.LoadRules().ClientDomains);
+        Assert.Throws<ArgumentException>(() => env.Ops.TagParticipants([new TagItem("abc.com.vn", "CLIENT", "ABC Ltd")], tag.ConfirmToken));
+        var again = Assert.IsType<WritePreview>(env.Ops.TagParticipants([new TagItem("abc.com.vn", "CLIENT", "ABC")], null).Data);
+        env.Ops.TagParticipants([new TagItem("abc.com.vn", "CLIENT", "ABC")], again.ConfirmToken);
+        Assert.Single(env.Repo.LoadRules().ClientDomains);
+
+        // threshold: preview counts the flips, the write needs the token
+        var meeting = env.Ops.SearchThreads(text: "Họp nội bộ").Items.Single().Id;
+        env.Repo.SaveAnalysis(meeting, "Họp", "[]", "fake", [new EmailAssessment { EmailId = 6, RetentionScore = 2, AiDisposition = Disposition.Delete, Rationale = "r" }]);
+        var th = Assert.IsType<WritePreview>(env.Ops.SetThreshold(2, null).Data);
+        Assert.Contains("DeleteToKeep = 1", th.Changes.ToString());
+        Assert.Equal(1, env.Repo.GetStats().Delete);
+        env.Ops.SetThreshold(2, th.ConfirmToken);
+        Assert.Equal(0, env.Repo.GetStats().Delete);
+
+        // retention rule: preview counts matches, then the rule is stored
+        var rule = Assert.IsType<WritePreview>(env.Ops.SetRetentionRule("DELETE", "subject", "họp nội bộ", null, null).Data);
+        Assert.Contains("MatchingAssessedEmails = 1", rule.Changes.ToString());
+        Assert.Empty(MailVault.Core.Analysis.RetentionRules.List(env.Repo));
+        env.Ops.SetRetentionRule("DELETE", "subject", "họp nội bộ", null, rule.ConfirmToken);
+        Assert.Single(MailVault.Core.Analysis.RetentionRules.List(env.Repo));
+    }
+
+    [Fact]
     public async Task Ingest_issues_are_listed_for_the_agent()
     {
         using var env = await SeedAsync();

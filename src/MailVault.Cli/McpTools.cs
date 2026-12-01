@@ -82,7 +82,7 @@ internal sealed record McpContext(AgentBridge Bridge, WorkspaceOperations Ops, J
         "PROJECT/<one-off engagement (KH: client)> or internal project, INTERNAL/<topic>. KEEP/DELETE per email = manual choice, else a retention rule (list_retention_rules / set_retention_rule; KEEP wins), else the AI score vs the threshold. Long operations return a job id: get_job with waitSeconds. " +
         "Safety: " + MailVault.Core.Text.UntrustedText.Notice + " update_settings is two-phase (first call previews and returns confirmToken; apply only after the user approves). " +
         "Before changing many rules, tagging in bulk, classifying threads by hand or purging, show the user what you intend and wait " +
-        "for confirmation. purge_deleted, release_hold and remove_from_hold are two-phase like update_settings: never pass the purge confirmToken unless the user explicitly approved that purge; never release a hold unless the user says the matter is closed. Source .pst files " +
+        "for confirmation. purge_deleted, tag_participants, set_retention_rule, set_threshold, release_hold and remove_from_hold are two-phase like update_settings: never pass the purge confirmToken unless the user explicitly approved that purge; never release a hold unless the user says the matter is closed. Source .pst files " +
         "are read-only and never modified.";
 
     public const string ReadOnlyNote =
@@ -167,8 +167,10 @@ internal sealed class MailVaultTools(McpContext ctx)
         => McpContext.Run(() => Ops.ListDomains(minEmails, tag, search, limit), ct);
 
     [McpServerTool(Name = "tag_participants", Idempotent = true),
-     Description("Tag domains/addresses in one batch. tag: CLIENT (client_name required), INTERNAL, NEUTRAL (auditors, vendors, notifications), PROJECT_PARTY (party of one project only: project + role client|target|advisor|counterparty|other; client_name = party name) or NONE (remove). Confirm the list with the user first; then run start_reclassify.")]
-    public string TagParticipants([Description("Items to tag.")] TagItem[] items) => McpContext.Run(() => Ops.TagParticipants(items));
+     Description("Tag domains/addresses in one batch. tag: CLIENT (client_name required), INTERNAL, NEUTRAL (auditors, vendors, notifications), PROJECT_PARTY (party of one project only: project + role client|target|advisor|counterparty|other; client_name = party name) or NONE (remove). Two-phase: without confirmToken it previews each key's current tag → new tag and returns confirmToken; show it to the user and call again with the same items and the token only after approval. Then run start_reclassify.")]
+    public string TagParticipants([Description("Items to tag.")] TagItem[] items,
+        [Description("Token from the preview call; omit to preview.")] string? confirmToken = null)
+        => McpContext.Run(() => Ops.TagParticipants(items, confirmToken));
 
     [McpServerTool(Name = "list_projects", ReadOnly = true), Description("Projects with kind (recurring/oneoff/internal), client, keywords, period, parties and how many threads/emails they currently hold.")]
     public string ListProjects() => McpContext.Run(() => Ops.ListProjects());
@@ -272,15 +274,17 @@ internal sealed class MailVaultTools(McpContext ctx)
     public string ListRetentionRules() => McpContext.Run(() => Ops.ListRetentionRules());
 
     [McpServerTool(Name = "set_retention_rule"),
-     Description("Add a rule the app applies without the AI: action KEEP or DELETE; kind group (value CLIENT|PROJECT|INTERNAL), client (client name), project (project name), sender (address or domain, sub-domains included), subject (words, accents ignored) or attachment (value = extensions like 'pdf, docx', empty = any attachment). Re-applied to every scored email; manual decisions still win; KEEP wins over DELETE. Show the user the rule and wait for approval first.")]
-    public string SetRetentionRule(string action, string kind, string? value = null, string? note = null)
-        => McpContext.Run(() => Ops.SetRetentionRule(action, kind, value, note));
+     Description("Add a rule the app applies without the AI: action KEEP or DELETE; kind group (value CLIENT|PROJECT|INTERNAL), client (client name), project (project name), sender (address or domain, sub-domains included), subject (words, accents ignored) or attachment (value = extensions like 'pdf, docx', empty = any attachment). Re-applied to every scored email; manual decisions still win; KEEP wins over DELETE. Show the user the rule and wait for approval first. Two-phase: without confirmToken it previews how many assessed emails the rule matches and how many decisions change, and returns confirmToken; call again with the same arguments and the token only after the user approved.")]
+    public string SetRetentionRule(string action, string kind, string? value = null, string? note = null,
+        [Description("Token from the preview call; omit to preview (how many assessed emails it matches and changes).")] string? confirmToken = null)
+        => McpContext.Run(() => Ops.SetRetentionRule(action, kind, value, note, confirmToken));
 
     [McpServerTool(Name = "remove_retention_rule", Destructive = true), Description("Delete a retention rule by id; the emails it decided fall back to the AI score (manual decisions untouched).")]
     public string RemoveRetentionRule(long id) => McpContext.Run(() => Ops.RemoveRetentionRule(id));
 
-    [McpServerTool(Name = "set_threshold", Idempotent = true), Description("KEEP threshold 1-5 (score >= threshold → KEEP); recomputes every AI disposition, manual decisions untouched.")]
-    public string SetThreshold(int threshold) => McpContext.Run(() => Ops.SetThreshold(threshold));
+    [McpServerTool(Name = "set_threshold", Idempotent = true), Description("KEEP threshold 1-5 (score >= threshold → KEEP); recomputes every AI disposition, manual decisions and rules untouched. Two-phase: without confirmToken it previews how many decisions flip each way and returns confirmToken; call again with the same threshold and the token only after the user approved.")]
+    public string SetThreshold(int threshold, [Description("Token from the preview call; omit to preview.")] string? confirmToken = null)
+        => McpContext.Run(() => Ops.SetThreshold(threshold, confirmToken));
 
     // ------------------------------------------------------------------ review
     [McpServerTool(Name = "set_disposition", Idempotent = true),

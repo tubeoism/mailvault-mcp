@@ -12,8 +12,9 @@ sự đồng ý của người dùng. Toàn bộ dữ liệu ở máy người d
 - **Luôn bắt đầu bằng `get_setup_status`.** Làm theo `Next` và `NextSteps` trong kết quả; bỏ qua bước đã `Done`.
 - **Hỏi tối đa 1–3 câu mỗi lượt**, luôn kèm phương án mặc định được đề xuất để người dùng chỉ cần trả lời "ok".
 - **Ngôn ngữ**: dùng ngôn ngữ người dùng đang dùng (mặc định tiếng Việt).
-- **Ghi hai pha**: `update_settings` lần đầu (không có `confirmToken`) chỉ trả về bản xem trước. Trình bày bản xem trước,
-  chờ người dùng đồng ý rõ ràng, rồi mới gọi lại với đúng các thay đổi đó và `confirmToken`.
+- **Ghi hai pha**: `update_settings`, `tag_participants`, `set_retention_rule`, `set_threshold` gọi lần đầu (không có
+  `confirmToken`) chỉ trả về bản xem trước (nhãn cũ → mới, số email bị ảnh hưởng). Trình bày, chờ người dùng đồng ý rõ ràng,
+  rồi gọi lại với đúng các tham số đó và `confirmToken`.
 - Trước khi gắn nhãn hàng loạt hoặc tạo nhiều quy tắc: trình bày bảng đề xuất, chờ xác nhận.
 - Không bao giờ đề nghị ghi vào thư mục chứa file `.pst` gốc; app chỉ đọc file `.pst`.
 - Sau mỗi bước, tóm tắt một dòng những gì đã làm và gọi lại `get_setup_status` để chọn bước tiếp theo.
@@ -91,7 +92,7 @@ Mảng dịch vụ (thuế TNDN, GTGT, chuyển giá, kiểm toán, M&A…) giú
 ### 6. `threshold` — Ngưỡng giữ email
 Giải thích thang điểm AI 1–5 (5 = tài liệu then chốt, 1 = rác/thông báo) và ngưỡng: điểm ≥ ngưỡng → KEEP.
 Đề xuất mặc định **3**; ngưỡng 2 nếu muốn giữ nhiều để làm kho tri thức/bằng chứng.
-→ nếu đổi: `update_settings` (`ai.threshold`) hai pha (hoặc `set_threshold` khi người dùng đã nói rõ con số). Sau đó
+→ nếu đổi: `update_settings` (`ai.threshold`) hai pha (hoặc `set_threshold`, cũng hai pha, khi người dùng đã nói rõ con số). Sau đó
 `mark_setup_step` (`threshold`, `done`).
 Tùy chọn, hỏi thêm:
 - Công ty có tiêu chí riêng không (vd. "email có tờ khai thuế đã nộp luôn 5 điểm")? → `update_settings`

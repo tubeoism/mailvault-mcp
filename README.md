@@ -148,9 +148,9 @@ Qua MCP, Claude thao tác được gần như toàn bộ quy trình. Các thao t
 | Hồ sơ & tiền lệ | `list_service_lines`, `upsert_service_line`, `remove_service_line`, `set_thread_service_lines`, `claim_insights`, `submit_insights`, `release_insights`, `get_insight`, `find_precedents`, `get_timeline`, `list_topics`, `list_profiles`, `claim_profile`, `submit_profile`, `get_profile`, `export_profile` |
 | Bằng chứng | `list_holds`, `get_hold`, `create_hold`, `add_to_hold`, `remove_from_hold` (hai pha), `release_hold` (hai pha), `delete_hold` (hai pha), `start_evidence_export`, `verify_evidence`, `start_fingerprint` |
 | Tra cứu | `get_progress`, `list_sources`, `list_ingest_issues`, `search_threads` (lọc GIỮ/XÓA, lấy mẫu ngẫu nhiên), `get_thread`, `search_emails` (lọc theo thuộc tính), `get_audit_log` |
-| Quy tắc & gắn nhãn | `get_rules`, `list_domains`, `tag_participants`, `list_projects`, `upsert_project`, `remove_project`, `set_project_parties`, `suggest_projects`, `set_internal_topic`, `remove_internal_topic` |
+| Quy tắc & gắn nhãn | `get_rules`, `list_domains`, `tag_participants` (hai pha), `list_projects`, `upsert_project`, `remove_project`, `set_project_parties`, `suggest_projects`, `set_internal_topic`, `remove_internal_topic` |
 | Phân nhóm | `preview_classification`, `set_thread_classification`, `clear_thread_classification`, `start_reclassify` (có `dryRun`) |
-| AI | `claim_threads` (lô vừa `maxChars`, mặc định 50 000 ký tự), `submit_analysis`, `release_threads`, `reanalyze_threads`, `set_threshold` |
+| AI | `claim_threads` (lô vừa `maxChars`, mặc định 50 000 ký tự), `submit_analysis`, `release_threads`, `reanalyze_threads`, `set_threshold` (hai pha) |
 | Tổng quan & chạy tự động | `get_overview` (hiện trạng, hàng đợi, đề xuất), `record_autorun` (start/check/finish một lượt chạy theo lịch) |
 | Duyệt & xuất | `set_disposition`, `start_export`, `start_export_pst`, `start_export_mbox`, `start_verify`, `start_scan` |
 | Job | `get_job`, `list_jobs`, `cancel_job` |
