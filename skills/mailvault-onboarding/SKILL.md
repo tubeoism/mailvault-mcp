@@ -55,7 +55,7 @@ kho lớn) → `get_job`. Email mới được đưa vào chỉ mục tự độ
 ### 3c. `attachments` — Nội dung tệp đính kèm (tùy chọn, nên làm)
 `start_extract_attachments` (job nền, chạy tiếp được nếu dừng giữa chừng) đọc chữ trong PDF, Word, Excel, PowerPoint, file
 văn bản và email đính kèm để tìm kiếm và để AI dùng khi phân tích. Không có OCR: PDF scan/ảnh chụp sẽ ở trạng thái `empty`.
-Kho lớn có thể chạy theo lô (`max_emails`). File lớn hơn `attachments.max_mb` (mặc định 25 MB) được ghi nhận nhưng không đọc.
+Kho lớn có thể chạy theo lô (`maxEmails`). File lớn hơn `attachments.max_mb` (mặc định 25 MB) được ghi nhận nhưng không đọc.
 
 ### 3d. `semantic` — Tìm theo ý nghĩa (tùy chọn)
 Cho phép tìm được cả cách diễn đạt khác và tiếng Anh/Việt lẫn nhau ("transfer pricing" ↔ "giao dịch liên kết"), chạy hoàn toàn

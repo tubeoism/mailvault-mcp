@@ -594,7 +594,7 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
         using (var c = repo.Db.Open())
             foreach (var t in threadIds ?? [])
                 ids.UnionWith(c.Query<long>("SELECT email_id FROM assessments WHERE thread_id=@t", new { t }));
-        if (ids.Count == 0) throw new ArgumentException("No emails: give email_ids or thread_ids of analysed threads.");
+        if (ids.Count == 0) throw new ArgumentException("No emails: give emailIds or threadIds of analysed threads.");
         var (updated, notAssessed) = repo.SetOverrides(ids, d, reason);
         return new { Updated = updated, NotAnalysedYet = notAssessed };
     }

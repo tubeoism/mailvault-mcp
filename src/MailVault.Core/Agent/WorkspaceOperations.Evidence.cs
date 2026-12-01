@@ -93,7 +93,7 @@ public sealed partial class WorkspaceOperations
     public JobInfo StartEvidenceExport(JobManager jobs, long? holdId, IReadOnlyCollection<long>? emailIds, string? outputFolder, string? label)
     {
         if (holdId is { } h) Holds.Require(h);
-        if (holdId is null && (emailIds?.Count ?? 0) == 0) throw new ArgumentException("Give hold_id and/or email_ids.");
+        if (holdId is null && (emailIds?.Count ?? 0) == 0) throw new ArgumentException("Give holdId and/or emailIds.");
         var root = AgentOutput(outputFolder, Path.Combine(workspace.OutputRoot, "Evidence"), folder: true);
         return jobs.Start("evidence-export", (progress, ct) =>
         {

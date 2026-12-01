@@ -73,6 +73,29 @@ public class SkillCoverageTests
         Assert.True(missing.Count == 0, "Tools no skill teaches: " + string.Join(", ", missing));
     }
 
+    /// <summary>
+    /// Tool arguments are camelCase on the wire (includeCold, threadIds, confirmToken…). A skill or tool description that
+    /// writes one as snake_case teaches the AI an argument the server silently ignores (an evidence search then skips
+    /// DELETE emails). "service_line(s)" are also a profile kind and a setup step, so they are not checked.
+    /// </summary>
+    [Fact]
+    public void Skills_and_descriptions_name_arguments_as_the_server_expects()
+    {
+        using var ws = new TempWorkspace();
+        var tools = McpCatalog.Tools(new McpContext(new AgentBridge(ws.Repo), new WorkspaceOperations(ws.Repo, ws.Workspace),
+            new JobManager(ws.Workspace), new FakeMailSourceFactory(), null), McpCatalog.ParseToolsets(null), readOnly: false)
+            .Select(t => t.ProtocolTool).ToList();
+        var args = tools.SelectMany(t => t.InputSchema.TryGetProperty("properties", out var props)
+                ? props.EnumerateObject().Select(p => p.Name) : []).Distinct()
+            .Where(n => n.Any(char.IsUpper)).ToList();
+        var text = string.Join('\n', SkillCatalog.All.Select(s => s.FullText()))
+                   + string.Join('\n', tools.Select(t => t.Description + " " + t.InputSchema.GetRawText()));
+        var wrong = args.Select(n => System.Text.RegularExpressions.Regex.Replace(n, "([A-Z])", m => "_" + char.ToLowerInvariant(m.Value[0])))
+            .Where(s => s is not ("service_line" or "service_lines") && System.Text.RegularExpressions.Regex.IsMatch(text, $@"(?<![\w.]){s}(?![\w])"))
+            .ToList();
+        Assert.True(wrong.Count == 0, "snake_case argument names (use camelCase): " + string.Join(", ", wrong));
+    }
+
     /// <summary>Drops "Không bao giờ gọi: …" paragraphs: naming a tool there forbids it, it does not teach it.</summary>
     private static string WithoutNeverCallLists(string text) =>
         System.Text.RegularExpressions.Regex.Replace(text, @"Không bao giờ gọi:[\s\S]*?(\n\s*\n|```)", "");

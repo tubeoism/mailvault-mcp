@@ -62,7 +62,7 @@ public sealed class HoldService(Repository repo)
     {
         var hold = Require(holdId);
         if (!hold.IsOpen) throw new InvalidOperationException($"Hold '{hold.Name}' was released; create a new one.");
-        if ((emailIds?.Count ?? 0) + (threadIds?.Count ?? 0) == 0) throw new ArgumentException("Give email_ids and/or thread_ids.");
+        if ((emailIds?.Count ?? 0) + (threadIds?.Count ?? 0) == 0) throw new ArgumentException("Give emailIds and/or threadIds.");
         using var c = repo.Db.Open();
         using var tx = c.BeginTransaction();
         var now = DateTime.UtcNow;

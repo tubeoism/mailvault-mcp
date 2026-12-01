@@ -54,7 +54,7 @@ public static class WorkspaceSettings
         new(Language, "choice", "vi", "Main language for AI summaries, profiles and answers.", Choices: ["vi", "en"]),
         new(Threshold, "int", "3", "KEEP threshold: an email scored >= threshold (1-5) is kept. Changing it recomputes every AI disposition.", Min: 1, Max: 5),
         new(PurgeEnabled, "bool", "true", "Allow purge_deleted to delete the workspace .eml copies of DELETE emails. false keeps them as a cold tier."),
-        new(SemanticModelDir, "path", "", "Folder of a local sentence-embedding model (ONNX + tokenizer.json, e.g. multilingual-e5-small) for search by meaning. Empty = keyword search only.", MaxLength: 260),
+        new(SemanticModelDir, "path", "", "Folder of another local sentence-embedding model (ONNX + tokenizer.json) for search by meaning. Empty = the multilingual-e5-small model shipped with the app.", MaxLength: 260),
         .. Enumerable.Range(1, 5).Select(i => new SettingDefinition(RubricLevel(i), "text", "",
             $"Custom meaning of retention score {i} for the AI (empty = built-in wording). Changing it changes the prompt version; re-score with reanalyze_threads.",
             MaxLength: 400)),
