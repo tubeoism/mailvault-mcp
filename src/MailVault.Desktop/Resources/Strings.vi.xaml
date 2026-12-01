@@ -14,6 +14,7 @@
     <sys:String x:Key="Theme.Light">Sáng</sys:String>
     <sys:String x:Key="Theme.Dark">Tối</sys:String>
     <sys:String x:Key="App.ErrorTitle">Mail Vault MCP — Lỗi</sys:String>
+    <sys:String x:Key="Export.PurgeFailed">{0:N0} tệp không xóa được (đang mở hoặc bị khóa) nên được giữ nguyên; lần dọn sau sẽ thử lại.</sys:String>
     <sys:String x:Key="App.ErrorBody">{0}&#x0a;&#x0a;Chi tiết đã được ghi vào nhật ký (thư mục logs trong thư mục làm việc). Dữ liệu không bị ảnh hưởng, bạn có thể tiếp tục dùng app.</sys:String>
     <sys:String x:Key="App.OpeningWorkspace">Đang mở thư mục làm việc {0}… Lần đầu sau khi cập nhật có thể mất một lúc với kho email lớn.</sys:String>
     <sys:String x:Key="App.WorkspaceFallback" xml:space="preserve">Không mở được thư mục làm việc '{0}': {1}&#10;Sẽ dùng thư mục mặc định trong %LOCALAPPDATA%\mailvault-mcp.</sys:String>

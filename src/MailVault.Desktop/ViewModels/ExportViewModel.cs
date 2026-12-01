@@ -216,7 +216,7 @@ public sealed partial class ExportViewModel : ObservableObject
             return;
         if (!_ui.Confirm(Loc.T("Export.PurgeConfirmTitle"), Loc.F("Export.PurgeConfirm", Stats.Delete, _state.Workspace.StoreRoot)))
             return;
-        int n;
+        PurgeResult n;
         IsBusy = true;
         ResultText = Loc.T("Export.Purging");
         try
@@ -233,7 +233,7 @@ public sealed partial class ExportViewModel : ObservableObject
         catch (Exception ex) when (SqliteBusy.IsBusy(ex)) { UiTask.ShowBusy(_ui, Loc.T("Export.PurgeTitle"), _state.Workspace, ex); ResultText = ""; return; }
         catch (InvalidOperationException) { _ui.Error(Loc.T("Export.PurgeTitle"), Loc.T("Export.PurgeDisabled")); ResultText = ""; return; }
         finally { IsBusy = false; }
-        ResultText = Loc.F("Export.Purged", n);
+        ResultText = Loc.F("Export.Purged", n.Purged) + (n.Failed > 0 ? " " + Loc.F("Export.PurgeFailed", n.Failed) : "");
         _ui.Info("", ResultText);
         await RefreshAsync();
     }

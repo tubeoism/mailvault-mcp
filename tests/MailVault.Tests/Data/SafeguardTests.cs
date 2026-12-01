@@ -90,9 +90,9 @@ public class SafeguardTests
             c.Execute("UPDATE threads SET analysis_status=5 WHERE id=@threadId", new { threadId });   // e.g. a new reply arrived
 
         var export = new ExportService(ws.Repo, ws.Workspace);
-        Assert.Equal(0, export.PurgeDeleted());                                    // thread not complete: nothing purged
+        Assert.Equal(0, export.PurgeDeleted().Purged);                                    // thread not complete: nothing purged
         ws.Repo.SetOverride(2, Disposition.Delete);                                 // a manual DELETE is enough
-        Assert.Equal(1, export.PurgeDeleted());
+        Assert.Equal(1, export.PurgeDeleted().Purged);
 
         Assert.NotEmpty(Directory.GetFiles(Path.Combine(ws.Root, StateDatabase.BackupFolder), "*before-purge*.db"));
         var log = ws.Repo.GetAuditLog();

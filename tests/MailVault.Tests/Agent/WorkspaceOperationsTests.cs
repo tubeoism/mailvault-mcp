@@ -2,6 +2,7 @@ using MailVault.Core;
 using MailVault.Core.Agent;
 using MailVault.Core.Data;
 using MailVault.Core.Domain;
+using MailVault.Core.Export;
 using MailVault.Core.Ingestion;
 using MailVault.Tests.Analysis;
 
@@ -102,14 +103,60 @@ public class WorkspaceOperationsTests
         env.Ops.SetDisposition(null, [id], "DELETE", "lịch họp, không cần lưu");
         Assert.Contains(env.Ops.AuditLog(), a => a.Action == "override" && a.Detail.Contains("lịch họp", StringComparison.Ordinal));
 
-        var preview = env.Ops.Purge(confirm: false);
+        var preview = env.Ops.Purge(null);
         Assert.Equal(1, preview.Emails);
         Assert.False(preview.Purged);
+        Assert.NotNull(preview.ConfirmToken);
         Assert.Equal(6, env.Repo.GetStats().Emails);
-        var done = env.Ops.Purge(confirm: true);
+        Assert.Throws<ArgumentException>(() => env.Ops.Purge("not-a-token"));
+        var done = env.Ops.Purge(preview.ConfirmToken);
         Assert.True(done.Purged);
         Assert.NotNull(done.Backup);
         Assert.Equal(5, env.Repo.GetStats().Emails);
+        Assert.Throws<ArgumentException>(() => env.Ops.Purge(preview.ConfirmToken));   // single use
+    }
+
+    [Fact]
+    public async Task Confirmed_purge_removes_only_the_previewed_emails_and_respects_a_later_hold()
+    {
+        using var env = await SeedAsync();
+        var meeting = env.Ops.SearchThreads(text: "Họp nội bộ").Items.Single().Id;
+        var tax = env.Ops.SearchThreads(text: "Báo cáo thuế").Items.Single().Id;
+        env.Repo.SaveAnalysis(meeting, "Họp", "[]", "fake", [new EmailAssessment { EmailId = 6, RetentionScore = 1, AiDisposition = Disposition.Delete, Rationale = "r" }]);
+        env.Repo.SaveAnalysis(tax, "Thuế", "[]", "fake", [new EmailAssessment { EmailId = 5, RetentionScore = 4, AiDisposition = Disposition.Keep, Rationale = "r" }]);
+
+        var preview = env.Ops.Purge(null);
+        Assert.Equal(1, preview.Emails);
+        env.Ops.SetDisposition([5], null, "DELETE", "đổi ý sau khi xem trước");       // decided after the preview: not purged
+        var done = env.Ops.Purge(preview.ConfirmToken);
+        Assert.Equal(1, done.Emails);
+        Assert.Contains(env.Repo.GetDeletedEmails(), x => x.Id == 5);
+
+        // a legal hold placed between preview and confirmation wins
+        var next = env.Ops.Purge(null);
+        var holds = new MailVault.Core.Evidence.HoldService(env.Repo);
+        var hold = holds.Create("Tranh chấp — Delta", null, null);
+        holds.Add(hold.Id, [5], null, null);
+        var held = env.Ops.Purge(next.ConfirmToken);
+        Assert.Equal(0, held.Emails);
+        Assert.Equal(1, held.KeptByLegalHold);
+    }
+
+    [Fact]
+    public async Task A_locked_eml_is_not_marked_purged()
+    {
+        using var env = await SeedAsync();
+        var meeting = env.Ops.SearchThreads(text: "Họp nội bộ").Items.Single().Id;
+        env.Repo.SaveAnalysis(meeting, "Họp", "[]", "fake", [new EmailAssessment { EmailId = 6, RetentionScore = 1, AiDisposition = Disposition.Delete, Rationale = "r" }]);
+        var eml = env.Ws.Workspace.Resolve(env.Repo.GetDeletedEmails().Single().EmlPath!);
+        PurgeResult r;
+        using (new FileStream(eml, FileMode.Open, FileAccess.Read, FileShare.Read))     // e.g. open in Outlook
+            r = new ExportService(env.Repo, env.Ws.Workspace).PurgeDeleted();
+        Assert.Equal(new PurgeResult(0, 1), r);
+        Assert.True(File.Exists(eml));
+        Assert.Single(env.Repo.GetDeletedEmails());                                     // retried next time
+        Assert.Equal(new PurgeResult(1, 0), new ExportService(env.Repo, env.Ws.Workspace).PurgeDeleted());
+        Assert.False(File.Exists(eml));
     }
 
     [Fact]

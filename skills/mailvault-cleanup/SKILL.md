@@ -31,9 +31,9 @@ lưu trước khi dọn). Mục tiêu là chỉ xoá những gì người dùng 
 
 ## 3. Dọn (chỉ khi người dùng đồng ý hai lần)
 1. Trình bày con số cuối cùng và hỏi: "Xoá vĩnh viễn N bản .eml khỏi workspace? Không hoàn tác được." — chờ "đồng ý".
-2. Hỏi lại một lần nữa, nêu rõ thư mục workspace. Chỉ khi người dùng xác nhận lần hai mới gọi `purge_deleted` với `confirm: true`.
+2. Hỏi lại một lần nữa, nêu rõ thư mục workspace. Chỉ khi người dùng xác nhận lần hai mới gọi lại `purge_deleted` với `confirmToken` của lần xem trước (token chỉ áp dụng đúng tập email đã xem, hết hạn sau 15 phút).
 3. Báo kết quả: số đã xoá, file sao lưu cơ sở dữ liệu.
 
 ## Không được làm
-- Không gọi `purge_deleted` với `confirm: true` khi chưa có hai lần đồng ý rõ ràng trong cuộc trò chuyện này.
+- Không gọi `purge_deleted` với `confirmToken` khi chưa có hai lần đồng ý rõ ràng trong cuộc trò chuyện này.
 - Không release legal hold để dọn được nhiều hơn.

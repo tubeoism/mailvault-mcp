@@ -82,7 +82,7 @@ internal sealed record McpContext(AgentBridge Bridge, WorkspaceOperations Ops, J
         "PROJECT/<one-off engagement (KH: client)> or internal project, INTERNAL/<topic>. KEEP/DELETE per email = manual choice, else a retention rule (list_retention_rules / set_retention_rule; KEEP wins), else the AI score vs the threshold. Long operations return a job id: get_job with waitSeconds. " +
         "Safety: update_settings is two-phase (first call previews and returns confirm_token; apply only after the user approves). " +
         "Before changing many rules, tagging in bulk, classifying threads by hand or purging, show the user what you intend and wait " +
-        "for confirmation. Never call purge_deleted with confirm=true unless the user explicitly approved that purge. release_hold and remove_from_hold are two-phase like update_settings; never release a hold unless the user says the matter is closed. Source .pst files " +
+        "for confirmation. purge_deleted, release_hold and remove_from_hold are two-phase like update_settings: never pass the purge confirmToken unless the user explicitly approved that purge; never release a hold unless the user says the matter is closed. Source .pst files " +
         "are read-only and never modified.";
 
     public const string ReadOnlyNote =
@@ -335,8 +335,9 @@ internal sealed class MailVaultTools(McpContext ctx)
 
     // ------------------------------------------------------------------ purge
     [McpServerTool(Name = "purge_deleted", Destructive = true),
-     Description("Remove from the WORKSPACE store the .eml files of emails marked DELETE (only fully analysed threads or manual DELETE; never emails in an open legal hold — KeptByLegalHold counts them; refused when retention.purge_enabled=false). confirm=false (default) only reports how many emails/bytes would go. confirm=true backs up the database first, then deletes — irreversible for the .eml copies; source .pst files are never touched. Only call with confirm=true after the user explicitly approved it.")]
-    public string PurgeDeleted(bool confirm = false) => McpContext.Run(() => Ops.Purge(confirm));
+     Description("Remove from the WORKSPACE store the .eml files of emails marked DELETE (only fully analysed threads or manual DELETE; never emails in an open legal hold — KeptByLegalHold counts them; refused when retention.purge_enabled=false). Two-phase: without confirmToken it only previews (Emails, Bytes) and returns ConfirmToken for exactly that set of emails. Show the preview to the user; only after explicit approval call again with confirmToken: the database is backed up, then at most the previewed emails are removed (irreversible for the .eml copies; Failed = files that could not be deleted and stay). Source .pst files are never touched.")]
+    public string PurgeDeleted([Description("Token from the preview call; omit to preview.")] string? confirmToken = null)
+        => McpContext.Run(() => Ops.Purge(confirmToken));
 }
 
 [McpServerPromptType]

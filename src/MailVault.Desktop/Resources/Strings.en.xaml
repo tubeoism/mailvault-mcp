@@ -14,6 +14,7 @@
     <sys:String x:Key="Theme.Light">Light</sys:String>
     <sys:String x:Key="Theme.Dark">Dark</sys:String>
     <sys:String x:Key="App.ErrorTitle">Mail Vault MCP — Error</sys:String>
+    <sys:String x:Key="Export.PurgeFailed">{0:N0} file(s) could not be deleted (open or locked) and were left as they were; the next clean-up retries them.</sys:String>
     <sys:String x:Key="App.ErrorBody">{0}&#x0a;&#x0a;Details were written to the log (logs folder in the workspace). Your data is not affected; you can keep using the app.</sys:String>
     <sys:String x:Key="App.OpeningWorkspace">Opening workspace {0}… The first start after an update can take a while on a large archive.</sys:String>
     <sys:String x:Key="App.WorkspaceFallback" xml:space="preserve">Cannot open workspace '{0}': {1}&#10;Using the default folder under %LOCALAPPDATA%\mailvault-mcp.</sys:String>

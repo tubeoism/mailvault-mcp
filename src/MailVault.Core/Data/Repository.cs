@@ -1301,11 +1301,41 @@ public sealed class Repository
         using var c = Db.Open();
         return c.Query<EmailRecord>($"""
             SELECT e.id, e.eml_path FROM emails e JOIN assessments a ON a.email_id=e.id JOIN threads t ON t.id=e.thread_id
-            WHERE e.purged=0 AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition)=1
-              AND (a.override_disposition=1 OR t.analysis_status=2)
-              AND NOT {HeldSql}
+            WHERE {PurgeableSql} AND NOT {HeldSql}
             """).Select(x => (x.Id, x.EmlPath)).ToList();
     }
+
+    /// <summary>
+    /// Emails <c>e</c> (assessment <c>a</c>, thread <c>t</c>) a purge may remove, before the legal-hold check: final decision
+    /// DELETE, and either a manual DELETE or a fully analysed thread.
+    /// </summary>
+    public const string PurgeableSql = """
+        e.purged=0 AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition)=1
+          AND (a.override_disposition=1 OR t.analysis_status=2)
+        """;
+
+    /// <summary>
+    /// Purges one batch inside a single write transaction: re-checks every email (still purgeable, not under an open legal
+    /// hold — a hold added after the preview wins), deletes its .eml through <paramref name="deleteFile"/> and marks purged
+    /// only the emails whose file is really gone. A file that cannot be deleted (locked, access denied) leaves its email
+    /// untouched, so a later purge retries it.
+    /// </summary>
+    public (int Purged, int Failed) PurgeBatch(IReadOnlyCollection<long> emailIds, Func<string?, bool> deleteFile) =>
+        SqliteBusy.Retry(() =>
+        {
+            using var c = Db.Open();
+            using var tx = c.BeginTransaction();
+            var rows = c.Query<EmailRecord>($"""
+                SELECT e.id, e.eml_path FROM emails e JOIN assessments a ON a.email_id=e.id JOIN threads t ON t.id=e.thread_id
+                WHERE e.id IN @emailIds AND {PurgeableSql} AND NOT {HeldSql}
+                """, new { emailIds }, tx).ToList();
+            var done = new List<long>(rows.Count);
+            foreach (var r in rows)
+                if (deleteFile(r.EmlPath)) done.Add(r.Id);
+            MarkPurgedCore(c, tx, done);
+            tx.Commit();
+            return (done.Count, rows.Count - done.Count);
+        });
 
     /// <summary>True for an email <c>e</c> covered by an open legal hold (held itself, or its whole thread is held).</summary>
     public const string HeldSql = """
@@ -1319,26 +1349,26 @@ public sealed class Repository
         using var c = Db.Open();
         return c.ExecuteScalar<int>($"""
             SELECT COUNT(*) FROM emails e JOIN assessments a ON a.email_id=e.id JOIN threads t ON t.id=e.thread_id
-            WHERE e.purged=0 AND COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition)=1
-              AND (a.override_disposition=1 OR t.analysis_status=2)
-              AND {HeldSql}
+            WHERE {PurgeableSql} AND {HeldSql}
             """);
     }
 
     public void MarkPurged(IEnumerable<long> emailIds) =>
-        SqliteBusy.Retry(() => MarkPurgedCore(emailIds));
+        SqliteBusy.Retry(() =>
+        {
+            using var c = Db.Open();
+            using var tx = c.BeginTransaction();
+            MarkPurgedCore(c, tx, emailIds.ToList());
+            tx.Commit();
+        });
 
-    private void MarkPurgedCore(IEnumerable<long> emailIds)
+    private void MarkPurgedCore(IDbConnection c, IDbTransaction tx, IReadOnlyList<long> ids)
     {
-        using var c = Db.Open();
-        using var tx = c.BeginTransaction();
-        var ids = emailIds.ToList();
+        if (ids.Count == 0) return;
         c.Execute("UPDATE emails SET purged=1, body_text='', eml_path=NULL WHERE id=@id", ids.Select(id => new { id }), tx);
         c.Execute("DELETE FROM attachments WHERE email_id=@id; DELETE FROM attachment_scans WHERE email_id=@id;", ids.Select(id => new { id }), tx);
         c.Execute("DELETE FROM attachment_texts WHERE id NOT IN (SELECT text_id FROM attachments WHERE text_id IS NOT NULL)", transaction: tx);
-        if (ids.Count > 0)
-            Audit(c, tx, "purge", "emails", $"{ids.Min()}..{ids.Max()}", $"{ids.Count} email(s): .eml removed from the workspace store");
-        tx.Commit();
+        Audit(c, tx, "purge", "emails", $"{ids.Min()}..{ids.Max()}", $"{ids.Count} email(s): .eml removed from the workspace store");
     }
 
     private sealed class DateTimeHandler : SqlMapper.TypeHandler<DateTime>

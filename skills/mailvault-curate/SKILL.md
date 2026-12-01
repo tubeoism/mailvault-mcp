@@ -86,7 +86,7 @@ Lượt này rút ra từ mỗi luồng còn email GIỮ: vấn đề, cách x�
   (quyết định tay được giữ); báo trước số luồng và token ước lượng.
 
 ## Không được làm
-- Không gọi `purge_deleted` với `confirm: true` trong skill này. Việc dọn dẹp cần người dùng yêu cầu riêng và xác nhận rõ ràng.
+- Không gọi `purge_deleted` với `confirmToken` trong skill này. Việc dọn dẹp cần người dùng yêu cầu riêng và xác nhận rõ ràng.
 - Không bịa nội dung không có trong email; điểm thấp khi không chắc chắn là sai — dùng `Rationale` để nêu lý do.
 
 ## Kết thúc

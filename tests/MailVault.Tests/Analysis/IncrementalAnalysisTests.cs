@@ -99,7 +99,7 @@ public class IncrementalAnalysisTests
         var ws = env.Ws;
         await AnalyseAsync(ws, id => id == 1 ? 1 : 5);                               // email 1 (smallest id) → DELETE
         var id = ws.Repo.QueryThreads().Single().Id;
-        Assert.Equal(1, new ExportService(ws.Repo, ws.Workspace).PurgeDeleted());
+        Assert.Equal(1, new ExportService(ws.Repo, ws.Workspace).PurgeDeleted().Purged);
 
         env.Pipeline.BuildThreads(null);
         env.Pipeline.Classify(null, CancellationToken.None);

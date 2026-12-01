@@ -88,7 +88,12 @@ public sealed record ProjectSuggestion(string Key, string Period, int Threads, i
 
 public sealed record ClassificationChange(long ThreadId, string Subject, string Current, string Proposed, bool Manual);
 
-public sealed record PurgePreview(int Emails, long Bytes, int BlockedByPendingThreads, bool Purged, string? Backup, int KeptByLegalHold = 0);
+/// <summary>
+/// purge_deleted result. Preview (Purged=false): Emails/Bytes that would go and the ConfirmToken to apply exactly that set.
+/// Applied: Emails = removed, Failed = .eml files that could not be deleted (left untouched, retried next time).
+/// </summary>
+public sealed record PurgePreview(int Emails, long Bytes, int BlockedByPendingThreads, bool Purged, string? Backup, int KeptByLegalHold = 0,
+    string? ConfirmToken = null, int ExpiresInMinutes = 0, int Failed = 0);
 
 /// <summary>
 /// Everything an agent (MCP / CLI) can do with a workspace besides claim/submit: look things up, maintain the classification
@@ -598,8 +603,20 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
     }
 
     // ================================================================================== purge
-    public PurgePreview Purge(bool confirm)
+    /// <summary>
+    /// Two-phase purge. Without <paramref name="confirmToken"/>: preview (counts, bytes) and a token bound to the exact set of
+    /// emails shown. With it: purges at most that set — DELETE decisions, rules or threshold changes made after the preview
+    /// never widen it, and each email is re-checked against legal holds inside the purge transaction.
+    /// </summary>
+    public PurgePreview Purge(string? confirmToken)
     {
+        if (!string.IsNullOrWhiteSpace(confirmToken))
+        {
+            var approved = (IReadOnlyCollection<long>)Confirmations.Redeem(confirmToken, "purge_deleted", new { op = "purge" })!;
+            using var lck = WorkspaceLock.Acquire(workspace, "mcp: purge");
+            var r = new ExportService(repo, workspace).PurgeDeleted(approved);
+            return new PurgePreview(r.Purged, 0, 0, true, LatestPurgeBackup(), repo.CountHeldDeletedEmails(), Failed: r.Failed);
+        }
         var items = repo.GetDeletedEmails();
         long bytes = 0;
         foreach (var (_, path) in items)
@@ -612,14 +629,19 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
                   AND NOT (a.override_disposition=1 OR t.analysis_status=2)
                 """);
         var held = repo.CountHeldDeletedEmails();
-        if (!confirm || items.Count == 0) return new PurgePreview(items.Count, bytes, blocked, false, null, held);
-        using var lck = WorkspaceLock.Acquire(workspace, "mcp: purge");
-        var n = new ExportService(repo, workspace).PurgeDeleted();
-        var backup = Directory.Exists(Path.Combine(workspace.Root, StateDatabase.BackupFolder))
-            ? new DirectoryInfo(Path.Combine(workspace.Root, StateDatabase.BackupFolder)).GetFiles("*before-purge*.db")
-                .OrderByDescending(f => f.CreationTimeUtc).FirstOrDefault()?.FullName
+        if (items.Count == 0) return new PurgePreview(0, 0, blocked, false, null, held);
+        if (!Setup.WorkspaceSettings.GetBool(repo, Setup.WorkspaceSettings.PurgeEnabled))
+            throw new InvalidOperationException("Purge is disabled by the retention policy (retention.purge_enabled=false).");
+        var token = Confirmations.Issue("purge_deleted", new { op = "purge" }, state: items.Select(i => i.Id).ToArray());
+        return new PurgePreview(items.Count, bytes, blocked, false, null, held, token, (int)Setup.ConfirmTokens.DefaultLifetime.TotalMinutes);
+    }
+
+    private string? LatestPurgeBackup()
+    {
+        var folder = Path.Combine(workspace.Root, StateDatabase.BackupFolder);
+        return Directory.Exists(folder)
+            ? new DirectoryInfo(folder).GetFiles("*before-purge*.db").OrderByDescending(f => f.CreationTimeUtc).FirstOrDefault()?.FullName
             : null;
-        return new PurgePreview(n, bytes, blocked, true, backup, held);
     }
 
     // ================================================================================== jobs

@@ -92,7 +92,7 @@ public class EvidenceTests
 
         Assert.Equal([meeting], env.Ws.Repo.GetDeletedEmails().Select(x => x.Id));
         Assert.Equal(1, env.Ws.Repo.CountHeldDeletedEmails());
-        Assert.Equal(1, env.Ops.Purge(false).KeptByLegalHold);
+        Assert.Equal(1, env.Ops.Purge(null).KeptByLegalHold);
 
         // An email that joins the held thread later is covered too.
         var own = env.Scalar<long>("SELECT thread_id FROM emails WHERE id=@meeting", new { meeting });
