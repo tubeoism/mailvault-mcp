@@ -20,9 +20,17 @@ public abstract class FilterEntry : ObservableObject
 public sealed class FilterSummary : FilterEntry
 {
     private string _text = "";
-    public string Text { get => _text; set => SetProperty(ref _text, value); }
+    public string Text
+    {
+        get => _text;
+        set { if (SetProperty(ref _text, value)) OnPropertyChanged(nameof(SearchText)); }
+    }
     public override bool IsSummary => true;
-    public override string SearchText => "";
+    /// <summary>
+    /// The ComboBox's Text comes from the selected entry's SearchText; Material Design floats the hint (the label on the
+    /// outline) only when that Text is not empty, so the summary must expose what it shows.
+    /// </summary>
+    public override string SearchText => Text;
 }
 
 /// <summary>Last entry: clears the selection.</summary>
