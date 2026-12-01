@@ -670,7 +670,12 @@ public sealed class Repository
             """, transaction: tx);
         c.Execute("DELETE FROM threads WHERE id NOT IN (SELECT DISTINCT thread_id FROM emails WHERE thread_id IS NOT NULL AND purged=0)",
             transaction: tx);
-        c.Execute("UPDATE assessments SET thread_id=(SELECT thread_id FROM emails WHERE emails.id=assessments.email_id)", transaction: tx);
+        // only rows whose thread really changed: rewriting every row (rationale included) bloats the WAL on a large store
+        c.Execute("""
+            UPDATE assessments SET thread_id=(SELECT thread_id FROM emails WHERE emails.id=assessments.email_id)
+            WHERE thread_id IS NOT (SELECT thread_id FROM emails WHERE emails.id=assessments.email_id)
+            """, transaction: tx);
+        MoveThreadKeyedData(c, tx, merges);
 
         foreach (var id in changedThreads)
         {
@@ -689,6 +694,33 @@ public sealed class Repository
                 c.Execute("UPDATE threads SET analysis_status=@st, analysis_error=NULL WHERE id=@id", new { st, id }, tx);
         }
         tx.Commit();
+    }
+
+    /// <summary>
+    /// Keeps thread-keyed data consistent after a rebuild. Legal holds and manual service lines follow a merged thread to its
+    /// new id (a hold on "the whole thread" then also covers the emails that joined it); email holds track their email's
+    /// thread. Derived data of threads that no longer exist (insight, facts, topics, AI/rule service lines, vectors) is
+    /// dropped: the merged thread is analysed again and gets its own.
+    /// </summary>
+    private static void MoveThreadKeyedData(IDbConnection c, IDbTransaction tx, IReadOnlyList<(long OldId, long NewId)> moves)
+    {
+        var merges = moves.Select(m => new { m.OldId, m.NewId }).ToList();
+        c.Execute("UPDATE hold_items SET thread_id=@NewId WHERE kind='thread' AND thread_id=@OldId", merges, tx);
+        c.Execute("""
+            INSERT OR IGNORE INTO thread_service_lines(thread_id, service_line, source)
+            SELECT @NewId, service_line, source FROM thread_service_lines WHERE thread_id=@OldId AND source='manual'
+            """, merges, tx);
+        c.Execute("""
+            UPDATE hold_items SET thread_id=(SELECT thread_id FROM emails WHERE emails.id=hold_items.email_id)
+            WHERE kind='email' AND thread_id IS NOT (SELECT thread_id FROM emails WHERE emails.id=hold_items.email_id)
+            """, transaction: tx);
+        c.Execute($"""
+            DELETE FROM thread_insights WHERE thread_id NOT IN (SELECT id FROM threads);
+            DELETE FROM thread_facts WHERE thread_id NOT IN (SELECT id FROM threads);
+            DELETE FROM thread_topics WHERE thread_id NOT IN (SELECT id FROM threads);
+            DELETE FROM thread_service_lines WHERE thread_id NOT IN (SELECT id FROM threads);
+            DELETE FROM embeddings WHERE kind='{Semantic.SemanticService.Kind}' AND ref_id NOT IN (SELECT id FROM threads);
+            """, transaction: tx);
     }
 
     // ------------------------------------------------------------------ classification

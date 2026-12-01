@@ -123,6 +123,16 @@ public sealed class IntegrityService(Repository repo, Workspace workspace, IMail
         progress?.Report(new PipelineProgress("verify", "Threads", 0, 0));
         Add("email_without_thread", CheckSeverity.Error, "Email chưa thuộc luồng nào (cần chạy Phân nhóm lại) / Email without thread",
             Query(c, "email_without_thread", "SELECT id AS ref, subject AS detail FROM emails WHERE purged=0 AND thread_id IS NULL"));
+        Add("thread_data_orphan", CheckSeverity.Warning,
+            "Dữ liệu của luồng không còn tồn tại (chạy Phân nhóm lại để dọn) / Data of a thread that no longer exists",
+            Query(c, "thread_data_orphan", """
+                SELECT thread_id AS ref, 'insight' AS detail FROM thread_insights WHERE thread_id NOT IN (SELECT id FROM threads)
+                UNION ALL SELECT DISTINCT thread_id, 'facts' FROM thread_facts WHERE thread_id NOT IN (SELECT id FROM threads)
+                UNION ALL SELECT DISTINCT thread_id, 'topics' FROM thread_topics WHERE thread_id NOT IN (SELECT id FROM threads)
+                UNION ALL SELECT DISTINCT thread_id, 'service lines' FROM thread_service_lines WHERE thread_id NOT IN (SELECT id FROM threads)
+                UNION ALL SELECT ref_id, 'vector' FROM embeddings WHERE kind='thread' AND ref_id NOT IN (SELECT id FROM threads)
+                UNION ALL SELECT thread_id, 'legal hold ' || hold_id FROM hold_items WHERE kind='thread' AND thread_id NOT IN (SELECT id FROM threads)
+                """));
         Add("thread_unclassified", CheckSeverity.Warning,
             "Luồng chưa phân nhóm — AI không phân tích các luồng này / Unclassified threads are not analysed",
             Query(c, "thread_unclassified", "SELECT id AS ref, subject AS detail FROM threads WHERE \"group\"=0"));

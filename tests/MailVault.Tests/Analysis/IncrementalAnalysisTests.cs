@@ -48,6 +48,40 @@ public class IncrementalAnalysisTests
         Task.FromResult(FakeAgent.AnalyseAll(ws.Repo, score ?? (id => id == 1 ? 5 : 2)));
 
     [Fact]
+    public async Task Merging_threads_moves_holds_and_drops_data_of_the_vanished_thread()
+    {
+        using var env = await SeedAsync();
+        var ws = env.Ws;
+        // a reply whose parent is not in the archive yet: a thread of its own for now
+        env.Src.Folders["Inbox"].Add(Mail.Msg("4", "Phụ lục phí", "ceo@abc.com.vn", "an@acmefirm.com", T.AddDays(3), "Gửi phụ lục.", "<b2@abc>", "<b1@abc>"));
+        await env.ScanAsync();
+        var orphanId = ws.Repo.QueryThreads().Single(t => t.Subject.Contains("Phụ lục")).Id;
+        var hold = new MailVault.Core.Evidence.HoldService(ws.Repo);
+        var h = hold.Create("Tranh chấp phí — ABC", null, null);
+        hold.Add(h.Id, null, [orphanId], null);
+        using (var c = ws.Repo.Db.Open())
+            Dapper.SqlMapper.Execute(c, """
+                INSERT INTO thread_insights(thread_id, issue, version, insight_utc) VALUES (@id, 'phí', 'v', '2024-01-01');
+                INSERT INTO thread_topics(thread_id, topic) VALUES (@id, 'phí');
+                INSERT INTO embeddings(kind, ref_id, model, content_hash, dim, scale, vector, created_utc) VALUES ('thread', @id, 'm', 'h', 1, 1, x'00', '2024-01-01');
+                """, new { id = orphanId });
+
+        // the missing parent arrives and links the reply into the contract thread
+        env.Src.Folders["Inbox"].Add(Mail.Msg("5", "RE: Hợp đồng dịch vụ 2024", "an@acmefirm.com", "ceo@abc.com.vn", T.AddDays(2), "Gửi phụ lục.", "<b1@abc>", "<c2@f>"));
+        await env.ScanAsync();
+        var merged = ws.Repo.QueryThreads().Single();
+        Assert.NotEqual(orphanId, merged.Id);
+        using var c2 = ws.Repo.Db.Open();
+        Assert.Equal(merged.Id, Dapper.SqlMapper.ExecuteScalar<long>(c2, "SELECT thread_id FROM hold_items WHERE kind='thread'"));
+        Assert.Equal(0, Dapper.SqlMapper.ExecuteScalar<int>(c2, """
+            SELECT (SELECT COUNT(*) FROM thread_insights) + (SELECT COUNT(*) FROM thread_topics) + (SELECT COUNT(*) FROM embeddings)
+                 + (SELECT COUNT(*) FROM insight_fts WHERE insight_fts MATCH 'phí')
+            """));
+        // every email of the merged thread, the new ones included, is now under the hold
+        Assert.Equal(4, Dapper.SqlMapper.ExecuteScalar<int>(c2, $"SELECT COUNT(*) FROM emails e WHERE {MailVault.Core.Data.Repository.HeldSql}"));
+    }
+
+    [Fact]
     public async Task A_new_reply_is_analysed_alone_and_earlier_scores_are_kept()
     {
         using var env = await SeedAsync();
