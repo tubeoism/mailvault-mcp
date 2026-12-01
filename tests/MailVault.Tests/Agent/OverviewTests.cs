@@ -36,7 +36,7 @@ public class OverviewTests
 
     private static JsonElement Json(object? data) => JsonSerializer.SerializeToElement(data);
 
-    private static readonly string[] NeedsUser = ["setup", "retry_failed", "semantic_setup", "review", "profiles", "cleanup"];
+    private static readonly string[] NeedsUser = ["setup", "semantic_setup", "review", "profiles", "cleanup"];
 
     [Fact]
     public async Task Overview_counts_the_vault_and_only_marks_safe_work_as_unattended()

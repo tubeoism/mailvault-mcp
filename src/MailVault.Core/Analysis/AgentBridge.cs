@@ -201,7 +201,7 @@ public sealed class AgentBridge(Repository repo, Func<string>? channel = null)
         var s = repo.GetStats();
         return new
         {
-            s.Emails, s.Threads, s.ThreadsAnalyzed, s.ThreadsPending, s.ThreadsNeedingUpdate, s.ThreadsFailed,
+            s.Emails, s.Threads, s.ThreadsAnalyzed, s.ThreadsPending, s.ThreadsNeedingUpdate,
             Groups = new { s.Client, s.Project, s.Internal },
             Dispositions = new { s.Keep, s.Delete },
             DecidedByRuleWithoutAi = repo.CountRuleDecided(),

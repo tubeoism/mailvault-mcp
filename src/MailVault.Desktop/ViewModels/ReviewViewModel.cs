@@ -204,7 +204,7 @@ public sealed partial class ReviewViewModel : ObservableObject
     public bool IsAnalysed => Detail?.ProblemContext is not null;
     /// <summary>Analysed before, then new emails joined the thread: they are not scored yet.</summary>
     public bool NeedsUpdate => Detail?.AnalysisStatus == AnalysisStatus.NeedsUpdate
-                               || (Detail?.ProblemContext is not null && Detail.AnalysisStatus is AnalysisStatus.Pending or AnalysisStatus.Failed);
+                               || (Detail?.ProblemContext is not null && Detail.AnalysisStatus is AnalysisStatus.Pending);
 
     public ReviewViewModel(AppState state, IUiDialogs ui)
     {

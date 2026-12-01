@@ -216,7 +216,6 @@
     <sys:String x:Key="Ingest.Col.Errors">Lỗi</sys:String>
     <sys:String x:Key="Ingest.Col.Note">Ghi chú</sys:String>
     <sys:String x:Key="Ingest.EstimateMcp">{0:N0} cuộc hội thoại ({1:N0} email) đang chờ AI phân tích · khoảng {2:N0} nghìn token.</sys:String>
-    <sys:String x:Key="Ingest.RetryQueued">Đã đưa các cuộc hội thoại lỗi về hàng chờ.</sys:String>
     <sys:String x:Key="Stage.Ingest">Trích xuất</sys:String>
     <sys:String x:Key="Stage.Thread">Dựng luồng</sys:String>
     <sys:String x:Key="Stage.Classify">Phân nhóm</sys:String>
@@ -554,8 +553,7 @@
     <sys:String x:Key="Overview.AllDoneHelp">Duyệt lại các cuộc hội thoại AI đã chấm, rồi xuất những email cần giữ.</sys:String>
     <sys:String x:Key="Overview.GoReview">Duyệt thủ công</sys:String>
     <sys:String x:Key="Overview.GoExport">Xuất &amp; Dọn</sys:String>
-    <sys:String x:Key="Overview.AiPending">{0:N0} đang chờ · {1:N0} lỗi</sys:String>
-    <sys:String x:Key="Overview.RetryFailed">Thử lại phần lỗi</sys:String>
+    <sys:String x:Key="Overview.AiPending">{0:N0} đang chờ</sys:String>
     <sys:String x:Key="Overview.HowToAnalyse">Cách phân tích</sys:String>
     <sys:String x:Key="Overview.AllSteps">Xem tất cả các bước</sys:String>
     <sys:String x:Key="Stage.Setup">Thiết lập</sys:String>

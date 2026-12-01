@@ -51,7 +51,6 @@ public sealed class PipelineStats
     public long ThreadsPending { get; set; }
     /// <summary>Analysed threads that gained emails; only the new emails are sent to the AI.</summary>
     public long ThreadsNeedingUpdate { get; set; }
-    public long ThreadsFailed { get; set; }
     public long Keep { get; set; }
     public long Delete { get; set; }
     public long Client { get; set; }
@@ -763,14 +762,6 @@ public sealed class Repository
         finally { if (conn is null) c.Dispose(); }
     }
 
-    /// <summary>Threads not yet done by the agent (pending, leased, failed or needing an update), optionally in one group. Reads threads only.</summary>
-    public int CountPendingThreads(ThreadGroup? group = null)
-    {
-        using var c = Db.Open();
-        return c.ExecuteScalar<int>("""SELECT COUNT(*) FROM threads WHERE analysis_status IN (0,1,3,5) AND "group" <> 0 AND (@g IS NULL OR "group"=@g)""",
-            new { g = (int?)group });
-    }
-
     /// <summary>
     /// The scoring queue for a claim filter: threads a claim can hand out now, threads handed back and waiting
     /// (<c>release_threads</c>), and threads leased to someone else.
@@ -1045,12 +1036,6 @@ public sealed class Repository
         return n;
     });
 
-    public void ReleaseAllLeases()
-    {
-        using var c = Db.Open();
-        c.Execute($"UPDATE threads SET analysis_status={IdleStatusSql}, lease_until_utc=NULL, lease_owner=NULL WHERE analysis_status=1");
-    }
-
     /// <summary>Provenance of a saved analysis.</summary>
     public sealed record AnalysisMeta(string Model, string PromptVersion, bool Truncated, bool Incremental,
         long? InputTokens = null, long? OutputTokens = null);
@@ -1118,23 +1103,6 @@ public sealed class Repository
         using var c = Db.Open();
         c.Execute("UPDATE threads SET analysis_status=2, lease_until_utc=NULL, lease_owner=NULL WHERE id=@threadId", new { threadId });
     });
-
-    public void MarkAnalysisFailed(long threadId, string error) =>
-        SqliteBusy.Retry(() => MarkAnalysisFailedCore(threadId, error));
-
-    private void MarkAnalysisFailedCore(long threadId, string error)
-    {
-        using var c = Db.Open();
-        c.Execute("UPDATE threads SET analysis_status=3, analysis_error=@error, lease_until_utc=NULL, lease_owner=NULL WHERE id=@threadId",
-            new { threadId, error });
-    }
-
-    public void ResetFailed()
-    {
-        using var c = Db.Open();
-        var n = c.Execute($"UPDATE threads SET analysis_status={IdleStatusSql}, analysis_error=NULL WHERE analysis_status=3");
-        Audit(c, null, "analysis.retry_failed", "threads", "", $"{n} thread(s)");
-    }
 
     /// <summary>Recomputes AI dispositions from scores for a new threshold (overrides untouched).</summary>
     public void ApplyThreshold(int threshold)
@@ -1287,7 +1255,6 @@ public sealed class Repository
               (SELECT COUNT(*) FROM threads WHERE analysis_status=2) AS threads_analyzed,
               (SELECT COUNT(*) FROM threads WHERE analysis_status IN (0,1,5)) AS threads_pending,
               (SELECT COUNT(*) FROM threads WHERE analysis_status=5) AS threads_needing_update,
-              (SELECT COUNT(*) FROM threads WHERE analysis_status=3) AS threads_failed,
               (SELECT COUNT(*) FROM assessments WHERE COALESCE(override_disposition, rule_disposition, ai_disposition)=0) AS keep,
               (SELECT COUNT(*) FROM assessments WHERE COALESCE(override_disposition, rule_disposition, ai_disposition)=1) AS "delete",
               (SELECT COUNT(*) FROM threads WHERE "group"=1) AS client,
@@ -1330,9 +1297,6 @@ public sealed class Repository
     }
 
     // ------------------------------------------------------------------ export / purge
-    public IEnumerable<ThreadRecord> StreamThreads(IDbConnection c) =>
-        c.Query<ThreadRecord>("SELECT * FROM threads ORDER BY \"group\", id", buffered: false);
-
     /// <summary>
     /// Emails that may be purged: effective disposition DELETE, and either a manual DELETE or a thread whose analysis is
     /// complete (an email of a thread still waiting for new emails to be scored is not purged yet).

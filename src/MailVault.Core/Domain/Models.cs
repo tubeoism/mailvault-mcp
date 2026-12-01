@@ -5,7 +5,7 @@ public enum ThreadGroup { Unclassified = 0, Client = 1, Project = 2, Internal = 
 public enum Disposition { Keep, Delete }
 
 /// <summary>NeedsUpdate = analysed before, then the thread gained emails: only those are sent to the AI, with the summary.</summary>
-public enum AnalysisStatus { Pending = 0, Leased = 1, Done = 2, Failed = 3, Skipped = 4, NeedsUpdate = 5 }
+public enum AnalysisStatus { Pending = 0, Leased = 1, Done = 2, Skipped = 4, NeedsUpdate = 5 }
 
 /// <summary>A message as produced by an <see cref="Ingestion.IMailSource"/> (one physical copy in one source file).</summary>
 public sealed class SourceMessage

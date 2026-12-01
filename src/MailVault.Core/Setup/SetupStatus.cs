@@ -118,21 +118,19 @@ public static class SetupStatus
             (Ack(Retention) == "done" ? "." : " (default, not confirmed yet)."),
             true, true, OnboardingSkill, ["update_settings"]));
 
-        var analysable = stats.ThreadsAnalyzed + stats.ThreadsPending + stats.ThreadsFailed;
+        var analysable = stats.ThreadsAnalyzed + stats.ThreadsPending;
         steps.Add(new(Analysis, "AI analysis of the threads",
-            stats.Threads == 0 || stats.ThreadsPending > 0 ? SetupStepState.Pending
-            : stats.ThreadsFailed > 0 ? SetupStepState.Attention : SetupStepState.Done,
+            stats.Threads == 0 || stats.ThreadsPending > 0 ? SetupStepState.Pending : SetupStepState.Done,
             stats.Threads == 0 ? "Nothing to analyse yet."
             : $"{stats.ThreadsAnalyzed:N0}/{analysable:N0} threads analysed" +
-              (stats.ThreadsFailed > 0 ? $", {stats.ThreadsFailed:N0} failed" : "") +
               (stats.ThreadsNeedingUpdate > 0 ? $", {stats.ThreadsNeedingUpdate:N0} need an update" : ""),
             true, false, CurateSkill, ["claim_threads", "submit_analysis", "get_progress"]));
 
         var ip = new Knowledge.InsightService(repo).Progress();
         steps.Add(new(Insights, "Knowledge pass (insights) for profiles and precedents",
-            ip.Eligible == 0 ? SetupStepState.Pending : ip.Pending == 0 ? SetupStepState.Done : ip.Failed > 0 ? SetupStepState.Attention : SetupStepState.Pending,
+            ip.Eligible == 0 ? SetupStepState.Pending : ip.Pending == 0 ? SetupStepState.Done : SetupStepState.Pending,
             ip.Eligible == 0 ? "Runs on analysed threads that keep at least one email."
-            : $"{ip.Done:N0}/{ip.Eligible:N0} threads have an insight" + (ip.Failed > 0 ? $", {ip.Failed:N0} failed" : ""),
+            : $"{ip.Done:N0}/{ip.Eligible:N0} threads have an insight",
             false, false, CurateSkill, ["claim_insights", "submit_insights"]));
 
         var sp = MailVault.Core.Semantic.SemanticService.Status(repo);

@@ -33,7 +33,7 @@ public sealed record InsightClaimedThread(long ThreadId, string Group, string En
 
 public sealed record InsightClaim(string Instructions, IReadOnlyList<InsightClaimedThread> Threads, int Remaining);
 
-public sealed record InsightProgress(int Eligible, int Done, int Pending, int Leased, int Failed);
+public sealed record InsightProgress(int Eligible, int Done, int Pending, int Leased);
 
 public sealed class InsightValidationException(string message) : Exception(message);
 
@@ -72,8 +72,7 @@ public sealed class InsightService(Repository repo)
             c.ExecuteScalar<int>($"SELECT COUNT(*) FROM threads t WHERE {Eligible}", p),
             c.ExecuteScalar<int>($"SELECT COUNT(*) FROM threads t WHERE {Eligible} AND NOT ({NeedsInsight})", p),
             c.ExecuteScalar<int>($"SELECT COUNT(*) FROM threads t WHERE {NeedsInsight}", p),
-            c.ExecuteScalar<int>($"SELECT COUNT(*) FROM threads t WHERE {NeedsInsight} AND t.insight_status = 1 AND t.insight_lease_until > @now", p),
-            c.ExecuteScalar<int>($"SELECT COUNT(*) FROM threads t WHERE {NeedsInsight} AND t.insight_status = 3", p));
+            c.ExecuteScalar<int>($"SELECT COUNT(*) FROM threads t WHERE {NeedsInsight} AND t.insight_status = 1 AND t.insight_lease_until > @now", p));
     }
 
     public string Instructions(IReadOnlyList<string> serviceLines, string language) => $$"""
@@ -139,7 +138,7 @@ public sealed class InsightService(Repository repo)
         {
             ids = c.Query<long>($"""
                 SELECT t.id FROM threads t
-                WHERE {NeedsInsight} AND t.insight_status <> 3 AND NOT (t.insight_status = 1 AND t.insight_lease_until > @now) {filter}
+                WHERE {NeedsInsight} AND NOT (t.insight_status = 1 AND t.insight_lease_until > @now) {filter}
                 ORDER BY CASE t."group" WHEN 3 THEN 1 ELSE 0 END, t.last_sent_utc DESC LIMIT @count
                 """, p, tx).ToList();
             c.Execute("UPDATE threads SET insight_status = 1, insight_lease_until = @until, insight_lease_owner = @owner WHERE id = @id",

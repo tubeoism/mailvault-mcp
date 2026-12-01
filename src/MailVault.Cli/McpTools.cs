@@ -256,9 +256,6 @@ internal sealed class MailVaultTools(McpContext ctx)
             return Ops.RecordAutorun(action, runId, usage, usageJson, tasks, threadsDone, emailsDone, insightsDone, stopReason, note);
         });
 
-    [McpServerTool(Name = "retry_failed"), Description("Put threads whose analysis failed back in the queue.")]
-    public string RetryFailed() => McpContext.Run(() => Ops.RetryFailed());
-
     [McpServerTool(Name = "reanalyze_threads"), Description("Analyse whole threads again (e.g. after a rubric change): the summary is dropped and every email is sent at the next claim. Manual KEEP/DELETE decisions are kept.")]
     public string ReanalyzeThreads(long[] threadIds) => McpContext.Run(() => Ops.ReanalyzeThreads(threadIds));
 

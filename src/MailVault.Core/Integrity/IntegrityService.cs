@@ -138,13 +138,8 @@ public sealed class IntegrityService(Repository repo, Workspace workspace, IMail
             Query(c, "thread_unclassified", "SELECT id AS ref, subject AS detail FROM threads WHERE \"group\"=0"));
         Add("thread_manual_classification", CheckSeverity.Info, "Luồng được phân nhóm thủ công / Manually classified threads",
             Query(c, "thread_manual_classification", "SELECT id AS ref, COALESCE(class_override_note,'') AS detail FROM threads WHERE class_override_group IS NOT NULL"));
-        Add("thread_failed", CheckSeverity.Warning, "Luồng AI phân tích lỗi / Threads whose analysis failed",
-            Query(c, "thread_failed", "SELECT id AS ref, COALESCE(analysis_error,'') AS detail FROM threads WHERE analysis_status=3"));
         Add("thread_not_analysed", CheckSeverity.Info, "Luồng chưa được AI phân tích / Threads not analysed yet",
             Query(c, "thread_not_analysed", "SELECT id AS ref, subject AS detail FROM threads WHERE \"group\"<>0 AND analysis_status IN (0,1,5)"));
-        Add("thread_too_large_for_mcp", CheckSeverity.Info,
-            "Luồng > 150 email: chế độ MCP không nhận, cần dùng provider API / Threads too large for MCP mode",
-            Query(c, "thread_too_large_for_mcp", "SELECT id AS ref, email_count || ' emails: ' || subject AS detail FROM threads WHERE \"group\"<>0 AND analysis_status IN (0,1,3,5) AND email_count > 150"));
         Add("email_not_assessed", CheckSeverity.Error,
             "Email trong luồng đã phân tích nhưng chưa có điểm / Email in an analysed thread without assessment",
             Query(c, "email_not_assessed", """

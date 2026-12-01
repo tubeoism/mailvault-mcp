@@ -5,7 +5,6 @@ using MailVault.Core.Domain;
 
 namespace MailVault.Core.Search;
 
-public enum SearchScope { Emails, Threads }
 
 public enum SearchSort { Relevance, Newest, Oldest }
 

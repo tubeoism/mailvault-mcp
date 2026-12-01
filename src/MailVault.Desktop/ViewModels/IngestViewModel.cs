@@ -179,17 +179,6 @@ public sealed partial class IngestViewModel : ObservableObject
         if (VerifyReportPath is { } p && System.IO.File.Exists(p)) _ui.OpenPath(p);
     }
 
-    [RelayCommand]
-    private Task RetryFailed() => RetryFailedAsync();
-
-    /// <summary>Threads whose AI analysis failed go back in the queue (also used by the overview).</summary>
-    public async Task RetryFailedAsync()
-    {
-        if (!await UiTask.TryWriteAsync(_ui, Loc.T("App.ErrorTitle"), _state.Workspace, "Ingest.RetryFailed", () => _state.Repo.ResetFailed())) return;
-        await RefreshAsync();
-        _ui.Info("", Loc.T("Ingest.RetryQueued"));
-    }
-
     private bool CanControl() => IsBusy;
 
     [RelayCommand(CanExecute = nameof(CanControl))]

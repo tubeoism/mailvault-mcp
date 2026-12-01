@@ -42,7 +42,7 @@ Lặp cho đến khi hết luồng hoặc người dùng dừng:
 4. Sau mỗi lô: báo một dòng cho mỗi luồng (chủ đề · số email · KEEP/DELETE) và tiến độ tổng (`get_progress`).
    Hỏi có tiếp tục lô kế tiếp không (người dùng có thể nói "chạy tiếp đến hết" để bạn không hỏi lại mỗi lô).
 
-Lỗi trước đó: `retry_failed` đưa các luồng lỗi về hàng đợi.
+
 
 ### Chạy song song bằng subagent (khi hàng đợi lớn)
 - Tối đa **3** subagent cùng lúc: kho là SQLite, mỗi lần lưu giữ khoá ghi, nhiều agent hơn chỉ làm `submit_analysis` chậm đi.

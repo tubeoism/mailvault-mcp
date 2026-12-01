@@ -133,8 +133,6 @@
                             <ProgressBar Value="{Binding AnalysedPercent, Mode=OneWay}" Maximum="100" Height="4" Margin="0,6,0,6" />
                             <TextBlock Text="{Binding AiPendingText}" Style="{StaticResource Hint}" Margin="0" />
                             <WrapPanel Margin="0,6,0,0">
-                                <Button Style="{StaticResource TextButton}" Command="{Binding RetryFailedCommand}" Content="{DynamicResource Overview.RetryFailed}" Margin="0,0,4,0"
-                                        Visibility="{Binding HasFailed, Converter={StaticResource BoolToVis}}" />
                                 <Button Style="{StaticResource TextButton}" Command="{Binding OpenConnectCommand}" Content="{DynamicResource Overview.HowToAnalyse}" Margin="0" />
                             </WrapPanel>
                         </StackPanel>

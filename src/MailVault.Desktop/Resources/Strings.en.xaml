@@ -216,7 +216,6 @@
     <sys:String x:Key="Ingest.Col.Errors">Errors</sys:String>
     <sys:String x:Key="Ingest.Col.Note">Note</sys:String>
     <sys:String x:Key="Ingest.EstimateMcp">{0:N0} conversations ({1:N0} emails) waiting for the AI · about {2:N0}K tokens.</sys:String>
-    <sys:String x:Key="Ingest.RetryQueued">Failed conversations are back in the queue.</sys:String>
     <sys:String x:Key="Stage.Ingest">Extracting</sys:String>
     <sys:String x:Key="Stage.Thread">Building threads</sys:String>
     <sys:String x:Key="Stage.Classify">Classifying</sys:String>
@@ -554,8 +553,7 @@
     <sys:String x:Key="Overview.AllDoneHelp">Review the conversations the AI has scored, then export the emails to keep.</sys:String>
     <sys:String x:Key="Overview.GoReview">Manual review</sys:String>
     <sys:String x:Key="Overview.GoExport">Export &amp; clean</sys:String>
-    <sys:String x:Key="Overview.AiPending">{0:N0} waiting · {1:N0} failed</sys:String>
-    <sys:String x:Key="Overview.RetryFailed">Retry failed</sys:String>
+    <sys:String x:Key="Overview.AiPending">{0:N0} waiting</sys:String>
     <sys:String x:Key="Overview.HowToAnalyse">How to analyse</sys:String>
     <sys:String x:Key="Overview.AllSteps">Show all steps</sys:String>
     <sys:String x:Key="Stage.Setup">Set up</sys:String>

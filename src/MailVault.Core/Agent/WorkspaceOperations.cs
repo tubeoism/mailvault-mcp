@@ -59,7 +59,7 @@ internal sealed class ThreadRowRaw
         Status = (AnalysisStatus)St switch
         {
             AnalysisStatus.Pending => "PENDING", AnalysisStatus.Leased => "LEASED", AnalysisStatus.Done => "DONE",
-            AnalysisStatus.Failed => "FAILED", AnalysisStatus.NeedsUpdate => "NEEDS_UPDATE", _ => ((AnalysisStatus)St).ToString().ToUpperInvariant(),
+            AnalysisStatus.NeedsUpdate => "NEEDS_UPDATE", _ => ((AnalysisStatus)St).ToString().ToUpperInvariant(),
         },
         MaxScore = MaxScore, Keep = Keep, Delete = Delete,
     };
@@ -548,13 +548,6 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
     };
 
     // ================================================================================== analysis & review
-    public object RetryFailed()
-    {
-        var before = repo.GetStats().ThreadsFailed;
-        repo.ResetFailed();
-        return new { Requeued = before };
-    }
-
     /// <summary>Re-analyses whole threads (e.g. after a rubric change): the summary is dropped and every email is sent again.</summary>
     public object ReanalyzeThreads(IReadOnlyCollection<long> threadIds)
     {

@@ -36,7 +36,7 @@ Không bao giờ gọi: tag_participants, upsert_project, remove_project, set_pr
 remove_internal_topic, set_thread_classification, clear_thread_classification, set_disposition, set_threshold,
 update_settings, set_retention_rule, remove_retention_rule, purge_deleted, create_hold, add_to_hold, release_hold,
 delete_hold, remove_from_hold, start_scan, start_reclassify, start_export, start_export_pst, start_export_mbox, start_evidence_export, reanalyze_threads,
-retry_failed, mark_setup_step. Không tạo hay sửa file, không gửi nội dung email ra ngoài.
+mark_setup_step. Không tạo hay sửa file, không gửi nội dung email ra ngoài.
 ```
 
 ## Gợi ý lịch
