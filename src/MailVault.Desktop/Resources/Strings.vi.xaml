@@ -521,13 +521,14 @@
     <sys:String x:Key="Search.UseMeaning">Theo ý nghĩa</sys:String>
     <sys:String x:Key="Search.UseMeaningTip">Phạm vi Luồng: xếp hạng theo cả từ khoá và ý nghĩa (tìm được cách diễn đạt khác, tiếng Anh ↔ tiếng Việt). Chạy hoàn toàn trên máy.</sys:String>
     <sys:String x:Key="Search.SemanticOff">Tìm theo ý nghĩa chưa dùng được — không thấy mô hình multilingual-e5-small đi kèm app (thư mục models cạnh chương trình). Hãy cài lại app; tìm theo từ khoá vẫn chạy bình thường.</sys:String>
-    <sys:String x:Key="Search.SemanticOn">Tìm theo ý nghĩa: {0:N0}/{1:N0} luồng cần vector đã có vector ({2}).</sys:String>
-    <sys:String x:Key="Search.Embed">Tạo vector còn thiếu</sys:String>
-    <sys:String x:Key="Search.EmbedAll">Tạo vector cho cả email XÓA</sys:String>
-    <sys:String x:Key="Search.EmbedAllCount">Tạo vector cho cả email XÓA ({0:N0})</sys:String>
-    <sys:String x:Key="Search.EmbedAllConfirm">Tạo vector cho {0:N0} luồng còn thiếu, kể cả các luồng mà mọi email đều XÓA. Việc này chạy trên máy và có thể mất nhiều phút. Tiếp tục?</sys:String>
-    <sys:String x:Key="Search.Embedding">Đang tạo vector ý nghĩa cho các luồng…</sys:String>
-    <sys:String x:Key="Search.Embedded">Đã tạo {0:N0} vector ({1:N0} giây).</sys:String>
+    <sys:String x:Key="Search.SemanticModel">Mô hình: {0} (chạy trên máy)</sys:String>
+    <sys:String x:Key="Search.SemanticOn">Sẵn sàng: {0:N0}/{1:N0} luồng tìm được theo ý nghĩa.</sys:String>
+    <sys:String x:Key="Search.Embed">Lập chỉ mục còn thiếu</sys:String>
+    <sys:String x:Key="Search.EmbedAll">Lập chỉ mục cả email XÓA</sys:String>
+    <sys:String x:Key="Search.EmbedAllCount">Lập chỉ mục cả email XÓA ({0:N0})</sys:String>
+    <sys:String x:Key="Search.EmbedAllConfirm">Lập chỉ mục ý nghĩa cho {0:N0} luồng còn thiếu, kể cả các luồng chỉ gồm email XÓA. Việc này chạy trên máy và có thể mất nhiều phút. Tiếp tục?</sys:String>
+    <sys:String x:Key="Search.Embedding">Đang lập chỉ mục ý nghĩa cho các luồng…</sys:String>
+    <sys:String x:Key="Search.Embedded">Đã lập chỉ mục {0:N0} luồng ({1:N0} giây).</sys:String>
     <sys:String x:Key="Search.ByMeaning">≈ ý nghĩa</sys:String>
     <sys:String x:Key="Setup.Step.semantic">Tìm theo ý nghĩa</sys:String>
     <sys:String x:Key="Setup.Desc.semantic">Tùy chọn: tìm được cả khi diễn đạt khác đi. Cần một mô hình chạy trên máy.</sys:String>
@@ -791,7 +792,7 @@
     <sys:String x:Key="Help.ServiceLines.Body" xml:space="preserve">Mảng dịch vụ là các lĩnh vực của công ty (thuế, kiểm toán, M&amp;A, pháp lý…). Chúng giúp lọc tiền lệ và lập hồ sơ theo mảng.&#10;&#10;Mỗi mảng có:&#10;• từ khoá — tìm trong tiêu đề và nội dung;&#10;• từ khoá thư mục — khớp tên thư mục Outlook;&#10;• ghi chú.&#10;&#10;Bấm "Dùng danh sách gợi ý" để bắt đầu nhanh rồi sửa lại. Lưu một mảng sẽ áp lại quy tắc cho mọi luồng; AI cũng gắn mảng trong lượt insight.</sys:String>
     <sys:String x:Key="Profiles.ExportPdf">Xuất PDF</sys:String>
     <sys:String x:Key="Profiles.CitationTip">Mở email gốc (.eml); trích dẫn luồng thì được sao chép</sys:String>
-    <sys:String x:Key="Search.SemanticSkipped">{0:N0}/{1:N0} luồng chưa cần vector vì mọi email đều XÓA hoặc đã dọn (vẫn tìm được bằng từ khoá khi bật "Gồm email XÓA"; có thể tạo vector cho cả các luồng này).</sys:String>
+    <sys:String x:Key="Search.SemanticSkipped">{0:N0} luồng chỉ gồm email XÓA chưa được lập chỉ mục ý nghĩa (vẫn tìm được bằng từ khóa khi bật "Gồm email XÓA").</sys:String>
     <sys:String x:Key="Ingest.Col.Size">GB</sys:String>
     <sys:String x:Key="Ingest.Col.Skipped">Bỏ qua</sys:String>
     <sys:String x:Key="Ingest.Totals">Tổng {0:N0} file ({7:N0} quét xong) · {1:N2} GB · {2:N0} mục · đã xử lý {3:N0} · trùng {4:N0} · bỏ qua (không phải email) {5:N0} · lỗi {6:N0}</sys:String>

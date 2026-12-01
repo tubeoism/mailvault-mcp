@@ -438,7 +438,7 @@
                             <StackPanel>
                                 <TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Advanced.Semantic}" />
                                 <TextBlock Style="{StaticResource Hint}" Text="{DynamicResource Advanced.SemanticHelp}" />
-                                <TextBlock Text="{Binding SemanticText}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                <TextBlock Text="{Binding SemanticText}" ToolTip="{Binding SemanticModelTip}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 <WrapPanel Margin="0,8,0,0">
                                     <Button Style="{StaticResource SecondaryButton}" Command="{Binding EmbedCommand}" Margin="0,0,8,8"
                                             IsEnabled="{Binding CanEmbed}">
@@ -448,7 +448,7 @@
                                         </StackPanel>
                                     </Button>
                                     <Button Style="{StaticResource SecondaryButton}" Command="{Binding EmbedAllCommand}" Margin="0,0,8,8"
-                                            IsEnabled="{Binding CanEmbedAll}">
+                                            Visibility="{Binding CanEmbedAll, Converter={StaticResource BoolToVis}}">
                                         <StackPanel Orientation="Horizontal">
                                             <materialDesign:PackIcon Kind="VectorCombine" Margin="0,0,8,0" />
                                             <TextBlock Text="{Binding EmbedAllText}" />

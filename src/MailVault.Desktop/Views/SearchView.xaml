@@ -108,7 +108,7 @@
                 </WrapPanel>
                 <WrapPanel Margin="0,6,0,0">
                     <materialDesign:PackIcon Kind="Brain" VerticalAlignment="Center" Margin="0,0,6,0" Opacity="0.7" />
-                    <TextBlock Text="{Binding SemanticText}" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="0" TextWrapping="Wrap" MaxWidth="760" />
+                    <TextBlock Text="{Binding SemanticText}" ToolTip="{Binding SemanticModelTip}" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="0" TextWrapping="Wrap" MaxWidth="760" />
                     <Button Style="{StaticResource SecondaryButton}" Command="{Binding EmbedCommand}" Margin="12,0,0,0"
                             Visibility="{Binding CanEmbed, Converter={StaticResource BoolToVis}}" IsEnabled="{Binding IsBusy, Converter={StaticResource InvBool}}">
                         <StackPanel Orientation="Horizontal">

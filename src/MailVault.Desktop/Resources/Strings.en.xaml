@@ -521,13 +521,14 @@
     <sys:String x:Key="Search.UseMeaning">By meaning</sys:String>
     <sys:String x:Key="Search.UseMeaningTip">Threads scope: rank by keywords and meaning (finds paraphrases, English ↔ Vietnamese). Runs entirely on this computer.</sys:String>
     <sys:String x:Key="Search.SemanticOff">Search by meaning is not available — the multilingual-e5-small model shipped with the app is missing (models folder next to the program). Reinstall the app; keyword search works as usual.</sys:String>
-    <sys:String x:Key="Search.SemanticOn">Search by meaning: {0:N0}/{1:N0} threads that need a vector have one ({2}).</sys:String>
-    <sys:String x:Key="Search.Embed">Compute missing vectors</sys:String>
-    <sys:String x:Key="Search.EmbedAll">Compute vectors including DELETE emails</sys:String>
-    <sys:String x:Key="Search.EmbedAllCount">Compute vectors including DELETE emails ({0:N0})</sys:String>
-    <sys:String x:Key="Search.EmbedAllConfirm">Compute vectors for {0:N0} threads without one, including threads whose emails are all DELETE. It runs on this computer and can take several minutes. Continue?</sys:String>
-    <sys:String x:Key="Search.Embedding">Computing meaning vectors for the threads…</sys:String>
-    <sys:String x:Key="Search.Embedded">Computed {0:N0} vectors ({1:N0} s).</sys:String>
+    <sys:String x:Key="Search.SemanticModel">Model: {0} (runs on this computer)</sys:String>
+    <sys:String x:Key="Search.SemanticOn">Ready: {0:N0}/{1:N0} threads can be found by meaning.</sys:String>
+    <sys:String x:Key="Search.Embed">Index missing threads</sys:String>
+    <sys:String x:Key="Search.EmbedAll">Index DELETE emails too</sys:String>
+    <sys:String x:Key="Search.EmbedAllCount">Index DELETE emails too ({0:N0})</sys:String>
+    <sys:String x:Key="Search.EmbedAllConfirm">Index {0:N0} threads by meaning, including threads with only DELETE emails. It runs on this computer and can take several minutes. Continue?</sys:String>
+    <sys:String x:Key="Search.Embedding">Indexing threads by meaning…</sys:String>
+    <sys:String x:Key="Search.Embedded">Indexed {0:N0} threads ({1:N0} s).</sys:String>
     <sys:String x:Key="Search.ByMeaning">≈ meaning</sys:String>
     <sys:String x:Key="Setup.Step.semantic">Search by meaning</sys:String>
     <sys:String x:Key="Setup.Desc.semantic">Optional: finds results even when worded differently. Needs a model that runs on this computer.</sys:String>
@@ -791,7 +792,7 @@
     <sys:String x:Key="Help.ServiceLines.Body" xml:space="preserve">Service lines are the firm's practice areas (tax, audit, M&amp;A, legal…). They filter precedents and drive service-line profiles.&#10;&#10;Each line has:&#10;• keywords — matched in subject and body;&#10;• folder words — matched against Outlook folder names;&#10;• a note.&#10;&#10;Click "Use the suggested list" to start quickly, then edit. Saving a line re-applies it to every thread; the AI also tags lines in the insight pass.</sys:String>
     <sys:String x:Key="Profiles.ExportPdf">Export PDF</sys:String>
     <sys:String x:Key="Profiles.CitationTip">Open the original email (.eml); a thread citation is copied</sys:String>
-    <sys:String x:Key="Search.SemanticSkipped">{0:N0} of {1:N0} threads need none yet: every email is DELETE or purged (still found by keywords with "Include DELETE emails"; you can give them vectors too).</sys:String>
+    <sys:String x:Key="Search.SemanticSkipped">{0:N0} threads with only DELETE emails are not indexed by meaning (still found by keywords with "Include DELETE emails").</sys:String>
     <sys:String x:Key="Ingest.Col.Size">GB</sys:String>
     <sys:String x:Key="Ingest.Col.Skipped">Skipped</sys:String>
     <sys:String x:Key="Ingest.Totals">Total {0:N0} files ({7:N0} fully scanned) · {1:N2} GB · {2:N0} items · processed {3:N0} · duplicates {4:N0} · skipped (not email) {5:N0} · errors {6:N0}</sys:String>
