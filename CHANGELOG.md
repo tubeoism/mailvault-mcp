@@ -2,6 +2,13 @@
 
 All notable changes to Mail Vault MCP. Versions follow SemVer; this file is updated by release.bat.
 
+## v0.10.1 — 2026-12-01
+
+### Other changes
+- align README, CLAUDE.md and design notes with the code (7ee9de0)
+- drop unused palette brushes and stale .gitignore entry (ee16863)
+- visual beginner guide (PDF) with HTML source and build script (e442fbb)
+
 ## v0.10.0 — 2026-12-01
 
 ### Features
