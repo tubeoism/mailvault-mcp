@@ -575,9 +575,7 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
 
     public object SetThreshold(int threshold)
     {
-        if (threshold is < 1 or > 5) throw new ArgumentException("threshold must be 1–5.");
-        repo.SetSetting("ai.threshold", threshold.ToString(CultureInfo.InvariantCulture));
-        repo.ApplyThreshold(threshold);
+        repo.SetThreshold(threshold);
         var s = repo.GetStats();
         return new { Threshold = threshold, s.Keep, s.Delete };
     }

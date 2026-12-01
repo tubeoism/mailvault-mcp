@@ -11,7 +11,7 @@ public sealed class AnalysisService(Repository repo)
 {
     public static readonly TimeSpan DefaultLease = TimeSpan.FromMinutes(30);
 
-    public int Threshold => int.TryParse(repo.GetSetting("ai.threshold"), out var t) && t is >= 1 and <= 5 ? t : 3;
+    public int Threshold => Setup.WorkspaceSettings.GetInt(repo, Setup.WorkspaceSettings.Threshold);
 
     /// <summary>
     /// Builds the prompt for a thread. A thread that was analysed before only sends its unassessed emails (incremental

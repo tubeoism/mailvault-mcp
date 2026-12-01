@@ -167,7 +167,7 @@ public class ClaimQueueTests
         Assert.StartsWith("OK", bridge.Submit(t.ThreadId, FakeAgent.Analysis(t.Prompt, _ => 1)));
         Assert.Equal(AnalysisStatus.Done, ws.Repo.GetThread(abc.Id)!.AnalysisStatus);
 
-        ws.Repo.ApplyThreshold(1);                                                    // a new threshold leaves rule decisions alone
+        ws.Repo.SetThreshold(1);                                                    // a new threshold leaves rule decisions alone
         var notice = ws.Repo.GetThreadEmailsWithAssessments(abc.Id).Single(e => e.Email.SenderAddress == "noreply@mailgate.vn").Assessment!;
         Assert.Equal(EmailAssessment.SourceRule, notice.Source);
         Assert.Equal(Disposition.Delete, notice.EffectiveDisposition);

@@ -1104,12 +1104,24 @@ public sealed class Repository
         c.Execute("UPDATE threads SET analysis_status=2, lease_until_utc=NULL, lease_owner=NULL WHERE id=@threadId", new { threadId });
     });
 
-    /// <summary>Recomputes AI dispositions from scores for a new threshold (overrides untouched).</summary>
-    public void ApplyThreshold(int threshold)
+    /// <summary>
+    /// Stores the KEEP threshold (ai.threshold) and recomputes the AI dispositions from the scores in ONE transaction, so the
+    /// setting and the decisions never disagree (overrides and rule decisions untouched). The single entry point for MCP,
+    /// update_settings and the desktop app.
+    /// </summary>
+    public void SetThreshold(int threshold)
     {
-        using var perfScope = Diagnostics.Perf.Measure("Repository.ApplyThreshold");
+        if (threshold is < 1 or > 5) throw new ArgumentException("threshold must be 1–5.");
+        SqliteBusy.Retry(() => SetThresholdCore(threshold));
+    }
+
+    private void SetThresholdCore(int threshold)
+    {
+        using var perfScope = Diagnostics.Perf.Measure("Repository.SetThreshold");
         using var c = Db.Open();
         using var tx = c.BeginTransaction();
+        c.Execute("INSERT INTO settings(key,value) VALUES('ai.threshold',@v) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            new { v = threshold.ToString(System.Globalization.CultureInfo.InvariantCulture) }, tx);
         c.Execute("UPDATE assessments SET ai_disposition = CASE WHEN retention_score >= @threshold THEN 0 ELSE 1 END WHERE source <> @rule",
             new { threshold, rule = EmailAssessment.SourceRule }, tx);
         Audit(c, tx, "threshold", "settings", "ai.threshold", threshold.ToString(System.Globalization.CultureInfo.InvariantCulture));

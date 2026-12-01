@@ -347,11 +347,7 @@ public sealed partial class SettingsViewModel : ObservableObject
                     var before = Core.Analysis.AnalysisPrompt.EffectiveVersion(Core.Analysis.AnalysisRubric.Load(repo));
                     SaveSettings(repo, values);   // validated first: nothing (not even the keep level) changes on an error
                     var text = value.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                    if (repo.GetSetting("ai.threshold") != text)
-                    {
-                        repo.SetSetting("ai.threshold", text);
-                        repo.ApplyThreshold(value);
-                    }
+                    if (repo.GetSetting("ai.threshold") != text) repo.SetThreshold(value);
                     var criteriaChanged = before != Core.Analysis.AnalysisPrompt.EffectiveVersion(Core.Analysis.AnalysisRubric.Load(repo));
                     SetupStatus.Acknowledge(repo, SetupStatus.Threshold, "done");
                     SetupStatus.Acknowledge(repo, SetupStatus.Retention, "done");
