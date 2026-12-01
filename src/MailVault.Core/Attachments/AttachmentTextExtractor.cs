@@ -109,7 +109,7 @@ public static partial class AttachmentTextExtractor
         {
             if (sheet.Id?.Value is not { } rid || wb.GetPartById(rid) is not WorksheetPart part) continue;
             sb.Append("## ").AppendLine(sheet.Name?.Value);
-            foreach (var row in part.Worksheet.Descendants<S.Row>())
+            foreach (var row in part.Worksheet?.Descendants<S.Row>() ?? [])
             {
                 var values = new List<string>();
                 foreach (var c in row.Elements<S.Cell>())
@@ -136,7 +136,7 @@ public static partial class AttachmentTextExtractor
         foreach (var slide in doc.PresentationPart?.SlideParts ?? [])
         {
             sb.Append("## Slide ").AppendLine((++n).ToString(System.Globalization.CultureInfo.InvariantCulture));
-            foreach (var p in slide.Slide.Descendants<D.Paragraph>()) sb.AppendLine(p.InnerText);
+            foreach (var p in slide.Slide?.Descendants<D.Paragraph>() ?? []) sb.AppendLine(p.InnerText);
             if (sb.Length > MaxChars) break;
         }
         return ExtractedText.Of(sb.ToString());

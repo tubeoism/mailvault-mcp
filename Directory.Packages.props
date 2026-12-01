@@ -5,15 +5,15 @@
   <ItemGroup>
     <!-- Data -->
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.15" />
-    <PackageVersion Include="Dapper" Version="2.1.89" />
+    <PackageVersion Include="Dapper" Version="2.1.100" />
     <!-- AI -->
     <PackageVersion Include="ModelContextProtocol" Version="2.4.0" />
     <!-- Mail / docs -->
     <PackageVersion Include="MimeKit" Version="4.18.2" />
-    <PackageVersion Include="AngleSharp" Version="1.10.4" />
+    <PackageVersion Include="AngleSharp" Version="1.11.0" />
     <PackageVersion Include="ClosedXML" Version="0.105.1" />
-    <PackageVersion Include="DocumentFormat.OpenXml" Version="3.1.1" />
-    <PackageVersion Include="PdfPig" Version="0.1.12" />
+    <PackageVersion Include="DocumentFormat.OpenXml" Version="3.5.1" />
+    <PackageVersion Include="PdfPig" Version="0.1.16" />
     <PackageVersion Include="Markdig" Version="1.6.0" />
     <!-- 6.2.x is MIT; 6.5+ is AGPL-3.0 — do not upgrade -->
     <PackageVersion Include="PDFsharp-MigraDoc" Version="6.2.4" />

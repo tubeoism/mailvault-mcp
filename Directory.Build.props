@@ -5,6 +5,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- packages.lock.json pins every direct and transitive package (supply chain): restore fails if a package changes -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <Company>Mail Vault MCP</Company>
     <Product>Mail Vault MCP</Product>
     <!-- Single source of truth for the product version: the VERSION file at the repository root (SemVer x.y.z).
