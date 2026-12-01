@@ -5,6 +5,9 @@
 kho email thành nguồn tra cứu, hồ sơ và bằng chứng. File nguồn chỉ được đọc, không bao giờ bị sửa. App không tự gọi dịch vụ
 AI nào: Claude làm phần AI qua máy chủ MCP cục bộ, bằng tài khoản của bạn.
 
+**Người mới bắt đầu:** đọc [Hướng dẫn trực quan (PDF)](docs/guide/huong-dan-nguoi-moi.pdf) — mục đích từng bước, từng chức năng.
+Nguồn: `docs/guide/huong-dan-nguoi-moi.html`, in lại bằng `docs/guide/build-pdf.ps1`.
+
 ## Yêu cầu
 - Windows 10/11 x64, **.NET 10 Desktop Runtime (x64)** (bộ cài tự kiểm tra và đề nghị tải). Build cần .NET 10 SDK.
 - **Đóng Outlook (hoặc gỡ các file `.pst` khỏi Outlook) khi quét**: Outlook khóa và tự ghi vào file đang mount.
