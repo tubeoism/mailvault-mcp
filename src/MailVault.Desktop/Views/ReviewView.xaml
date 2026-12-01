@@ -314,10 +314,8 @@
                         </StackPanel>
                     </ScrollViewer>
                     <!-- Empty state -->
-                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding HasSelection, Converter={StaticResource InvBoolToVis}}">
-                        <materialDesign:PackIcon Kind="EmailOpenMultipleOutline" Width="64" Height="64" HorizontalAlignment="Center" Opacity="0.35" />
-                        <TextBlock Text="{DynamicResource Review.Empty}" TextAlignment="Center" Opacity="0.7" Margin="0,8,0,0" TextWrapping="Wrap" MaxWidth="320" />
-                    </StackPanel>
+                    <controls:EmptyState Icon="EmailOpenMultipleOutline" Text="{DynamicResource Review.Empty}"
+                                         Visibility="{Binding HasSelection, Converter={StaticResource InvBoolToVis}}" />
                 </Grid>
             </materialDesign:Card>
 

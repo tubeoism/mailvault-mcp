@@ -178,8 +178,8 @@
                     </DockPanel>
                 </Border>
                 <Grid>
-                    <TextBlock Text="{DynamicResource Search.SelectHint}" Style="{StaticResource Hint}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                               Visibility="{Binding HasSelection, Converter={StaticResource InvBoolToVis}}" />
+                    <controls:EmptyState Icon="TextBoxSearchOutline" Text="{DynamicResource Search.SelectHint}"
+                                         Visibility="{Binding HasSelection, Converter={StaticResource InvBoolToVis}}" />
 
                     <!-- Email -->
                     <DockPanel Visibility="{Binding ShowEmail, Converter={StaticResource BoolToVis}}">

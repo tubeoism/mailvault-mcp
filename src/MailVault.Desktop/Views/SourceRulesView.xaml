@@ -150,13 +150,8 @@
                                             </DataGrid.Columns>
                                         </DataGrid>
                                         <!-- Empty state -->
-                                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                    Visibility="{Binding HasItems, Converter={StaticResource InvBoolToVis}}">
-                                            <materialDesign:PackIcon Kind="EmailSearchOutline" Width="56" Height="56" HorizontalAlignment="Center" Opacity="0.4" />
-                                            <TextBlock Text="{DynamicResource Disc.Empty}" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="460" Opacity="0.7" Margin="0,8,0,0" />
-                                            <ProgressBar Style="{StaticResource MaterialDesignCircularProgressBar}" IsIndeterminate="True" Margin="0,12,0,0"
-                                                         Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}" />
-                                        </StackPanel>
+                                        <controls:EmptyState Icon="EmailSearchOutline" Text="{DynamicResource Disc.Empty}" BusyText="{DynamicResource Disc.Loading}"
+                                                             IsBusy="{Binding IsLoading}" Visibility="{Binding HasItems, Converter={StaticResource InvBoolToVis}}" />
                                     </Grid>
                                 </DockPanel>
                             </TabItem>

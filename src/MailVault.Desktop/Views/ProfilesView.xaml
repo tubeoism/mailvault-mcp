@@ -65,9 +65,8 @@
             <!-- Profile -->
             <materialDesign:Card Grid.Column="1" Style="{StaticResource Card}">
                 <Grid>
-                    <TextBlock Text="{DynamicResource Profiles.SelectHint}" Style="{StaticResource Hint}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                               TextWrapping="Wrap" MaxWidth="420" TextAlignment="Center"
-                               Visibility="{Binding HasSelection, Converter={StaticResource InvBoolToVis}}" />
+                    <controls:EmptyState Icon="CardAccountDetailsOutline" Text="{DynamicResource Profiles.SelectHint}"
+                                         Visibility="{Binding HasSelection, Converter={StaticResource InvBoolToVis}}" />
                     <DockPanel Visibility="{Binding HasSelection, Converter={StaticResource BoolToVis}}">
                         <StackPanel DockPanel.Dock="Top">
                             <TextBlock Text="{Binding Selected.Name}" Style="{StaticResource ReaderTitle}" />

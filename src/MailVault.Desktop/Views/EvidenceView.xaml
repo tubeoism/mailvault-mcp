@@ -96,8 +96,8 @@
             <!-- Selected hold -->
             <materialDesign:Card Grid.Column="1" Style="{StaticResource Card}">
                 <Grid>
-                    <TextBlock Text="{DynamicResource Evidence.SelectHint}" Style="{StaticResource Hint}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                               Visibility="{Binding HasHold, Converter={StaticResource InvBoolToVis}}" />
+                    <controls:EmptyState Icon="ShieldLockOutline" Text="{DynamicResource Evidence.SelectHint}"
+                                         Visibility="{Binding HasHold, Converter={StaticResource InvBoolToVis}}" />
                     <DockPanel Visibility="{Binding HasHold, Converter={StaticResource BoolToVis}}">
                         <StackPanel DockPanel.Dock="Top">
                             <TextBlock Text="{Binding SelectedHold.Name}" Style="{StaticResource ReaderTitle}" />

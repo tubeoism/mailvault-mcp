@@ -196,11 +196,8 @@
                                     <DataGridTextColumn Header="{DynamicResource Ingest.Col.Note}" Binding="{Binding LastError}" Width="3*" />
                                 </DataGrid.Columns>
                             </DataGrid>
-                            <StackPanel Margin="0,16" HorizontalAlignment="Center"
-                                        Visibility="{Binding Sources.Count, Converter={StaticResource ZeroToVis}}">
-                                <materialDesign:PackIcon Kind="DatabaseOffOutline" Width="48" Height="48" HorizontalAlignment="Center" Opacity="0.4" />
-                                <TextBlock Text="{DynamicResource Ingest.EmptySources}" TextAlignment="Center" Opacity="0.7" Margin="0,8,0,0" TextWrapping="Wrap" MaxWidth="480" />
-                            </StackPanel>
+                            <controls:EmptyState Icon="DatabaseOffOutline" Text="{DynamicResource Ingest.EmptySources}"
+                                                 Visibility="{Binding Sources.Count, Converter={StaticResource ZeroToVis}}" />
                         </Grid>
                         <!-- Totals of every file, kept under the grid -->
                         <Border Margin="0,6,0,0" Padding="10,6" CornerRadius="6" Background="{DynamicResource MaterialDesign.Brush.Primary.Light}"
