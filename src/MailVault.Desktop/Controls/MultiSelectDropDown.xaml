@@ -4,21 +4,16 @@
              xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes">
     <!-- DataContext: a ViewModels.MultiSelectFilter -->
     <Grid>
-        <ToggleButton x:Name="Toggle" IsChecked="{Binding IsOpen}" Style="{StaticResource MaterialDesignFlatToggleButton}" IsEnabled="{Binding IsEnabled}"
-                      HorizontalContentAlignment="Stretch" Width="Auto" Height="Auto" MinHeight="40" Padding="0" Cursor="Hand"
-                      AutomationProperties.Name="{Binding Hint}" ToolTip="{Binding Summary}">
-            <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource MaterialDesign.Brush.ForegroundLight}" Padding="2,2,0,4">
-                <DockPanel>
-                    <materialDesign:PackIcon DockPanel.Dock="Right" Kind="MenuDown" VerticalAlignment="Center" Opacity="0.7" />
-                    <StackPanel>
-                        <TextBlock Text="{Binding Hint}" Style="{StaticResource Hint}" Margin="0" FontSize="11" />
-                        <TextBlock Text="{Binding Summary}" TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
-                </DockPanel>
-            </Border>
-        </ToggleButton>
+        <!-- Looks and sizes exactly like the outlined ComboBox next to it (same field, floating label, font): a read-only
+             outlined TextBox showing the summary; a click, Enter, Space, F4 or Alt+Down opens the check-box list. -->
+        <TextBox x:Name="Toggle" Text="{Binding Summary, Mode=OneWay}" IsReadOnly="True" IsEnabled="{Binding IsEnabled}"
+                 Cursor="Hand" IsReadOnlyCaretVisible="False" Focusable="True"
+                 materialDesign:HintAssist.Hint="{Binding Hint}"
+                 materialDesign:TextFieldAssist.HasTrailingIcon="True" materialDesign:TextFieldAssist.TrailingIcon="MenuDown"
+                 AutomationProperties.Name="{Binding Hint}" ToolTip="{Binding Summary}"
+                 PreviewMouseLeftButtonDown="Toggle_PreviewMouseLeftButtonDown" PreviewKeyDown="Toggle_PreviewKeyDown" />
         <Popup IsOpen="{Binding IsOpen}" PlacementTarget="{Binding ElementName=Toggle}" Placement="Bottom" StaysOpen="False"
-               AllowsTransparency="True" PopupAnimation="Fade" MinWidth="{Binding ActualWidth, ElementName=Toggle}">
+               AllowsTransparency="True" PopupAnimation="Fade" MinWidth="{Binding ActualWidth, ElementName=Toggle}" Closed="Popup_Closed">
             <materialDesign:Card Margin="4" Padding="8" MaxWidth="420" materialDesign:ElevationAssist.Elevation="Dp4">
                 <DockPanel>
                     <!-- The ticks take effect only on Apply; closing the drop-down without it puts them back. -->

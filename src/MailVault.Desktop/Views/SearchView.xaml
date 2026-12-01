@@ -76,13 +76,13 @@
                         <ListBoxItem Content="{DynamicResource Search.ScopeAttachments}" />
                     </ListBox>
                     <ComboBox ItemsSource="{Binding Groups}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding GroupFilter}"
-                              Width="150" Margin="0,0,12,0" materialDesign:HintAssist.Hint="{DynamicResource Search.Group}" />
-                    <controls:MultiSelectDropDown DataContext="{Binding Labels.Client}" Width="190" Margin="0,0,12,0" VerticalAlignment="Bottom" />
-                    <controls:MultiSelectDropDown DataContext="{Binding Labels.Project}" Width="190" Margin="0,0,12,0" VerticalAlignment="Bottom" />
-                    <DatePicker SelectedDate="{Binding From}" Width="140" Margin="0,0,12,0" materialDesign:HintAssist.Hint="{DynamicResource Search.From}" />
-                    <DatePicker SelectedDate="{Binding To}" Width="140" Margin="0,0,12,0" materialDesign:HintAssist.Hint="{DynamicResource Search.To}" />
+                              Width="150" Margin="0,4,12,8" materialDesign:HintAssist.Hint="{DynamicResource Search.Group}" />
+                    <controls:MultiSelectDropDown DataContext="{Binding Labels.Client}" Width="190" Margin="0,0,12,0" />
+                    <controls:MultiSelectDropDown DataContext="{Binding Labels.Project}" Width="190" Margin="0,0,12,0" />
+                    <DatePicker SelectedDate="{Binding From}" Width="140" Margin="0,4,12,8" materialDesign:HintAssist.Hint="{DynamicResource Search.From}" />
+                    <DatePicker SelectedDate="{Binding To}" Width="140" Margin="0,4,12,8" materialDesign:HintAssist.Hint="{DynamicResource Search.To}" />
                     <ComboBox ItemsSource="{Binding Sorts}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Sort}"
-                              Width="140" Margin="0,0,12,0" materialDesign:HintAssist.Hint="{DynamicResource Search.Sort}" />
+                              Width="140" Margin="0,4,12,8" materialDesign:HintAssist.Hint="{DynamicResource Search.Sort}" />
                     <CheckBox IsChecked="{Binding IncludeCold}" Content="{DynamicResource Search.IncludeCold}" VerticalAlignment="Center"
                               ToolTip="{DynamicResource Search.IncludeColdTip}" />
                     <CheckBox IsChecked="{Binding UseMeaning}" Content="{DynamicResource Search.UseMeaning}" VerticalAlignment="Center" Margin="16,0,0,0"

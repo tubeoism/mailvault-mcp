@@ -39,7 +39,6 @@
                             <!-- Pick a name from the list, or type to narrow it -->
                             <ComboBox ItemsSource="{Binding Names}" IsEditable="True" IsTextSearchEnabled="False" StaysOpenOnEdit="True"
                                       Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged}" Margin="0,8,0,8"
-                                      Style="{StaticResource MaterialDesignFloatingHintComboBox}"
                                       materialDesign:HintAssist.Hint="{DynamicResource Profiles.Filter}" materialDesign:TextFieldAssist.HasClearButton="True" />
                         </StackPanel>
                         <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" HorizontalContentAlignment="Stretch"

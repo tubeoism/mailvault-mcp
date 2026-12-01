@@ -33,11 +33,10 @@
                     </TextBox.InputBindings>
                 </TextBox>
                 <ComboBox Grid.Column="1" ItemsSource="{Binding GroupFilterOptions}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedGroupFilter}"
-                          Margin="0,0,16,6" VerticalAlignment="Bottom" materialDesign:HintAssist.Hint="{DynamicResource Search.Group}"
-                          Style="{StaticResource MaterialDesignFloatingHintComboBox}" />
-                <controls:MultiSelectDropDown Grid.Column="2" DataContext="{Binding Labels.Client}" Margin="0,0,16,6" VerticalAlignment="Bottom" />
-                <controls:MultiSelectDropDown Grid.Column="3" DataContext="{Binding Labels.Project}" Margin="0,0,16,6" VerticalAlignment="Bottom" />
-                <controls:MultiSelectDropDown Grid.Column="4" DataContext="{Binding Labels.Topic}" Margin="0,0,0,6" VerticalAlignment="Bottom" />
+                          Margin="0,4,16,8" materialDesign:HintAssist.Hint="{DynamicResource Search.Group}" />
+                <controls:MultiSelectDropDown Grid.Column="2" DataContext="{Binding Labels.Client}" Margin="0,0,16,0" />
+                <controls:MultiSelectDropDown Grid.Column="3" DataContext="{Binding Labels.Project}" Margin="0,0,16,0" />
+                <controls:MultiSelectDropDown Grid.Column="4" DataContext="{Binding Labels.Topic}" />
             </Grid>
         </materialDesign:Card>
 
