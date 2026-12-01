@@ -184,6 +184,9 @@ public sealed class StateDatabase
     private static void RemoveUnfinishedBackups(string dir)
     {
         foreach (var f in Directory.GetFiles(dir, "mailvault_state_*" + PartialSuffix + "*")) TryDelete(f);
+        // rollback journals left next to backups that were since rotated out
+        foreach (var f in Directory.GetFiles(dir, "mailvault_state_*.db-journal"))
+            if (!File.Exists(f[..^"-journal".Length])) TryDelete(f);
     }
 
     private static void TryDelete(string file)
