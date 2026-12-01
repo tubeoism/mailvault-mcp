@@ -103,10 +103,11 @@ Không chạy `mailvault-mcp.exe` không kèm lệnh trên workspace thật: m�
 
 ## Build, bộ cài, phiên bản
 ```bash
-build.bat [--skip-tests] [--no-installer] [--debug]   # build → test → publish → bộ cài Inno Setup 6/7
+build.bat [--skip-tests] [--no-installer] [--keep-publish] [--debug]   # build → test → publish → bộ cài Inno Setup 6/7
 ```
-- Kết quả: `artifacts\publish\app\` (hai exe dùng chung thư viện, framework-dependent, kèm mô hình nhúng) và
-  `artifacts\installer\MailVault-MCP-Setup-<phiên bản>-x64.exe`. Bộ cài cài cho một hoặc mọi người dùng, tự gỡ bản cũ, không
+- Kết quả: `artifacts\installer\MailVault-MCP-Setup-<phiên bản>-x64.exe`. Thư mục trung gian `artifacts\publish\app\` (hai
+  exe dùng chung thư viện, framework-dependent, kèm mô hình nhúng) bị xóa sau khi tạo xong bộ cài; được giữ lại khi dùng
+  `--no-installer`, `--keep-publish`, khi không tìm thấy Inno Setup hoặc khi build lỗi. Bộ cài cài cho một hoặc mọi người dùng, tự gỡ bản cũ, không
   xóa dữ liệu khi gỡ. `ISCC=…` chỉ đường tới Inno Setup nếu không tự tìm được.
 - **Ký số** (khuyến nghị để SmartScreen/antivirus tin cậy): đặt `MAILVAULT_SIGN_THUMBPRINT` (chứng thư trong kho Windows) hoặc
   `MAILVAULT_SIGN_PFX` + `MAILVAULT_SIGN_PFX_PASSWORD`; `build.bat` ký exe, DLL của app và bộ cài bằng `signtool` (SHA-256,
