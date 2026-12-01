@@ -32,3 +32,6 @@ artifacts/
 
 # Local Claude Code settings (may hold machine-specific permissions)
 .claude/settings.local.json
+
+# Preview frames written by installer\Build-Icon.ps1 (not used by the build)
+assets/icon/png/
