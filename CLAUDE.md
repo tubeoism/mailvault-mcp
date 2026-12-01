@@ -37,12 +37,15 @@ src/MailVault.Ingestion   XstReader (Ms-PL, vendored trong Vendor/XstReader) + P
 src/MailVault.Desktop     `mailvault.exe`: WPF (net10.0-windows), Material Design 3 (MaterialDesignInXamlToolkit), CommunityToolkit.Mvvm, DI — Tổng quan,
                           4 bước (Nhập dữ liệu → Phân nhóm → Duyệt thủ công → Xuất & Dọn), Tra cứu, Cài đặt; Help (?) ở mọi trang;
                           sáng/tối xanh lam (Resources/Palette.*.xaml), song ngữ VI/EN (Resources/Strings.*.xaml)
-src/MailVault.Cli         `mailvault-mcp.exe`: CLI (ingest/classify/domains/tag/set-group/export/export-pst/verify) + MCP server stdio
+src/MailVault.Cli         `mailvault-mcp.exe`: CLI (ingest/classify/domains/tag/set-group/export/export-pst/export-mbox/verify/claim/submit/
+                          release/reindex/embed/fingerprint/restore/perf/mcp-install/skills-install…) + MCP server stdio
                           cho Claude for Teams (McpTools.cs — lớp mỏng gọi Core/Agent: WorkspaceOperations, JobManager)
 tests/MailVault.Tests     xUnit
 skills/                   Bộ skill dẫn hướng (SKILL.md + references), nguồn duy nhất — nhúng vào Core (SkillCatalog), phát
                           ra MCP prompts/resources, cài vào Claude Code (SkillInstaller) và đóng gói .zip cho Claude Desktop
 docs/design/              Thiết kế "Email Knowledge Vault" (lộ trình GĐ0–5)
+docs/guide/               Hướng dẫn người mới: nguồn `huong-dan-nguoi-moi.html` → `.pdf` (in lại bằng `build-pdf.ps1`, Edge headless);
+                          tên trang/nút phải khớp `Strings.vi.xaml`; chỉ dùng dữ liệu giả
 ```
 - Pipeline: Ingest (PST → `.eml` store + DB) → Threading → Classify (CLIENT > PROJECT > INTERNAL) → AI (Claude qua MCP: claim/submit) → Review → Export.
 - Các bất biến toàn vẹn — giữ nguyên khi sửa code (có test trong `IntegrityTests`, `VerifyTests`, `IncrementalAnalysisTests`, `SafeguardTests`):
