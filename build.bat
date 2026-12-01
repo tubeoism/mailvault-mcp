@@ -2,9 +2,12 @@
 rem ===========================================================================
 rem  Mail Vault MCP - build, test, publish and create the Windows installer
 rem
-rem  Usage:  build.bat [--skip-tests] [--no-installer] [--debug]
+rem  Usage:  build.bat [--skip-tests] [--no-installer] [--keep-publish] [--debug]
 rem
 rem  Output:
+rem    artifacts\installer\MailVault-MCP-Setup-<version>-x64.exe
+rem  artifacts\publish is intermediate: it is removed once the installer is created, and kept with --no-installer,
+rem  --keep-publish, when Inno Setup is not found, or when the build fails:
 rem    artifacts\publish\app\mailvault.exe       (WPF app, framework-dependent)
 rem    artifacts\publish\app\mailvault-mcp.exe   (CLI + MCP server, framework-dependent)
 rem    artifacts\publish\app\models\multilingual-e5-small  (embedding model for search by meaning, ~135 MB, cached in .cache\)
@@ -14,7 +17,6 @@ rem  The .NET runtime is NOT bundled: target machines need the .NET 10 Desktop R
 rem  which the installer detects and offers to download from Microsoft. ReadyToRun precompiles only the MailVault
 rem  assemblies (Directory.Build.targets): libraries ship as published, keeping Microsoft's signature, because
 rem  R2R-rewritten unsigned DLLs made Symantec SONAR quarantine the app. Startup is ~2 s either way.
-rem    artifacts\installer\MailVault-MCP-Setup-<version>-x64.exe
 rem
 rem  Requirements: .NET 10 SDK; Inno Setup 6 or 7 for the installer (https://jrsoftware.org/isdl.php).
 rem  ISCC.exe is looked up in %ISCC%, PATH, the default Inno Setup 7/6 folders, then the uninstall registry.
@@ -26,6 +28,7 @@ cd /d "%~dp0"
 set "CONFIG=Release"
 set "RUN_TESTS=1"
 set "MAKE_INSTALLER=1"
+set "KEEP_PUBLISH=0"
 set "RID=win-x64"
 set "ROOT=%~dp0"
 set "ARTIFACTS=%ROOT%artifacts"
@@ -35,7 +38,8 @@ set "PUBLISH=%ARTIFACTS%\publish"
 if "%~1"=="" goto :args_done
 if /I "%~1"=="--skip-tests"   ( set "RUN_TESTS=0"      & shift & goto :parse )
 if /I "%~1"=="--no-installer" ( set "MAKE_INSTALLER=0" & shift & goto :parse )
-if /I "%~1"=="--debug"        ( set "CONFIG=Debug"     & shift & goto :parse )
+if /I "%~1"=="--keep-publish" ( set "KEEP_PUBLISH=1"   & shift & goto :parse )
+if /I "%~1"=="--debug"       ( set "CONFIG=Debug"     & shift & goto :parse )
 if /I "%~1"=="-h"     goto :usage
 if /I "%~1"=="--help" goto :usage
 echo Unknown option: %~1
@@ -126,6 +130,11 @@ echo     Using %ISCC_EXE%
 "%ISCC_EXE%" /Q /DMyAppVersion=%PKGVERSION% /DMyFileVersion=%FILEVERSION% /DPublishDir="%PUBLISH%" /DOutputDir="%ARTIFACTS%\installer" "installer\MailVault.iss" || goto :fail
 powershell -NoProfile -ExecutionPolicy Bypass -File "installer\Sign-Files.ps1" -Files "%ARTIFACTS%\installer\MailVault-MCP-Setup-%PKGVERSION%-x64.exe" || goto :fail
 echo     %ARTIFACTS%\installer\MailVault-MCP-Setup-%PKGVERSION%-x64.exe
+rem The installer holds everything: drop the intermediate publish folder (~200 MB with the model) unless asked to keep it.
+if "%KEEP_PUBLISH%"=="0" (
+    rmdir /s /q "%PUBLISH%"
+    if exist "%PUBLISH%" ( echo [WARN] Could not remove %PUBLISH% - a file may be in use. ) else ( echo     Removed %PUBLISH% ^(use --keep-publish to keep it^) )
+)
 
 :done
 echo.
@@ -141,5 +150,5 @@ echo === Build FAILED (exit code %RC%) ===
 endlocal & exit /b %RC%
 
 :usage
-echo Usage: build.bat [--skip-tests] [--no-installer] [--debug]
+echo Usage: build.bat [--skip-tests] [--no-installer] [--keep-publish] [--debug]
 exit /b 2
