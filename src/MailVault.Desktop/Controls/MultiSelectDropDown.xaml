@@ -46,10 +46,9 @@
                AllowsTransparency="True" PopupAnimation="None" MinWidth="{Binding ActualWidth, ElementName=Field}" Closed="Popup_Closed">
             <materialDesign:Card Margin="4" Padding="8" MaxWidth="420" materialDesign:ElevationAssist.Elevation="Dp4">
                 <DockPanel>
-                    <!-- The ticks take effect only on Apply; closing the drop-down without it puts them back. -->
+                    <!-- A tick filters by itself (quick ticks are gathered); the list stays open to tick more. -->
                     <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
-                        <Button Style="{StaticResource TextButton}" Command="{Binding ClearAllCommand}" Content="{DynamicResource Filter.Clear}" />
-                        <Button Style="{StaticResource PrimaryButton}" Command="{Binding ApplyCommand}" Content="{DynamicResource Filter.Apply}" />
+                        <Button Style="{StaticResource TextButton}" Margin="0" Command="{Binding ClearAllCommand}" Content="{DynamicResource Filter.Clear}" />
                     </StackPanel>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
                         <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" MinWidth="180"

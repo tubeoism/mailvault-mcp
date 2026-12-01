@@ -728,7 +728,6 @@
     <sys:String x:Key="Filter.Selected">{0} selected</sys:String>
     <sys:String x:Key="Filter.Unlabeled">(Not labelled yet)</sys:String>
     <sys:String x:Key="Filter.Clear">Clear</sys:String>
-    <sys:String x:Key="Filter.Apply">Apply</sys:String>
     <sys:String x:Key="Filter.NotApplicable">Not used for this group</sys:String>
     <sys:String x:Key="Filter.Search">Filter…</sys:String>
     <sys:String x:Key="Search.Clients">Clients</sys:String>

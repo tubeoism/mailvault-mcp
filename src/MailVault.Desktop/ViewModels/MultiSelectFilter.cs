@@ -13,20 +13,25 @@ public sealed partial class FilterOption : ObservableObject
 {
     public required string Value { get; init; }
     public required string Label { get; init; }
-    public int Count { get; init; }
+    [ObservableProperty] public partial int Count { get; set; }
     public bool IsUnlabeled => Value.Length == 0;
     [ObservableProperty] public partial bool IsChecked { get; set; }
 }
 
 /// <summary>
 /// State of a multi-select drop-down (client, project, internal topic…): the labels in use with their counts, a quick text
-/// filter, the boxes ticked in the open drop-down, and the selection in effect. Ticking only changes the drop-down; the
-/// selection takes effect when the user clicks Apply (<see cref="Committed"/>). Closing without Apply puts the ticks back.
-/// Nothing applied means "all". A disabled filter (it means nothing for the chosen group) selects nothing.
+/// filter and the selection in effect. Like a ComboBox, a tick takes effect by itself: ticks made in quick succession are
+/// applied together a moment later (<see cref="Committed"/>), and the list stays open to tick more. Nothing ticked means
+/// "all". A disabled filter (it means nothing for the chosen group) selects nothing.
 /// </summary>
 public sealed partial class MultiSelectFilter : ObservableObject
 {
     private HashSet<string> _applied = [];
+    private bool _syncing;
+    private System.Windows.Threading.DispatcherTimer? _pending;
+
+    /// <summary>How long ticks are gathered before the list is filtered (one query for several quick ticks).</summary>
+    public static readonly TimeSpan CommitDelay = TimeSpan.FromMilliseconds(250);
 
     public MultiSelectFilter(string hintKey)
     {
@@ -55,8 +60,7 @@ public sealed partial class MultiSelectFilter : ObservableObject
     partial void OnIsOpenChanged(bool value)
     {
         if (value) { Search = ""; return; }
-        // Closed without Apply: the ticks go back to the selection in effect.
-        foreach (var o in Options) o.IsChecked = _applied.Contains(o.Value);
+        CommitNow();   // ticks still waiting take effect when the list closes
     }
 
     partial void OnIsEnabledChanged(bool value)
@@ -90,44 +94,80 @@ public sealed partial class MultiSelectFilter : ObservableObject
     /// </summary>
     public bool Load(IEnumerable<LabelCount> labels)
     {
-        var list = labels.ToList();
+        // The "not labelled yet" entry always comes first.
+        var list = labels.OrderBy(l => l.Name.Length == 0 ? 0 : 1).ThenBy(l => l.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         var names = list.Select(l => l.Name).ToHashSet(StringComparer.Ordinal);
         var before = _applied.Count;
         _applied.RemoveWhere(v => !names.Contains(v));
         var pruned = _applied.Count != before;
-        Options.Clear();
-        // The "not labelled yet" entry always comes first.
-        foreach (var l in list.OrderBy(l => l.Name.Length == 0 ? 0 : 1).ThenBy(l => l.Name, StringComparer.CurrentCultureIgnoreCase))
-            Options.Add(new FilterOption
+        _syncing = true;
+        try
+        {
+            if (list.Select(l => l.Name).SequenceEqual(Options.Select(o => o.Value), StringComparer.Ordinal))
             {
-                Value = l.Name, Count = l.Threads, IsChecked = _applied.Contains(l.Name),
-                Label = l.Name.Length == 0 ? Loc.T("Filter.Unlabeled") : l.Name,
-            });
+                // Same choices (the usual case after a reload): update in place, so an open list does not flicker, lose
+                // its scroll position or the box under the mouse.
+                for (var i = 0; i < list.Count; i++)
+                {
+                    Options[i].Count = list[i].Threads;
+                    Options[i].IsChecked = _applied.Contains(list[i].Name);
+                }
+            }
+            else
+            {
+                foreach (var o in Options) o.PropertyChanged -= OnOptionChanged;
+                Options.Clear();
+                foreach (var l in list)
+                {
+                    var o = new FilterOption
+                    {
+                        Value = l.Name, Count = l.Threads, IsChecked = _applied.Contains(l.Name),
+                        Label = l.Name.Length == 0 ? Loc.T("Filter.Unlabeled") : l.Name,
+                    };
+                    o.PropertyChanged += OnOptionChanged;
+                    Options.Add(o);
+                }
+            }
+        }
+        finally { _syncing = false; }
         Notify();
         if (pruned) Changed?.Invoke();
         return pruned;
     }
 
-    /// <summary>The ticked boxes become the selection in effect.</summary>
-    [RelayCommand]
-    private void Apply()
+    /// <summary>A box ticked or unticked by the user: filter shortly (several quick ticks make one query).</summary>
+    private void OnOptionChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (_syncing || e.PropertyName != nameof(FilterOption.IsChecked)) return;
+        if (_pending is null)
+        {
+            _pending = new System.Windows.Threading.DispatcherTimer { Interval = CommitDelay };
+            _pending.Tick += (_, _) => CommitNow();
+        }
+        _pending.Stop();
+        _pending.Start();
+    }
+
+    /// <summary>The ticked boxes become the selection in effect (and the query runs) if they differ from it.</summary>
+    private void CommitNow()
+    {
+        _pending?.Stop();
         var ticked = Options.Where(o => o.IsChecked).Select(o => o.Value).ToHashSet(StringComparer.Ordinal);
-        var changed = !ticked.SetEquals(_applied);
+        if (ticked.SetEquals(_applied)) return;
         _applied = ticked;
-        IsOpen = false;
-        if (!changed) return;
         Notify();
         Changed?.Invoke();
         Committed?.Invoke();
     }
 
-    /// <summary>Clears the selection and applies at once ("all").</summary>
+    /// <summary>Clears the selection and filters at once ("all").</summary>
     [RelayCommand]
     private void ClearAll()
     {
-        foreach (var o in Options) o.IsChecked = false;
-        Apply();
+        _syncing = true;
+        try { foreach (var o in Options) o.IsChecked = false; }
+        finally { _syncing = false; }
+        CommitNow();
     }
 
     private void Notify()
