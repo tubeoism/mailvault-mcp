@@ -5,7 +5,9 @@ namespace MailVault.Core.Ingestion;
 public sealed record SourceFolder(string Path, int ItemCount, object Handle);
 
 /// <summary>A message read from a source plus a lazy writer that serialises it (with attachments) as RFC 822 .eml.</summary>
-public sealed record SourceEnvelope(SourceMessage Message, Action<Stream> WriteEml);
+/// <param name="HeldBytes">Approximate memory the envelope holds until <see cref="WriteEml"/> runs (a parsed mbox message keeps
+/// its attachments; a PST message reads them only when written, so 0). The pipeline flushes a batch once this adds up.</param>
+public sealed record SourceEnvelope(SourceMessage Message, Action<Stream> WriteEml, long HeldBytes = 0);
 
 /// <summary>
 /// Outcome of reading one item. <see cref="Skipped"/> = not an email (calendar, contact…, class in <see cref="MessageClass"/>);

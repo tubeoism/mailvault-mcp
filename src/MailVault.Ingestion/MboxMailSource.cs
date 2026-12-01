@@ -99,7 +99,8 @@ public sealed class MboxMailSource : IMailSource
             {
                 var sm = Map(msg, folder.Path, key);
                 var captured = msg;
-                result = new SourceReadResult(new SourceEnvelope(sm, s => captured.WriteTo(FormatOptions.Default, s)), false, null, key);
+                result = new SourceReadResult(new SourceEnvelope(sm, s => captured.WriteTo(FormatOptions.Default, s),
+                    Math.Max(0, parser.Position - parser.MboxMarkerOffset)), false, null, key);
             }
             catch (Exception ex) when (ex is FormatException or ArgumentException or InvalidOperationException)
             {

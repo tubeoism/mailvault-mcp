@@ -307,21 +307,23 @@ public sealed class PstMailSource : IMailSource
             {
                 if (a.IsFile)
                 {
+                    // one copy only: BodyBuilder copies the stream into its own content, so no extra ToArray()
                     using var buf = new MemoryStream();
                     _xst.SaveAttachment(buf, a);
+                    buf.Position = 0;
                     var name = TextNormalizer.Nfc(a.FileName ?? a.DisplayName ?? "attachment");
                     var contentType = ContentType.TryParse(a.MimeTag ?? "", out var ct) ? ct : null;
                     MimeEntity entity;
                     if (a.HasContentId && !string.IsNullOrEmpty(sm.BodyHtml) && a.Hide)
                     {
-                        entity = contentType is null ? builder.LinkedResources.Add(name, buf.ToArray())
-                                                     : builder.LinkedResources.Add(name, buf.ToArray(), contentType);
+                        entity = contentType is null ? builder.LinkedResources.Add(name, buf)
+                                                     : builder.LinkedResources.Add(name, buf, contentType);
                         entity.ContentId = a.ContentId;
                     }
                     else
                     {
-                        entity = contentType is null ? builder.Attachments.Add(name, buf.ToArray())
-                                                     : builder.Attachments.Add(name, buf.ToArray(), contentType);
+                        entity = contentType is null ? builder.Attachments.Add(name, buf)
+                                                     : builder.Attachments.Add(name, buf, contentType);
                     }
                 }
                 else if (a.IsEmail && depth < 3)

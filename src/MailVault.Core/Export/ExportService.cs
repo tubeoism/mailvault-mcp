@@ -178,7 +178,7 @@ public sealed partial class ExportService(Repository repo, Workspace workspace)
         try
         {
             using var stream = File.OpenRead(emlPath);
-            var msg = MimeMessage.Load(stream);
+            var msg = MimeMessage.Load(stream, persistent: true);   // attachments are decoded straight from the file
             foreach (var part in msg.Attachments)
             {
                 Directory.CreateDirectory(targetDir);
