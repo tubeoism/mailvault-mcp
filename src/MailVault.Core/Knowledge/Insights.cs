@@ -132,7 +132,7 @@ public sealed class InsightService(Repository repo)
         var p = new DynamicParameters(new { version = Version, now, until = now + Lease, owner, count });
         var filter = "";
         if (AgentBridge.ParseGroup(group) is { } g) { filter += " AND t.\"group\" = @g"; p.Add("g", (int)g); }
-        if (!string.IsNullOrWhiteSpace(client)) { filter += " AND t.client_name LIKE @client"; p.Add("client", "%" + client.Trim() + "%"); }
+        if (!string.IsNullOrWhiteSpace(client)) { filter += " AND t.client_name LIKE @client ESCAPE '!'"; p.Add("client", Data.SqlText.Contains(client)); }
         List<long> ids;
         using (var c = repo.Db.Open())
         using (var tx = c.BeginTransaction())

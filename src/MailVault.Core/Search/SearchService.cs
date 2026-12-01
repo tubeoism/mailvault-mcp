@@ -334,8 +334,8 @@ public sealed class SearchService(Repository repo)
         var w = new List<string> { "e.purged = 0" };
         if (!f.IncludeCold) w.Add("(a.email_id IS NULL OR COALESCE(a.override_disposition, a.rule_disposition, a.ai_disposition) <> 1)");
         if (f.Group is { } g) { w.Add("t.\"group\" = @g"); p.Add("g", (int)g); }
-        if (!string.IsNullOrWhiteSpace(f.Client)) { w.Add("t.client_name LIKE @client"); p.Add("client", Like(f.Client)); }
-        if (!string.IsNullOrWhiteSpace(f.Project)) { w.Add("t.project_name LIKE @project"); p.Add("project", Like(f.Project)); }
+        if (!string.IsNullOrWhiteSpace(f.Client)) { w.Add("t.client_name LIKE @client ESCAPE '!'"); p.Add("client", Like(f.Client)); }
+        if (!string.IsNullOrWhiteSpace(f.Project)) { w.Add("t.project_name LIKE @project ESCAPE '!'"); p.Add("project", Like(f.Project)); }
         LabelFilters(f, w, p);
         if (f.From is { } from) { w.Add("e.sent_utc >= @from"); p.Add("from", from); }
         if (f.To is { } to) { w.Add("e.sent_utc < @to"); p.Add("to", to.AddDays(1)); }
@@ -404,8 +404,8 @@ public sealed class SearchService(Repository repo)
     {
         var w = new List<string> { "1 = 1" };
         if (f.Group is { } g) { w.Add("t.\"group\" = @g"); p.Add("g", (int)g); }
-        if (!string.IsNullOrWhiteSpace(f.Client)) { w.Add("t.client_name LIKE @client"); p.Add("client", Like(f.Client)); }
-        if (!string.IsNullOrWhiteSpace(f.Project)) { w.Add("t.project_name LIKE @project"); p.Add("project", Like(f.Project)); }
+        if (!string.IsNullOrWhiteSpace(f.Client)) { w.Add("t.client_name LIKE @client ESCAPE '!'"); p.Add("client", Like(f.Client)); }
+        if (!string.IsNullOrWhiteSpace(f.Project)) { w.Add("t.project_name LIKE @project ESCAPE '!'"); p.Add("project", Like(f.Project)); }
         LabelFilters(f, w, p);
         if (f.HasPeople)
             w.Add($"EXISTS (SELECT 1 FROM emails pt INDEXED BY ix_emails_people WHERE pt.purged = 0 AND pt.thread_id = t.id AND {PeopleWhere(f, p, "pt")})");
@@ -419,7 +419,7 @@ public sealed class SearchService(Repository repo)
         return string.Join(" AND ", w);
     }
 
-    private static string Like(string s) => "%" + s.Trim() + "%";
+    private static string Like(string s) => Data.SqlText.Contains(s);
 
     internal static string GroupText(int g) => ((ThreadGroup)g).ToString().ToUpperInvariant();
 
@@ -464,9 +464,4 @@ public sealed class SearchService(Repository repo)
         public bool Analysed { get; set; }
     }
 
-    public static DateTime? ParseDay(string? s) =>
-        string.IsNullOrWhiteSpace(s) ? null
-        : DateTime.TryParseExact(s.Trim(), ["yyyy-MM-dd", "yyyy-MM", "yyyy"], CultureInfo.InvariantCulture,
-            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var d)
-            ? DateTime.SpecifyKind(d, DateTimeKind.Utc) : throw new ArgumentException($"Date '{s}' must be yyyy-MM-dd, yyyy-MM or yyyy.");
 }

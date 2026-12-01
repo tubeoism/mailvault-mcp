@@ -495,7 +495,7 @@ internal sealed class KnowledgeTools(McpContext ctx)
     public string GetTimeline([Description("client, project or service_line.")] string kind, string name,
         [Description("yyyy-MM-dd")] string? from = null, [Description("yyyy-MM-dd")] string? to = null,
         [Description("Only these fact kinds.")] string[]? kinds = null, int limit = 200, CancellationToken ct = default)
-        => McpContext.Run(() => Ops.Knowledge.Timeline(kind, name, MailVault.Core.Search.SearchService.ParseDay(from), MailVault.Core.Search.SearchService.ParseDay(to), kinds, limit), ct);
+        => McpContext.Run(() => Ops.Knowledge.Timeline(kind, name, MailVault.Core.Search.Period.Start(from), MailVault.Core.Search.Period.LastDay(to), kinds, limit), ct);
 
     [McpServerTool(Name = "list_topics", ReadOnly = true), Description("Most frequent insight topics, for the whole archive or one client / project / service line.")]
     public string ListTopics(string? kind = null, string? name = null, int limit = 50)

@@ -226,6 +226,7 @@ public sealed class AgentBridge(Repository repo, Func<string>? channel = null)
         "CLIENT" => ThreadGroup.Client,
         "PROJECT" => ThreadGroup.Project,
         "INTERNAL" => ThreadGroup.Internal,
-        _ => null,
+        null or "" => null,
+        _ => throw new ArgumentException($"group '{g}' must be CLIENT, PROJECT or INTERNAL (or empty for all)."),
     };
 }

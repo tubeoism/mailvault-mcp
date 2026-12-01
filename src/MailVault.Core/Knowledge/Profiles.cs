@@ -313,7 +313,7 @@ public sealed class KnowledgeQueries(Repository repo)
         catch (ArgumentException) when (byMeaning is { Count: > 0 }) { }
         var p = new DynamicParameters(new { q, limit = byMeaning is null ? limit : 100 });
         var where = "";
-        if (!string.IsNullOrWhiteSpace(client)) { where += " AND t.client_name LIKE @client"; p.Add("client", "%" + client.Trim() + "%"); }
+        if (!string.IsNullOrWhiteSpace(client)) { where += " AND t.client_name LIKE @client ESCAPE '!'"; p.Add("client", Data.SqlText.Contains(client)); }
         if (!string.IsNullOrWhiteSpace(serviceLine))
         {
             where += " AND t.id IN (SELECT thread_id FROM thread_service_lines WHERE service_line LIKE @line)";

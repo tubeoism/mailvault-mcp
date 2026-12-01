@@ -28,7 +28,7 @@ public sealed partial class WorkspaceOperations
             "keyword" or "keywords" or "hybrid" or "semantic" or "meaning" => mode.Trim().ToLowerInvariant(),
             _ => throw new ArgumentException("mode must be auto, keyword, semantic or hybrid."),
         };
-        var filters = new SearchFilters(ParseGroupFilter(group), client, project, SearchService.ParseDay(from), EndOfPeriod(to),
+        var filters = new SearchFilters(ParseGroupFilter(group), client, project, Period.Start(from), Period.LastDay(to),
             sender, domain, hasAttachments, includeCold, recipient);
         var s = sort?.Trim().ToLowerInvariant() switch
         {
@@ -89,14 +89,6 @@ public sealed partial class WorkspaceOperations
         return new ToolResult(page, warnings, next, citations);
     }
 
-    /// <summary>The end of a period typed as yyyy, yyyy-MM or yyyy-MM-dd (the last day it covers).</summary>
-    private static DateTime? EndOfPeriod(string? s)
-    {
-        var d = SearchService.ParseDay(s);
-        if (d is null) return null;
-        var t = s!.Trim();
-        return t.Length == 4 ? d.Value.AddYears(1).AddDays(-1) : t.Length == 7 ? d.Value.AddMonths(1).AddDays(-1) : d;
-    }
 
     public EmailDetail GetEmail(long emailId, int maxChars = 20_000, bool includeQuoted = true)
     {

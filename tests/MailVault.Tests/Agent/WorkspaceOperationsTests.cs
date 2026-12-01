@@ -117,6 +117,19 @@ public class WorkspaceOperationsTests
     }
 
     [Fact]
+    public async Task Filters_read_periods_and_names_the_same_way_everywhere()
+    {
+        using var env = await SeedAsync();
+        // all seeded mail is from May-June 2024: "to=2024" must cover the whole year, not stop on 2 January
+        Assert.Equal(env.Ops.SearchThreads().Total, env.Ops.SearchThreads(to: "2024").Total);
+        Assert.Equal(6, env.Ops.SearchEmails(to: "2024", limit: 50).Total);
+        Assert.Throws<ArgumentException>(() => env.Ops.SearchThreads(from: "05/2024"));
+        Assert.Equal(0, env.Ops.SearchThreads(client: "%").Total);                  // a wildcard typed by the user is literal
+        Assert.Throws<ArgumentException>(() => MailVault.Core.Analysis.AgentBridge.ParseGroup("CLIENTS"));
+        Assert.Null(MailVault.Core.Analysis.AgentBridge.ParseGroup(""));
+    }
+
+    [Fact]
     public async Task Agent_exports_never_overwrite_or_land_in_system_folders()
     {
         using var env = await SeedAsync();

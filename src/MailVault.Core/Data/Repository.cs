@@ -798,8 +798,8 @@ public sealed class Repository
         var p = new DynamicParameters();
         var sb = new System.Text.StringBuilder();
         if (f.Group is { } g) { sb.Append(" AND t.\"group\"=@g"); p.Add("g", (int)g); }
-        if (!string.IsNullOrWhiteSpace(f.Client)) { sb.Append(" AND t.client_name LIKE @client"); p.Add("client", "%" + f.Client.Trim() + "%"); }
-        if (!string.IsNullOrWhiteSpace(f.Project)) { sb.Append(" AND t.project_name LIKE @project"); p.Add("project", "%" + f.Project.Trim() + "%"); }
+        if (!string.IsNullOrWhiteSpace(f.Client)) { sb.Append(" AND t.client_name LIKE @client ESCAPE '!'"); p.Add("client", SqlText.Contains(f.Client)); }
+        if (!string.IsNullOrWhiteSpace(f.Project)) { sb.Append(" AND t.project_name LIKE @project ESCAPE '!'"); p.Add("project", SqlText.Contains(f.Project)); }
         if (f.ThreadIds is { Count: > 0 } ids) { sb.Append(" AND t.id IN @ids"); p.Add("ids", ids.ToArray()); }
         return (sb.ToString(), p);
     }

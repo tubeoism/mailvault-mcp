@@ -130,10 +130,10 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
             where.Add("(t.subject LIKE @like OR t.client_name LIKE @like OR t.project_name LIKE @like OR t.internal_topic LIKE @like OR t.problem_context LIKE @like)");
             p.Add("like", "%" + text.Trim() + "%");
         }
-        if (!string.IsNullOrWhiteSpace(client)) { where.Add("t.client_name LIKE @client"); p.Add("client", "%" + client.Trim() + "%"); }
-        if (!string.IsNullOrWhiteSpace(project)) { where.Add("t.project_name LIKE @project"); p.Add("project", "%" + project.Trim() + "%"); }
-        if (ParseDate(from) is { } f) { where.Add("t.last_sent_utc >= @from"); p.Add("from", f); }
-        if (ParseDate(to) is { } tt) { where.Add("t.first_sent_utc < @to"); p.Add("to", tt.AddDays(1)); }
+        if (!string.IsNullOrWhiteSpace(client)) { where.Add("t.client_name LIKE @client ESCAPE '!'"); p.Add("client", SqlText.Contains(client)); }
+        if (!string.IsNullOrWhiteSpace(project)) { where.Add("t.project_name LIKE @project ESCAPE '!'"); p.Add("project", SqlText.Contains(project)); }
+        if (MailVault.Core.Search.Period.Start(from) is { } f) { where.Add("t.last_sent_utc >= @from"); p.Add("from", f); }
+        if (MailVault.Core.Search.Period.LastDay(to) is { } tt) { where.Add("t.first_sent_utc < @to"); p.Add("to", tt.AddDays(1)); }
         if (manual is { } m) where.Add(m ? "t.class_override_group IS NOT NULL" : "t.class_override_group IS NULL");
         if (!string.IsNullOrWhiteSpace(domain))
         {
@@ -209,7 +209,7 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
         var search = new MailVault.Core.Search.SearchService(repo);
         if (!string.IsNullOrWhiteSpace(text) && search.IndexComplete)
         {
-            var filters = new MailVault.Core.Search.SearchFilters(From: ParseDate(from), To: ParseDate(to), Sender: sender, Domain: domain,
+            var filters = new MailVault.Core.Search.SearchFilters(From: MailVault.Core.Search.Period.Start(from), To: MailVault.Core.Search.Period.LastDay(to), Sender: sender, Domain: domain,
                 IncludeCold: true, Recipient: recipient);
             var page = search.SearchEmails(text, filters, MailVault.Core.Search.SearchSort.Newest, limit, offset);
             return new Page<EmailHit>(page.Total, page.Offset, page.Items.Select(h => new EmailHit(h.EmailId, h.ThreadId, h.Sent, h.From, h.Subject,
@@ -230,8 +230,8 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
             where.Add("(e.sender_address LIKE @d OR e.to_list LIKE @d OR e.cc_list LIKE @d)");
             p.Add("d", "%" + domain.Trim().TrimStart('@') + "%");
         }
-        if (ParseDate(from) is { } f) { where.Add("e.sent_utc >= @from"); p.Add("from", f); }
-        if (ParseDate(to) is { } tt) { where.Add("e.sent_utc < @to"); p.Add("to", tt.AddDays(1)); }
+        if (MailVault.Core.Search.Period.Start(from) is { } f) { where.Add("e.sent_utc >= @from"); p.Add("from", f); }
+        if (MailVault.Core.Search.Period.LastDay(to) is { } tt) { where.Add("e.sent_utc < @to"); p.Add("to", tt.AddDays(1)); }
         var filter = "WHERE " + string.Join(" AND ", where);
         p.Add("limit", Math.Clamp(limit, 1, MaxPage));
         p.Add("offset", Math.Max(0, offset));
@@ -335,8 +335,8 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
             try { _ = new Regex(p.Pattern, RegexOptions.None, TimeSpan.FromMilliseconds(250)); }
             catch (ArgumentException ex) { throw new ArgumentException("Invalid regex: " + ex.Message); }
         }
-        if (input.Start is not null) p.StartUtc = input.Start.Length == 0 ? null : ParseDate(input.Start) ?? throw new ArgumentException("start must be yyyy-MM-dd.");
-        if (input.End is not null) p.EndUtc = input.End.Length == 0 ? null : ParseDate(input.End) ?? throw new ArgumentException("end must be yyyy-MM-dd.");
+        if (input.Start is not null) p.StartUtc = input.Start.Length == 0 ? null : MailVault.Core.Search.Period.Start(input.Start);
+        if (input.End is not null) p.EndUtc = input.End.Length == 0 ? null : MailVault.Core.Search.Period.Start(input.End);
         if (input.Note is not null) p.Note = input.Note.Length == 0 ? null : input.Note;
         if (p.EffectiveKind == ProjectKind.Recurring && string.IsNullOrWhiteSpace(p.ClientName))
             throw new ArgumentException("A recurring project needs its client.");
@@ -785,9 +785,4 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
         _ => throw new ArgumentException("group must be CLIENT, PROJECT, INTERNAL or UNCLASSIFIED."),
     };
 
-    internal static DateTime? ParseDate(string? s) =>
-        string.IsNullOrWhiteSpace(s) ? null
-        : DateTime.TryParseExact(s.Trim(), ["yyyy-MM-dd", "yyyy-MM", "yyyy"], CultureInfo.InvariantCulture,
-            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var d)
-            ? DateTime.SpecifyKind(d, DateTimeKind.Utc) : null;
 }
