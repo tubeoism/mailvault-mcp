@@ -159,7 +159,8 @@ public sealed class IngestionPipeline(Repository repo, Workspace workspace, IMai
     private Evidence.EmlFingerprint? WriteEml(SourceEnvelope env, string relativePath, string sourceName)
     {
         var full = workspace.Resolve(relativePath);
-        var tmp = full + ".tmp";
+        // unique per write: two sources read in parallel can store the same (content-addressed) email at the same time
+        var tmp = $"{full}.{Guid.NewGuid():N}.tmp";
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(full)!);

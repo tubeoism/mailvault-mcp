@@ -21,6 +21,8 @@ public sealed class JobInfo
     public object? Result { get; internal set; }
     public string? Error { get; internal set; }
     internal CancellationTokenSource Cts { get; } = new();
+    /// <summary>Set when the job ends: waiters wake at once instead of polling.</summary>
+    internal ManualResetEventSlim Finished { get; } = new();
 }
 
 /// <summary>
@@ -76,6 +78,7 @@ public sealed class JobManager(Workspace workspace)
             {
                 job.FinishedUtc = DateTime.UtcNow;
                 lck.Dispose();
+                job.Finished.Set();
                 if (File.Exists(workspace.DatabasePath)) new Data.StateDatabase(workspace.DatabasePath).CheckpointPassive();
             }
         });
@@ -89,23 +92,23 @@ public sealed class JobManager(Workspace workspace)
     public bool Cancel(string id)
     {
         if (!_jobs.TryGetValue(id, out var j) || j.Status != JobStatus.Running) return false;
-        j.Cts.Cancel();
+        try { j.Cts.Cancel(); } catch (ObjectDisposedException) { return false; }
         return true;
     }
 
     /// <summary>Blocks until the job ends or <paramref name="timeout"/> passes (tests, the CLI and get_job waitSeconds).</summary>
     public JobInfo Wait(string id, TimeSpan timeout, CancellationToken ct = default)
     {
-        var until = DateTime.UtcNow + timeout;
-        while (Get(id) is { Status: JobStatus.Running } && DateTime.UtcNow < until && !ct.IsCancellationRequested)
-            ct.WaitHandle.WaitOne(100);
-        return Get(id)!;
+        var job = Get(id) ?? throw new ArgumentException($"Job {id} not found.");
+        if (job.Status == JobStatus.Running)
+            WaitHandle.WaitAny([job.Finished.WaitHandle, ct.WaitHandle], timeout);
+        return job;
     }
 
     private void Trim()
     {
         foreach (var old in _jobs.Values.Where(j => j.Status != JobStatus.Running).OrderByDescending(j => j.StartedUtc).Skip(History))
-            _jobs.TryRemove(old.Id, out _);
+            if (_jobs.TryRemove(old.Id, out var gone)) { gone.Cts.Dispose(); gone.Finished.Dispose(); }
     }
 
     /// <summary>IProgress that reports synchronously (Progress&lt;T&gt; posts to a sync context the MCP host does not have).</summary>
