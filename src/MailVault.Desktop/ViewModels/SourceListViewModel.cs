@@ -47,7 +47,6 @@ public sealed partial class SourceListViewModel : ObservableObject
         _state = state;
         _ui = ui;
         state.WorkspaceChanged += Reload;
-        Reload();
     }
 
     /// <summary>What the folders hold: the files of each entry and their sizes, found in one walk off the UI thread.</summary>

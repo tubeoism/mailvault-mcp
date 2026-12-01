@@ -22,7 +22,6 @@ public sealed partial class IngestViewModel : ObservableObject
     private CancellationTokenSource? _cts;
     private readonly PauseToken _pause = new();
     private readonly BackgroundLoader _loader = new();
-    private readonly BackgroundLoader _estimate = new();
 
     public ObservableCollection<SourceInfo> Sources { get; } = [];
     /// <summary>The totals row under the per-file results.</summary>
@@ -46,8 +45,6 @@ public sealed partial class IngestViewModel : ObservableObject
     [ObservableProperty] public partial bool ProgressIndeterminate { get; set; }
     [ObservableProperty] public partial string ProgressText { get; set; } = Loc.T("Ingest.Ready");
     [ObservableProperty] public partial PipelineStats Stats { get; set; } = new();
-    [ObservableProperty] public partial string EstimateText { get; set; } = "";
-    [ObservableProperty] public partial GroupFilterOption SelectedGroupFilter { get; set; } = GroupFilterOptions[0];
 
     public string PauseLabel => Loc.T(IsPaused ? "Ingest.Resume" : "Ingest.Pause");
     public MaterialDesignThemes.Wpf.PackIconKind PauseIcon => IsPaused ? MaterialDesignThemes.Wpf.PackIconKind.Play : MaterialDesignThemes.Wpf.PackIconKind.Pause;
@@ -60,11 +57,13 @@ public sealed partial class IngestViewModel : ObservableObject
         state.WorkspaceChanged += Refresh;
     }
 
-    partial void OnSelectedGroupFilterChanged(GroupFilterOption value) => UpdateEstimate();
-
-    /// <summary>Reloads sources and statistics in the background, then the AI estimate.</summary>
+    /// <summary>Reloads the source list, sources and statistics in the background.</summary>
     [RelayCommand]
-    public void Refresh() => _loader.Start("Ingest.Refresh", Load, Apply);
+    public void Refresh()
+    {
+        _sources.Reload();
+        _loader.Start("Ingest.Refresh", Load, Apply);
+    }
 
     public Task RefreshAsync() => _loader.RunAsync("Ingest.Refresh", Load, Apply);
 
@@ -82,16 +81,8 @@ public sealed partial class IngestViewModel : ObservableObject
         SourcesTotal = Loc.F("Ingest.Totals", l.Count, l.Sum(s => s.SizeGb), l.Sum(s => s.TotalItems), l.Sum(s => s.ProcessedItems),
             l.Sum(s => s.DuplicateItems), l.Sum(s => s.SkippedItems), l.Sum(s => s.ErrorItems), l.Count(s => s.Status == "done"));
         Stats = loaded.Stats;
-        UpdateEstimate();
     }
 
-    private void UpdateEstimate()
-    {
-        var group = SelectedGroupFilter?.Value;
-        var repo = _state.Repo;
-        _estimate.Start("Ingest.Estimate", () => new AnalysisService(repo).Estimate(group),
-            est => EstimateText = Loc.F("Ingest.EstimateMcp", est.Threads, est.Emails, est.InputTokens / 1000));
-    }
 
     private bool CanStart() => !IsBusy;
 

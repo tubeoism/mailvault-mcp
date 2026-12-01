@@ -215,7 +215,6 @@
     <sys:String x:Key="Ingest.Col.Duplicates">Trùng</sys:String>
     <sys:String x:Key="Ingest.Col.Errors">Lỗi</sys:String>
     <sys:String x:Key="Ingest.Col.Note">Ghi chú</sys:String>
-    <sys:String x:Key="Ingest.EstimateMcp">{0:N0} luồng ({1:N0} email) đang chờ AI phân tích · khoảng {2:N0} nghìn token.</sys:String>
     <sys:String x:Key="Stage.Ingest">Trích xuất</sys:String>
     <sys:String x:Key="Stage.Thread">Dựng luồng</sys:String>
     <sys:String x:Key="Stage.Classify">Phân nhóm</sys:String>
@@ -617,8 +616,8 @@
     <sys:String x:Key="Help.Start.Body" xml:space="preserve">Mail Vault MCP giúp bạn giữ lại email quan trọng từ file Outlook (.pst) và tìm lại chúng dễ dàng.&#10;&#10;Các bước:&#10;1. Nhập dữ liệu: chọn file .pst và quét vào kho.&#10;2. Phân nhóm: cho biết khách hàng, dự án.&#10;3. Kết nối AI (Cài đặt) để AI tóm tắt và chấm điểm.&#10;4. Duyệt thủ công những chỗ cần sửa.&#10;5. Xuất &amp; Dọn: lưu email cần giữ.&#10;&#10;Trang Tổng quan luôn cho biết việc cần làm tiếp theo. File .pst gốc không bao giờ bị thay đổi.</sys:String>
     <sys:String x:Key="Help.Overview.Title">Trang Tổng quan</sys:String>
     <sys:String x:Key="Help.Overview.Body" xml:space="preserve">Bốn ô trên cùng là bốn chặng: Thiết lập, Quét email, Phân nhóm, AI phân tích. Ô có viền xanh là chặng đang làm.&#10;&#10;Thẻ "Việc tiếp theo" chỉ một việc cần làm ngay; bấm "Làm ngay" để mở đúng chỗ.&#10;&#10;Các con số: số email (đã bỏ bản trùng), số luồng, số luồng AI đã phân tích, số email GIỮ và XÓA.&#10;&#10;Muốn xem mọi bước, mở "Xem tất cả các bước" ở cuối trang.</sys:String>
-    <sys:String x:Key="Help.Sources.Title">Nhập dữ liệu vào kho</sys:String>
-    <sys:String x:Key="Help.Sources.Body" xml:space="preserve">Thêm nguồn: bấm “Thêm thư mục…” (đọc cả thư mục con) hoặc “Thêm tệp…” để chọn từng file .pst/.ost, từ nhiều nơi khác nhau. Bỏ chọn một mục để tạm không quét; gỡ khỏi danh sách không xóa file.&#10;&#10;Khi quét, app: đọc từng email (chỉ đọc), bỏ bản trùng, ghép email thành luồng, rồi xếp nhóm theo quy tắc.&#10;&#10;Bạn có thể Tạm dừng hoặc Hủy; lần quét sau tiếp tục từ chỗ đã dừng. Nên đóng Outlook trước khi quét.&#10;&#10;"Phân nhóm lại" áp dụng quy tắc mới mà không phải quét lại. "Kiểm tra dữ liệu" đối chiếu file .pst với dữ liệu đã quét và xuất báo cáo Excel.</sys:String>
+    <sys:String x:Key="Help.Sources.Title">Nhập dữ liệu</sys:String>
+    <sys:String x:Key="Help.Sources.Body" xml:space="preserve">Thêm nguồn: bấm “Thêm thư mục…” (đọc cả thư mục con) hoặc “Thêm tệp…” để chọn từng tệp .pst, .ost hoặc .mbox, từ nhiều nơi khác nhau. Bỏ chọn một mục để tạm không quét; gỡ khỏi danh sách không xóa file.&#10;&#10;Khi quét, app: đọc từng email (chỉ đọc), bỏ bản trùng, ghép email thành luồng, rồi xếp nhóm theo quy tắc.&#10;&#10;Bạn có thể Tạm dừng hoặc Hủy; lần quét sau tiếp tục từ chỗ đã dừng. Nên đóng Outlook trước khi quét.&#10;&#10;"Phân nhóm lại" áp dụng quy tắc mới mà không phải quét lại. "Kiểm tra dữ liệu" đối chiếu file .pst với dữ liệu đã quét và xuất báo cáo Excel.</sys:String>
     <sys:String x:Key="Help.Rules.Title">Phân nhóm</sys:String>
     <sys:String x:Key="Help.Rules.Body" xml:space="preserve">Mỗi luồng được xếp vào một nhóm:&#10;• Khách hàng: có người của khách hàng tham gia.&#10;• Dự án: thuộc một dự án đơn lẻ (M&amp;A, DD…) hoặc dự án nội bộ.&#10;• Nội bộ: chỉ người trong công ty, xếp theo chủ đề.&#10;&#10;Cách làm nhanh: mở tab "Phát hiện tên miền", bấm "Quét danh sách", gắn nhãn cho các tên miền hay gặp, rồi bấm "Áp dụng nhãn".&#10;&#10;Sau khi lưu quy tắc, bấm "Phân nhóm lại" ở trang Nhập dữ liệu để áp dụng.</sys:String>
     <sys:String x:Key="Help.ManualGroup.Title">Nhóm gán tay</sys:String>
