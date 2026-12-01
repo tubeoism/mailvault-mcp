@@ -208,10 +208,18 @@ public partial class App : Application
         base.OnExit(e);
     }
 
+    /// <summary>Writes an exception to the workspace log (logs\app_*.log); never throws.</summary>
+    internal static void LogError(string scope, Exception ex)
+    {
+        try { Services?.GetService<AppState>()?.Workspace.Log(scope, ex.ToString()); } catch (Exception) { }
+    }
+
     private void OnUnhandled(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
-        try { Services?.GetService<AppState>()?.Workspace.Log("app", e.Exception.ToString()); } catch (Exception) { }
-        MessageBox.Show(e.Exception.Message, Loc.T("App.ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
+        LogError("app", e.Exception);
+        // Reflection/dispatcher wrappers ("Exception has been thrown by the target of an invocation") hide the real cause.
+        var cause = e.Exception is System.Reflection.TargetInvocationException or AggregateException ? e.Exception.GetBaseException() : e.Exception;
+        MessageBox.Show(Loc.F("App.ErrorBody", cause.Message), Loc.T("App.ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
         e.Handled = true;
     }
 }

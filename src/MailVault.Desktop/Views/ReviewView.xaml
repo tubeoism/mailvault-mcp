@@ -90,7 +90,7 @@
                                     </StackPanel>
                                     <Border Grid.Column="1" Width="26" Height="26" CornerRadius="13" Margin="8,0,0,0" VerticalAlignment="Center"
                                             Background="{Binding MaxScore, Converter={StaticResource ScoreBrush}}" ToolTip="{DynamicResource Review.ScoreTooltip}">
-                                        <TextBlock Text="{Binding MaxScore, TargetNullValue=–}" Foreground="{StaticResource ScoreForeground}" FontSize="12" FontWeight="Bold"
+                                        <TextBlock Text="{Binding MaxScore, TargetNullValue=–}" Foreground="{DynamicResource App.Brush.Score.Foreground}" FontSize="12" FontWeight="Bold"
                                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Border>
                                 </Grid>
@@ -262,7 +262,7 @@
                                             </Grid.ColumnDefinitions>
                                             <Border Width="36" Height="36" CornerRadius="18" VerticalAlignment="Top"
                                                     Background="{Binding ScoreValue, Converter={StaticResource ScoreBrush}}" ToolTip="{DynamicResource Review.ScoreTooltip}">
-                                                <TextBlock Text="{Binding Score}" Foreground="{StaticResource ScoreForeground}" FontWeight="Bold" FontSize="15"
+                                                <TextBlock Text="{Binding Score}" Foreground="{DynamicResource App.Brush.Score.Foreground}" FontWeight="Bold" FontSize="15"
                                                            HorizontalAlignment="Center" VerticalAlignment="Center" />
                                             </Border>
                                             <StackPanel Grid.Column="1" Margin="12,0">

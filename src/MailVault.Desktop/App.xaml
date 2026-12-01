@@ -19,7 +19,6 @@
             <conv:InverseBoolToVisibilityConverter x:Key="InvBoolToVis" />
             <conv:InverseBoolConverter x:Key="InvBool" />
             <conv:ScoreToBrushConverter x:Key="ScoreBrush" />
-            <x:Static x:Key="ScoreForeground" Member="services:ScoreBrushes.Foreground" />
             <conv:GroupToTextConverter x:Key="GroupText" />
             <conv:NullOrEmptyToVisibilityConverter x:Key="EmptyToVis" />
             <conv:ZeroToVisibilityConverter x:Key="ZeroToVis" />
