@@ -57,7 +57,7 @@ public sealed class AgentBridge(Repository repo, Func<string>? channel = null)
           [{"EmailId": 123, "RetentionScore": 1-5, "Disposition": "KEEP|DELETE", "Rationale": "..."}]}
         Include every EmailId listed in the thread's EmailIds (for an INCREMENTAL UPDATE these are only the new emails;
         the earlier ones are already scored). If you cannot finish a thread, call release_threads for it.
-        """ + (CombineInsights ? Knowledge.InsightService.CombinedInstructions(new Knowledge.ServiceLineService(repo).Names(),
+        """ + Environment.NewLine + Text.UntrustedText.Notice + Environment.NewLine + (CombineInsights ? Knowledge.InsightService.CombinedInstructions(new Knowledge.ServiceLineService(repo).Names(),
             Setup.WorkspaceSettings.Get(repo, Setup.WorkspaceSettings.Language)) : "");
 
     /// <summary>Scoring also asks for the thread insight (setting ai.combine_insights): one read of a kept thread instead of two.</summary>
