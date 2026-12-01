@@ -151,46 +151,6 @@
                     </materialDesign:Card>
                 </WrapPanel>
 
-                <!-- Every step, folded away -->
-                <Expander Header="{DynamicResource Overview.AllSteps}" Margin="8,8,8,0" Background="Transparent"
-                          materialDesign:ExpanderAssist.HorizontalHeaderPadding="8,8">
-                    <ItemsControl ItemsSource="{Binding Stages}" Margin="8,0,8,8">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <StackPanel Margin="0,8,0,4">
-                                    <TextBlock Style="{StaticResource KpiLabel}">
-                                        <Run Text="{Binding Number, Mode=OneWay}" /><Run Text=". " /><Run Text="{Binding Title, Mode=OneWay}" />
-                                    </TextBlock>
-                                    <ItemsControl ItemsSource="{Binding Steps}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource MaterialDesign.Brush.Separator.Background}" Padding="0,8">
-                                                    <DockPanel>
-                                                        <Grid DockPanel.Dock="Left" Width="22" Height="22" Margin="0,0,12,0" VerticalAlignment="Center">
-                                                            <materialDesign:PackIcon Kind="CheckCircle" Width="22" Height="22" Foreground="{DynamicResource App.Brush.Success}"
-                                                                                     Visibility="{Binding IsDone, Converter={StaticResource BoolToVis}}" />
-                                                            <materialDesign:PackIcon Kind="AlertCircle" Width="22" Height="22" Foreground="{DynamicResource App.Brush.Warning}"
-                                                                                     Visibility="{Binding IsAttention, Converter={StaticResource BoolToVis}}" />
-                                                            <materialDesign:PackIcon Kind="CircleOutline" Width="22" Height="22" Foreground="{DynamicResource MaterialDesign.Brush.ForegroundLight}"
-                                                                                     Visibility="{Binding IsPending, Converter={StaticResource BoolToVis}}" />
-                                                        </Grid>
-                                                        <Button DockPanel.Dock="Right" Style="{StaticResource TextButton}" Margin="8,0,0,0" Content="{DynamicResource Setup.Open}"
-                                                                Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
-                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding StateText}" Style="{StaticResource Hint}" Margin="8,0" VerticalAlignment="Center" />
-                                                        <StackPanel VerticalAlignment="Center">
-                                                            <TextBlock Text="{Binding Title}" FontWeight="Medium" />
-                                                            <TextBlock Text="{Binding Description}" Style="{StaticResource Hint}" Margin="0" />
-                                                        </StackPanel>
-                                                    </DockPanel>
-                                                </Border>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </StackPanel>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </Expander>
             </StackPanel>
         </ScrollViewer>
     </DockPanel>

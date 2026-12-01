@@ -550,13 +550,11 @@
     <sys:String x:Key="Overview.GoExport">Xuất &amp; Dọn</sys:String>
     <sys:String x:Key="Overview.AiPending">{0:N0} đang chờ</sys:String>
     <sys:String x:Key="Overview.HowToAnalyse">Cách phân tích</sys:String>
-    <sys:String x:Key="Overview.AllSteps">Xem tất cả các bước</sys:String>
     <sys:String x:Key="Stage.Setup">Thiết lập</sys:String>
     <sys:String x:Key="Stage.Scan">Quét email</sys:String>
     <sys:String x:Key="Stage.Group">Phân nhóm</sys:String>
     <sys:String x:Key="Stage.Ai">AI phân tích</sys:String>
     <sys:String x:Key="Stage.Progress">{0}/{1} bước</sys:String>
-    <sys:String x:Key="Setup.Open">Mở</sys:String>
     <sys:String x:Key="Setup.Skip">Bỏ qua</sys:String>
     <sys:String x:Key="Settings.Title">Cài đặt</sys:String>
     <sys:String x:Key="Settings.Subtitle">Mọi thiết lập của app ở một chỗ.</sys:String>
@@ -609,7 +607,7 @@
     <sys:String x:Key="Help.Start.Title">Bắt đầu thế nào</sys:String>
     <sys:String x:Key="Help.Start.Body" xml:space="preserve">Mail Vault MCP giúp bạn giữ lại email quan trọng từ file Outlook (.pst) và tìm lại chúng dễ dàng.&#10;&#10;Các bước:&#10;1. Nhập dữ liệu: chọn file .pst và quét vào kho.&#10;2. Phân nhóm: cho biết khách hàng, dự án.&#10;3. Kết nối AI (Cài đặt) để AI tóm tắt và chấm điểm.&#10;4. Duyệt thủ công những chỗ cần sửa.&#10;5. Xuất &amp; Dọn: lưu email cần giữ.&#10;&#10;Trang Tổng quan luôn cho biết việc cần làm tiếp theo. File .pst gốc không bao giờ bị thay đổi.</sys:String>
     <sys:String x:Key="Help.Overview.Title">Trang Tổng quan</sys:String>
-    <sys:String x:Key="Help.Overview.Body" xml:space="preserve">Bốn ô trên cùng là bốn chặng: Thiết lập, Quét email, Phân nhóm, AI phân tích. Ô có viền xanh là chặng đang làm.&#10;&#10;Thẻ "Việc tiếp theo" chỉ một việc cần làm ngay; bấm "Làm ngay" để mở đúng chỗ.&#10;&#10;Các con số: số email (đã bỏ bản trùng), số luồng, số luồng AI đã phân tích, số email GIỮ và XÓA.&#10;&#10;Muốn xem mọi bước, mở "Xem tất cả các bước" ở cuối trang.</sys:String>
+    <sys:String x:Key="Help.Overview.Body" xml:space="preserve">Bốn ô trên cùng là bốn chặng: Thiết lập, Quét email, Phân nhóm, AI phân tích. Ô có viền xanh là chặng đang làm.&#10;&#10;Thẻ "Việc tiếp theo" chỉ một việc cần làm ngay; bấm "Làm ngay" để mở đúng chỗ.&#10;&#10;Các con số: số email (đã bỏ bản trùng), số luồng, số luồng AI đã phân tích, số email GIỮ và XÓA.</sys:String>
     <sys:String x:Key="Help.Sources.Title">Nhập dữ liệu</sys:String>
     <sys:String x:Key="Help.Sources.Body" xml:space="preserve">Thêm nguồn: bấm “Thêm thư mục…” (đọc cả thư mục con) hoặc “Thêm tệp…” để chọn từng tệp .pst, .ost hoặc .mbox, từ nhiều nơi khác nhau. Bỏ chọn một mục để tạm không quét; gỡ khỏi danh sách không xóa file.&#10;&#10;Khi quét, app: đọc từng email (chỉ đọc), bỏ bản trùng, ghép email thành luồng, rồi xếp nhóm theo quy tắc.&#10;&#10;Bạn có thể Tạm dừng hoặc Hủy; lần quét sau tiếp tục từ chỗ đã dừng. Nên đóng Outlook trước khi quét.&#10;&#10;"Phân nhóm lại" áp dụng quy tắc mới mà không phải quét lại. "Kiểm tra dữ liệu" đối chiếu file .pst với dữ liệu đã quét và xuất báo cáo Excel.</sys:String>
     <sys:String x:Key="Help.Rules.Title">Phân nhóm</sys:String>
