@@ -408,8 +408,31 @@ public sealed class Repository
     /// non-email items and read errors. Items read successfully resolve their earlier issues.
     /// </summary>
     public BatchResult IngestBatch(long sourceId, string folderPath, IReadOnlyList<IngestItem> items,
-        IReadOnlyList<SkippedItem>? skipped = null, IReadOnlyList<FailedItem>? errors = null) =>
-        SqliteBusy.Retry(() => IngestBatchCore(sourceId, folderPath, items, skipped ?? [], errors ?? []));
+        IReadOnlyList<SkippedItem>? skipped = null, IReadOnlyList<FailedItem>? errors = null)
+    {
+        var written = WriteEmlsAhead(items);
+        return SqliteBusy.Retry(() => IngestBatchCore(sourceId, folderPath, items, skipped ?? [], errors ?? [], written));
+    }
+
+    /// <summary>
+    /// Writes the .eml of every item that will need one (new email, or a stored email whose .eml is missing) BEFORE the
+    /// write transaction: building the MIME, reading PST attachments and flushing files no longer happens while the database
+    /// write lock is held, so the desktop app and the AI assistant are not kept waiting. Files are content-addressed
+    /// (path from the hash), so writing one that another process stores meanwhile, or a batch that is retried, is harmless.
+    /// </summary>
+    private Dictionary<IngestItem, Evidence.EmlFingerprint?> WriteEmlsAhead(IReadOnlyList<IngestItem> items)
+    {
+        var written = new Dictionary<IngestItem, Evidence.EmlFingerprint?>(ReferenceEqualityComparer.Instance);
+        using var c = Db.Open();
+        foreach (var it in items)
+        {
+            if (it.WriteEml is null) continue;
+            var existing = FindDuplicate(c, null, it.Email);
+            var needed = existing is null || (existing.Purged == 0 && existing.EmlPath is null);
+            if (needed && it.Email.EmlPath is { } path) written[it] = it.WriteEml(path);
+        }
+        return written;
+    }
 
     private sealed class ExistingEmail
     {
@@ -423,7 +446,7 @@ public sealed class Repository
     /// The existing email with the same content hash. Same sender, second, subject and body but different attachments
     /// (e.g. sent twice with another file) is a different email: it is stored under a variant hash instead of being merged.
     /// </summary>
-    private static ExistingEmail? FindDuplicate(IDbConnection c, IDbTransaction tx, EmailRecord e)
+    private static ExistingEmail? FindDuplicate(IDbConnection c, IDbTransaction? tx, EmailRecord e)
     {
         const string sql = "SELECT id, eml_path, purged, attachment_names FROM emails WHERE content_hash=@h";
         var existing = c.QuerySingleOrDefault<ExistingEmail>(sql, new { h = e.ContentHash }, tx);
@@ -435,8 +458,10 @@ public sealed class Repository
     }
 
     private BatchResult IngestBatchCore(long sourceId, string folderPath, IReadOnlyList<IngestItem> items,
-        IReadOnlyList<SkippedItem> skipped, IReadOnlyList<FailedItem> errors)
+        IReadOnlyList<SkippedItem> skipped, IReadOnlyList<FailedItem> errors, Dictionary<IngestItem, Evidence.EmlFingerprint?> written)
     {
+        // written ahead; only an item whose state changed since (another process stored it) is written here
+        Evidence.EmlFingerprint? Eml(IngestItem it, string path) => written.TryGetValue(it, out var fp) ? fp : it.WriteEml!(path);
         using var c = Db.Open();
         using var tx = c.BeginTransaction();
         var now = DateTime.UtcNow;
@@ -453,7 +478,7 @@ public sealed class Repository
                 // Heal a missing .eml (an earlier write failed) from this copy. Purged emails stay purged.
                 if (existing.Purged == 0 && existing.EmlPath is null && it.WriteEml is not null && e.EmlPath is not null)
                 {
-                    var fp = it.WriteEml(e.EmlPath);
+                    var fp = Eml(it, e.EmlPath);
                     emlOk = fp is not null;
                     if (fp is not null)
                         c.Execute("UPDATE emails SET eml_path=@p, eml_sha256=@Sha256, eml_size=@Size, eml_hashed_utc=@now WHERE id=@id",
@@ -474,7 +499,7 @@ public sealed class Repository
                 added++;
                 if (it.WriteEml is not null && e.EmlPath is not null)
                 {
-                    var fp = it.WriteEml(e.EmlPath);
+                    var fp = Eml(it, e.EmlPath);
                     emlOk = fp is not null;
                     if (fp is null) c.Execute("UPDATE emails SET eml_path=NULL WHERE id=@id", new { id }, tx);
                     else c.Execute("UPDATE emails SET eml_sha256=@Sha256, eml_size=@Size, eml_hashed_utc=@now WHERE id=@id",
