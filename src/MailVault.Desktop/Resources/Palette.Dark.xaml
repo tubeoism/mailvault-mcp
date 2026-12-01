@@ -20,16 +20,11 @@
     <SolidColorBrush x:Key="MaterialDesign.Brush.Secondary.Light.Foreground" Color="#CDE5FF" />
     <SolidColorBrush x:Key="MaterialDesign.Brush.Secondary.Dark" Color="#6FB6F2" />
     <SolidColorBrush x:Key="MaterialDesign.Brush.Secondary.Dark.Foreground" Color="#002640" />
-    <SolidColorBrush x:Key="App.Brush.Nav" Color="#191C20" />
-    <SolidColorBrush x:Key="App.Brush.NavSelected" Color="#0842A0" />
-    <SolidColorBrush x:Key="App.Brush.NavSelected.Foreground" Color="#D3E3FD" />
     <SolidColorBrush x:Key="App.Brush.Success" Color="#6DD58C" />
     <SolidColorBrush x:Key="App.Brush.Warning" Color="#FFB95C" />
     <SolidColorBrush x:Key="App.Brush.Danger" Color="#F2B8B5" />
     <SolidColorBrush x:Key="App.Brush.SuccessContainer" Color="#0F5223" />
     <SolidColorBrush x:Key="App.Brush.SuccessContainer.Foreground" Color="#C4EED0" />
-    <SolidColorBrush x:Key="App.Brush.WarningContainer" Color="#693C00" />
-    <SolidColorBrush x:Key="App.Brush.WarningContainer.Foreground" Color="#FFDDB8" />
     <SolidColorBrush x:Key="App.Brush.DangerContainer" Color="#8C1D18" />
     <SolidColorBrush x:Key="App.Brush.DangerContainer.Foreground" Color="#F9DEDC" />
     <SolidColorBrush x:Key="App.Brush.InfoContainer" Color="#0842A0" />
