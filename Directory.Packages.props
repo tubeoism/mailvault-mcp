@@ -23,7 +23,6 @@
     <!-- App -->
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageVersion Include="MaterialDesignThemes" Version="5.4.0" />
-    <PackageVersion Include="H.NotifyIcon.Wpf" Version="2.4.1" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.15" />
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
     <!-- PDFsharp 6.2 asks for 8.0; pinned so the desktop app and the CLI ship the same DLL (Merge-Publish.ps1) -->

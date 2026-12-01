@@ -8,15 +8,6 @@
         "resolved": "8.4.2",
         "contentHash": "WadCzGEc2U+3e20avRLng4qNtt4zoOGWrdUISqJWrHe3/FSnrYjuM5Sb4yQb09LhkBXrrI4Zt3dLKgRMbItsrg=="
       },
-      "H.NotifyIcon.Wpf": {
-        "type": "Direct",
-        "requested": "[2.4.1, )",
-        "resolved": "2.4.1",
-        "contentHash": "aDfDSHCCOWgQoIvAApiog/MhriXibacqANQm+b5GaRCgRg92u5J2QcoW2C+wIblgxhtGx3o32/DCKWRR5C/KLw==",
-        "dependencies": {
-          "H.NotifyIcon": "2.4.1"
-        }
-      },
       "MaterialDesignThemes": {
         "type": "Direct",
         "requested": "[5.4.0, )",
@@ -55,19 +46,6 @@
         "type": "Transitive",
         "resolved": "1.1.0",
         "contentHash": "R3BVHPs9O+RkExbZYTGT0+9HLbi8ZrNij1Yziyw6znd3J7P3uoIR07uwTLGOogtz1p6+0sna66eBoXu7tBiVQA=="
-      },
-      "H.GeneratedIcons.System.Drawing": {
-        "type": "Transitive",
-        "resolved": "2.4.1",
-        "contentHash": "gjYhuwHQzISqKhcNYaRdDhzKCoqLZii+6TTHP0MQf4Q9+H6z4f4A5Xu/j8B8XpFPQ1grCMlQYREvNyNJT9Q/Bg=="
-      },
-      "H.NotifyIcon": {
-        "type": "Transitive",
-        "resolved": "2.4.1",
-        "contentHash": "nNPgNzo5UHcWYpVLO3AsRlH8fKE9shBA7/WLpZrFZUFbzpKGcLnz15Kmg0pQ851aboAfm3YuHjYFsYQges/pyw==",
-        "dependencies": {
-          "H.GeneratedIcons.System.Drawing": "2.4.1"
-        }
       },
       "MaterialDesignColors": {
         "type": "Transitive",
@@ -192,7 +170,7 @@
         "type": "Project",
         "dependencies": {
           "AngleSharp": "[1.11.0, )",
-          "MailVault.Core": "[0.8.0, )",
+          "MailVault.Core": "[0.9.0, )",
           "MimeKit": "[4.18.2, )"
         }
       },

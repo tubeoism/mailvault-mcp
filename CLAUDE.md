@@ -71,7 +71,7 @@ docs/design/              Thiết kế "Email Knowledge Vault" (lộ trình GĐ0
   - Bộ cài (`installer/MailVault.iss`) gỡ sản phẩm cũ "Mail Vault CLI" (AppId `{7C4E2B8A-…}`) trước khi cài; không xóa dữ liệu người dùng.
     Gỡ cài đặt xóa mục Run "Mail Vault MCP" (chạy cùng Windows do app ghi ở HKCU, `StartupRegistration`).
   - Desktop chạy một bản mỗi người dùng (`SingleInstance`; mở lần hai thì gọi cửa sổ cũ lên). `--minimized` mở ẩn ở khay;
-    `AppSettings.MinimizeToTray` khiến đóng/thu nhỏ chỉ ẩn xuống khay (`TrayIcon`, H.NotifyIcon.Wpf). `App.Restart` nhả mutex trước.
+    `AppSettings.MinimizeToTray` khiến đóng/thu nhỏ chỉ ẩn xuống khay (`TrayIcon`, Windows Forms NotifyIcon có sẵn trong .NET). `App.Restart` nhả mutex trước.
   - Nguồn đọc được: `.pst`, `.ost` (XstReader) và `.mbox` (`MboxMailSource`, MimeKit; khóa item = byte offset dòng "From ",
     cả file là một thư mục). Dùng `MailSourceFactory` (không dùng thẳng `PstMailSourceFactory`). Xuất: thư mục `.eml`, `.pst`,
     `.mbox` (mboxrd, `MboxExportService`) — cùng bộ lọc GIỮ.

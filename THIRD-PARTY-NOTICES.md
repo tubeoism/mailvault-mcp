@@ -29,4 +29,4 @@ https://huggingface.co/intfloat/multilingual-e5-small by Liang Wang et al., MIT 
 PstBuilder (MIT, PST writer — https://github.com/ml-ls/PST-Builder), MaterialDesignThemes / MaterialDesignInXamlToolkit (MIT),
 MimeKit (MIT), AngleSharp (MIT), ClosedXML (MIT), DocumentFormat.OpenXml (MIT), PdfPig (Apache-2.0), Markdig (BSD-2-Clause), PDFsharp / MigraDoc 6.2 (MIT), Microsoft.ML.OnnxRuntime (MIT), Dapper (Apache-2.0), Microsoft.Data.Sqlite (MIT),
 Microsoft.Extensions.* (MIT), ModelContextProtocol (MIT),
-CommunityToolkit.Mvvm (MIT), H.NotifyIcon.Wpf (MIT), xUnit (Apache-2.0).
+CommunityToolkit.Mvvm (MIT), xUnit (Apache-2.0).
