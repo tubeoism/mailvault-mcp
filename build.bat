@@ -85,6 +85,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "installer\Merge-Publish.ps1
 rmdir /s /q "%PUBLISH%\cli-staging"
 rem Search by meaning: the embedding model ships with the app (downloaded once at build time, pinned + SHA-256 checked).
 powershell -NoProfile -ExecutionPolicy Bypass -File "installer\Get-Model.ps1" -Destination "%PUBLISH%\app\models\multilingual-e5-small" -Cache "%ROOT%.cache\models\multilingual-e5-small" || goto :fail
+rem Code signing, only when a certificate is configured (see installer\Sign-Files.ps1); an unsigned build still works.
+powershell -NoProfile -ExecutionPolicy Bypass -File "installer\Sign-Files.ps1" -Files "%PUBLISH%\app\mailvault.exe","%PUBLISH%\app\mailvault-mcp.exe","%PUBLISH%\app\mailvault.dll","%PUBLISH%\app\mailvault-mcp.dll","%PUBLISH%\app\MailVault.Core.dll","%PUBLISH%\app\MailVault.Ingestion.dll" || goto :fail
 echo     %PUBLISH%\app\mailvault.exe
 echo     %PUBLISH%\app\mailvault-mcp.exe
 
@@ -122,6 +124,7 @@ if not defined ISCC_EXE (
 )
 echo     Using %ISCC_EXE%
 "%ISCC_EXE%" /Q /DMyAppVersion=%PKGVERSION% /DMyFileVersion=%FILEVERSION% /DPublishDir="%PUBLISH%" /DOutputDir="%ARTIFACTS%\installer" "installer\MailVault.iss" || goto :fail
+powershell -NoProfile -ExecutionPolicy Bypass -File "installer\Sign-Files.ps1" -Files "%ARTIFACTS%\installer\MailVault-MCP-Setup-%PKGVERSION%-x64.exe" || goto :fail
 echo     %ARTIFACTS%\installer\MailVault-MCP-Setup-%PKGVERSION%-x64.exe
 
 :done

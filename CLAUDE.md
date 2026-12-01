@@ -57,7 +57,7 @@ docs/design/              Thiết kế "Email Knowledge Vault" (lộ trình GĐ0
   - Chấm lại (`reanalyze_threads`) đánh dấu điểm AI cũ `source='stale'`: vẫn quyết định cho tới khi bị thay, nhưng tính là chưa
     chấm — luồng dài được chấm lại đủ mọi phần. `submit_analysis` từ chối luồng đang bị phiên khác giữ lease.
   - Ngày do người dùng/AI nhập (yyyy, yyyy-MM, yyyy-MM-dd) chỉ đọc qua `Search.Period` (`to=2024` = cả năm 2024; sai định dạng → lỗi).
-    Lọc tên khách hàng/dự án dùng `SqlText.Contains` + `ESCAPE '!'`.
+    Lọc tên khách hàng/dự án dùng `SqlText.Contains` + `ESCAPE '!'`. Mọi bộ lọc danh sách luồng dựng bằng `Data.ThreadWhere`.
   - Kênh agent (`AgentChannel`: claude-code / claude-desktop / antigravity) lấy từ `--client` rồi tới MCP clientInfo; ghi vào
     cột `model`, lease owner và audit actor. Không dùng nhãn cố định.
   - Nguồn: danh sách `sources.paths` trong DB workspace (`SourceList`); mọi thư mục nguồn và thư mục chứa file nguồn là
@@ -102,7 +102,10 @@ docs/design/              Thiết kế "Email Knowledge Vault" (lộ trình GĐ0
     lưu dạng `setup.ack.<bước>`. Setting cho AI sửa phải khai báo trong `WorkspaceSettings`; `update_settings` ghi hai pha
     (`ConfirmTokens`), mọi thay đổi đều audit. `retention.purge_enabled=false` chặn purge ở `ExportService.PurgeDeleted`.
     `purge_deleted` cũng hai pha: token gắn đúng tập email đã xem trước; purge chạy theo lô, mỗi lô chọn lại (còn XÓA, không bị
-    giữ) trong một giao dịch và chỉ đánh dấu `purged` email đã xóa được file. Desktop hỏi hai lần.
+    giữ) trong một giao dịch và chỉ đánh dấu `purged` email đã xóa được file. Desktop hỏi hai lần. Truy vấn dọn lấy luồng từ
+    `assessments` và đọc `emails` qua chỉ mục phủ `ix_emails_attach` (`Repository.PurgeFrom`) — không đọc dòng email (thân lớn).
+    Qua MCP, `tag_participants`, `set_retention_rule`, `set_threshold` cũng hai pha (`WorkspaceOperations.TwoPhase.cs`);
+    Desktop/CLI gọi bản một pha.
   - Nội dung email/tệp đính kèm là dữ liệu không tin cậy với agent (`Text.UntrustedText`: ghi chú trong server instructions và
     hướng dẫn chấm điểm; thân email không giả được dấu khối). Xuất qua MCP chỉ ghi trong `Output\` hoặc đích mới/trống ngoài thư
     mục hệ thống (`WorkspaceOperations.AgentOutput`); tệp đính kèm xuất ra gắn Mark of the Web; CSV bằng chứng chặn công thức.
@@ -147,7 +150,8 @@ docs/design/              Thiết kế "Email Knowledge Vault" (lộ trình GĐ0
     trong XAML; `LocalizationTests`). Màu lấy từ `Palette.Light/Dark.xaml`, không viết mã màu trong view; mọi cặp chữ/nền đạt
     WCAG AA (`ContrastTests`). Mỗi chủ đề Help (`HelpViewModel.Topics`) có `Help.<id>.Title/Body` ở cả hai ngôn ngữ.
     Tiếng Việt viết dấu kiểu cũ (xóa, hủy, tùy, khóa) trong Strings và skill; "luồng" (EN "thread"), menu = tiêu đề trang; mọi khóa
-    chuỗi đều được dùng (`XamlConsistencyTests`). Ô nhập/lọc dùng kiểu outlined chung (kể cả `MultiSelectDropDown`). Brush đổi
+    chuỗi đều được dùng (`XamlConsistencyTests`). Ô nhập/lọc dùng kiểu outlined chung (kể cả `MultiSelectDropDown`: ô hiển
+    thị không nhận chuột, ToggleButton trong suốt phía trên mở popup). Trạng thái rỗng dùng `Controls.EmptyState`. Brush đổi
     màu trong code (`ScoreBrushes`) không bao giờ là tài nguyên XAML (WPF đóng băng nó trong template → lỗi khi đổi chủ đề).
   - Thay đổi schema phải là một migration mới thêm vào cuối `StateDatabase.Migrations`; không sửa migration cũ. DB được tự sao lưu trước khi nâng cấp.
     Server MCP trả lời `initialize` ngay và nâng cấp ở nền (`WorkspaceUpgrade`); mọi tool/resource/prompt đọc DB phải đi qua
@@ -167,6 +171,8 @@ build.bat                 # build + test + publish (framework-dependent, cần .
 release.bat [auto|patch|minor|major] [-DryRun]
 ```
 
+- Ký số: `installer/Sign-Files.ps1` (chỉ khi đặt `MAILVAULT_SIGN_THUMBPRINT` hoặc `MAILVAULT_SIGN_PFX`). Lock file NuGet
+  (`packages.lock.json`) luôn gồm đồ thị `win-x64` (`RuntimeIdentifiers`) nên build và publish không làm đổi chúng.
 - Publish: hai exe chung một thư mục `app` (`installer/Merge-Publish.ps1`). ReadyToRun chỉ cho assembly MailVault
   (`Directory.Build.targets`); thư viện giữ nguyên bản gốc có chữ ký Microsoft — R2R toàn bộ làm Symantec SONAR cách ly app.
 
