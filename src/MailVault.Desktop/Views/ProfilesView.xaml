@@ -70,7 +70,7 @@
                                Visibility="{Binding HasSelection, Converter={StaticResource InvBoolToVis}}" />
                     <DockPanel Visibility="{Binding HasSelection, Converter={StaticResource BoolToVis}}">
                         <StackPanel DockPanel.Dock="Top">
-                            <TextBlock Text="{Binding Selected.Name}" FontSize="18" FontWeight="Medium" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding Selected.Name}" Style="{StaticResource ReaderTitle}" />
                             <TextBlock Text="{Binding Selected.Meta}" Style="{StaticResource Hint}" />
                             <WrapPanel Margin="0,8,0,8">
                                 <Button Style="{StaticResource PrimaryButton}" Command="{Binding CopyRequestCommand}" ToolTip="{DynamicResource Profiles.CopyRequestTip}">

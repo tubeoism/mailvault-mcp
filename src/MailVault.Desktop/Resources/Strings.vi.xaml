@@ -77,7 +77,6 @@
     <sys:String x:Key="Src.DataCard">Nguồn email</sys:String>
     <sys:String x:Key="Src.OutlookWarning">Đóng Outlook trước khi quét. Outlook đang mở có thể khóa hoặc tự ghi vào file .pst.</sys:String>
     <sys:String x:Key="Src.File">File</sys:String>
-    <sys:String x:Key="Src.Size">Dung lượng</sys:String>
     <sys:String x:Key="Src.Workspace">Thư mục làm việc</sys:String>
     <sys:String x:Key="Src.WorkspaceHelper">Nơi app lưu email đã trích ra, cơ sở dữ liệu và kết quả xuất.</sys:String>
     <sys:String x:Key="Src.PickWorkspace">Chọn thư mục làm việc</sys:String>
@@ -143,7 +142,6 @@
     <sys:String x:Key="Rules.ClientName">Tên khách hàng</sys:String>
     <sys:String x:Key="Rules.ProjectName">Tên dự án</sys:String>
     <sys:String x:Key="Rules.Pattern">Từ khóa hoặc regex</sys:String>
-    <sys:String x:Key="Rules.OnlyClient">Chỉ cho khách hàng</sys:String>
     <sys:String x:Key="Rules.Note">Ghi chú</sys:String>
     <sys:String x:Key="Rules.Topic">Chủ đề</sys:String>
     <sys:String x:Key="Rules.Keywords">Từ khóa nội dung</sys:String>
@@ -237,9 +235,6 @@
     <sys:String x:Key="Review.Threads">Luồng</sys:String>
     <sys:String x:Key="Review.ThreadCount">{0:N0} luồng</sys:String>
     <sys:String x:Key="Review.Truncated">Đang hiện {0:N0} luồng đầu tiên — hãy tìm hoặc lọc để thu hẹp.</sys:String>
-    <sys:String x:Key="Review.Col.Date">Ngày</sys:String>
-    <sys:String x:Key="Review.Col.Subject">Tiêu đề</sys:String>
-    <sys:String x:Key="Review.Col.Score">Điểm</sys:String>
     <sys:String x:Key="Review.Context">Tóm tắt</sys:String>
     <sys:String x:Key="Review.Exchange">Nội dung chính</sys:String>
     <sys:String x:Key="Review.Emails">Email trong luồng</sys:String>
@@ -547,7 +542,6 @@
     <sys:String x:Key="Common.Close">Đóng</sys:String>
     <sys:String x:Key="Rules.Regex">Biểu thức (regex)</sys:String>
     <sys:String x:Key="Review.EmailsUnit">email</sys:String>
-    <sys:String x:Key="Review.EmailCount">{0} email</sys:String>
     <sys:String x:Key="Review.Cc">Cc</sys:String>
     <sys:String x:Key="Overview.NextTitle">VIỆC TIẾP THEO</sys:String>
     <sys:String x:Key="Overview.DoIt">Làm ngay</sys:String>
@@ -646,10 +640,9 @@
     <sys:String x:Key="Help.Connect.Body" xml:space="preserve">1. Bấm "Cài cho tất cả công cụ" (hoặc Cài đặt ở từng dòng). App thêm mục "mailvault-mcp" vào cấu hình của Claude Desktop, Claude Code và Antigravity, có sao lưu file cũ.&#10;2. Khởi động lại công cụ AI.&#10;3. Trong công cụ, dán câu mở đầu (nút "Sao chép câu mở đầu").&#10;&#10;Mỗi công cụ được ghi nhận riêng: claude-desktop, claude-code, antigravity.&#10;&#10;Chế độ chỉ đọc: AI chỉ tra cứu, không sửa gì. Bộ skill: kịch bản hướng dẫn AI làm đúng từng việc; cài cho Claude Code, hoặc xuất gói .zip cho Claude Desktop.</sys:String>
     <sys:String x:Key="Help.Advanced.Title">Nâng cao</sys:String>
     <sys:String x:Key="Help.Advanced.Body" xml:space="preserve">Chỉ mục tìm kiếm: dựng lại khi tìm kiếm thiếu kết quả, hoặc một lần cho email quét từ bản cũ.&#10;&#10;Nội dung tệp đính kèm: đọc chữ trong PDF, Word, Excel, PowerPoint để tìm được bên trong tệp. Ảnh scan không đọc được.&#10;&#10;Tìm theo ý nghĩa: tìm được cả khi diễn đạt khác hoặc khác ngôn ngữ. Mô hình đi kèm app và chạy ngay trên máy, không gửi dữ liệu ra ngoài. Bấm "Lập chỉ mục còn thiếu" sau khi chấm điểm xong.</sys:String>
-    <sys:String x:Key="Search.GroupLabel">Nhóm: {0}</sys:String>
     <sys:String x:Key="Search.AiBadge">AI</sys:String>
     <sys:String x:Key="Search.DispScore">{0} · điểm {1}</sys:String>
-    <sys:String x:Key="Evidence.EmailsAndDate">{0} email · {1}</sys:String>
+    <sys:String x:Key="Evidence.EmailUnit" xml:space="preserve"> email</sys:String>
     <sys:String x:Key="Sources.Title">Nguồn email</sys:String>
     <sys:String x:Key="Sources.Help">Thêm cả thư mục (gồm thư mục con) hoặc từng file .pst/.ost (Outlook) hay .mbox (Gmail Takeout, Thunderbird, Apple Mail), từ bất kỳ đâu. Bỏ chọn để tạm không quét. Gỡ khỏi danh sách không xóa file gốc.</sys:String>
     <sys:String x:Key="Sources.AddFolder">Thêm thư mục…</sys:String>

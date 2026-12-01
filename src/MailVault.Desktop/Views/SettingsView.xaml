@@ -5,9 +5,12 @@
              xmlns:controls="clr-namespace:MailVault.Desktop.Controls"
              xmlns:views="clr-namespace:MailVault.Desktop.Views">
     <DockPanel>
-        <Border DockPanel.Dock="Top" Padding="24,16,24,0">
+        <Border DockPanel.Dock="Top" Padding="24,16,24,8">
             <StackPanel>
-                <TextBlock Style="{StaticResource PageTitle}" Text="{DynamicResource Settings.Title}" />
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource PageTitle}" Text="{DynamicResource Settings.Title}" VerticalAlignment="Center" />
+                    <controls:HelpButton Topic="Workspace" />
+                </StackPanel>
                 <TextBlock Style="{StaticResource PageSubtitle}" Text="{DynamicResource Settings.Subtitle}" />
             </StackPanel>
         </Border>

@@ -53,11 +53,11 @@
                         <TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Export.DestinationCard}" />
                         <DockPanel Margin="0,8,0,0">
                             <Button DockPanel.Dock="Right" Style="{StaticResource MaterialDesignIconButton}" Command="{Binding OpenOutputCommand}"
-                                    ToolTip="{DynamicResource Export.OpenFolder}" VerticalAlignment="Center">
+                                    ToolTip="{DynamicResource Export.OpenFolder}" AutomationProperties.Name="{DynamicResource Export.OpenFolder}" VerticalAlignment="Center">
                                 <materialDesign:PackIcon Kind="FolderOpenOutline" />
                             </Button>
                             <Button DockPanel.Dock="Right" Style="{StaticResource MaterialDesignIconButton}" Command="{Binding BrowseCommand}"
-                                    ToolTip="{DynamicResource Export.PickFolder}" VerticalAlignment="Center">
+                                    ToolTip="{DynamicResource Export.PickFolder}" AutomationProperties.Name="{DynamicResource Export.PickFolder}" VerticalAlignment="Center">
                                 <materialDesign:PackIcon Kind="FolderEditOutline" />
                             </Button>
                             <TextBox Text="{Binding OutputFolder, UpdateSourceTrigger=PropertyChanged}" materialDesign:HintAssist.Hint="{DynamicResource Export.OutputFolder}"
@@ -98,9 +98,9 @@
                                 <!-- Scope: branches of the classification tree (folders and both Excel reports) -->
                                 <DockPanel Margin="0,0,0,4">
                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                        <Button Style="{StaticResource MaterialDesignFlatButton}" Padding="8,0" Height="30" Command="{Binding TickAllCommand}"
+                                        <Button Style="{StaticResource TextButton}" Margin="0" Command="{Binding TickAllCommand}"
                                                 CommandParameter="true" Content="{DynamicResource Export.TickAll}" />
-                                        <Button Style="{StaticResource MaterialDesignFlatButton}" Padding="8,0" Height="30" Command="{Binding TickAllCommand}"
+                                        <Button Style="{StaticResource TextButton}" Margin="0" Command="{Binding TickAllCommand}"
                                                 CommandParameter="false" Content="{DynamicResource Export.TickNone}" />
                                     </StackPanel>
                                     <StackPanel VerticalAlignment="Center">
@@ -168,6 +168,8 @@
                             <TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Export.PurgeCard}" />
                             <TextBlock Text="{DynamicResource Export.PurgeHelp}" TextWrapping="Wrap" Opacity="0.8" />
                             <TextBlock Text="{DynamicResource Export.HeldNote}" TextWrapping="Wrap" Opacity="0.8" Margin="0,4,0,0" />
+                            <TextBlock Text="{DynamicResource Export.PurgeDisabled}" TextWrapping="Wrap" Margin="0,4,0,0" FontWeight="Medium"
+                                       Visibility="{Binding PurgeAllowed, Converter={StaticResource InvBoolToVis}}" />
                         </StackPanel>
                     </DockPanel>
                 </materialDesign:Card>

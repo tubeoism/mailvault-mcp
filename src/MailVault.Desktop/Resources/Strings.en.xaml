@@ -77,7 +77,6 @@
     <sys:String x:Key="Src.DataCard">Email sources</sys:String>
     <sys:String x:Key="Src.OutlookWarning">Close Outlook before scanning. While open, Outlook can lock or write to the .pst files.</sys:String>
     <sys:String x:Key="Src.File">File</sys:String>
-    <sys:String x:Key="Src.Size">Size</sys:String>
     <sys:String x:Key="Src.Workspace">Working folder</sys:String>
     <sys:String x:Key="Src.WorkspaceHelper">Where the app keeps extracted email, its database and exports.</sys:String>
     <sys:String x:Key="Src.PickWorkspace">Choose the working folder</sys:String>
@@ -143,7 +142,6 @@
     <sys:String x:Key="Rules.ClientName">Client name</sys:String>
     <sys:String x:Key="Rules.ProjectName">Project name</sys:String>
     <sys:String x:Key="Rules.Pattern">Keywords or regex</sys:String>
-    <sys:String x:Key="Rules.OnlyClient">Only for client</sys:String>
     <sys:String x:Key="Rules.Note">Note</sys:String>
     <sys:String x:Key="Rules.Topic">Topic</sys:String>
     <sys:String x:Key="Rules.Keywords">Body keywords</sys:String>
@@ -237,9 +235,6 @@
     <sys:String x:Key="Review.Threads">Threads</sys:String>
     <sys:String x:Key="Review.ThreadCount">{0:N0} threads</sys:String>
     <sys:String x:Key="Review.Truncated">Showing the first {0:N0} threads — search or filter to narrow down.</sys:String>
-    <sys:String x:Key="Review.Col.Date">Date</sys:String>
-    <sys:String x:Key="Review.Col.Subject">Subject</sys:String>
-    <sys:String x:Key="Review.Col.Score">Score</sys:String>
     <sys:String x:Key="Review.Context">Summary</sys:String>
     <sys:String x:Key="Review.Exchange">Key points</sys:String>
     <sys:String x:Key="Review.Emails">Emails in the thread</sys:String>
@@ -547,7 +542,6 @@
     <sys:String x:Key="Common.Close">Close</sys:String>
     <sys:String x:Key="Rules.Regex">Pattern (regex)</sys:String>
     <sys:String x:Key="Review.EmailsUnit">emails</sys:String>
-    <sys:String x:Key="Review.EmailCount">{0} emails</sys:String>
     <sys:String x:Key="Review.Cc">Cc</sys:String>
     <sys:String x:Key="Overview.NextTitle">NEXT STEP</sys:String>
     <sys:String x:Key="Overview.DoIt">Go</sys:String>
@@ -646,10 +640,9 @@
     <sys:String x:Key="Help.Connect.Body" xml:space="preserve">1. Click "Install in all tools" (or Install on one line). The app adds a "mailvault-mcp" entry to the settings of Claude Desktop, Claude Code and Antigravity, backing up the old file.&#10;2. Restart the AI tool.&#10;3. In the tool, paste the opening message ("Copy opening message" button).&#10;&#10;Each tool is recorded separately: claude-desktop, claude-code, antigravity.&#10;&#10;Read-only mode: the AI can only look things up. Skills: step-by-step guides that help the AI do each task right; install them in Claude Code, or click "Export plugin" (mailvault.zip) for Claude Desktop.</sys:String>
     <sys:String x:Key="Help.Advanced.Title">Advanced</sys:String>
     <sys:String x:Key="Help.Advanced.Body" xml:space="preserve">Search index: rebuild it when search misses results, or once for email scanned by an older version.&#10;&#10;Attachment text: reads the text of PDF, Word, Excel and PowerPoint files so it can be searched. Scanned images cannot be read.&#10;&#10;Search by meaning: finds results even when worded differently or in another language. The model ships with the app and runs on this computer; nothing is sent out. Click "Index missing threads" once scoring is done.</sys:String>
-    <sys:String x:Key="Search.GroupLabel">Group: {0}</sys:String>
     <sys:String x:Key="Search.AiBadge">AI</sys:String>
     <sys:String x:Key="Search.DispScore">{0} · score {1}</sys:String>
-    <sys:String x:Key="Evidence.EmailsAndDate">{0} emails · {1}</sys:String>
+    <sys:String x:Key="Evidence.EmailUnit" xml:space="preserve"> emails</sys:String>
     <sys:String x:Key="Sources.Title">Email sources</sys:String>
     <sys:String x:Key="Sources.Help">Add whole folders (with sub-folders) or single .pst/.ost (Outlook) or .mbox files (Gmail Takeout, Thunderbird, Apple Mail), from anywhere. Untick to skip for now. Removing from the list never deletes the file.</sys:String>
     <sys:String x:Key="Sources.AddFolder">Add folder…</sys:String>

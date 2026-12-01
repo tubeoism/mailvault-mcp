@@ -242,8 +242,8 @@
 
                             <DockPanel Margin="0,16,0,6">
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                    <Button Style="{StaticResource MaterialDesignFlatButton}" Command="{Binding KeepAllCommand}" Content="{DynamicResource Review.KeepAll}" />
-                                    <Button Style="{StaticResource MaterialDesignFlatButton}" Command="{Binding DeleteAllCommand}" Content="{DynamicResource Review.DeleteAll}" />
+                                    <Button Style="{StaticResource TextButton}" Margin="0" Command="{Binding KeepAllCommand}" Content="{DynamicResource Review.KeepAll}" />
+                                    <Button Style="{StaticResource TextButton}" Margin="0" Command="{Binding DeleteAllCommand}" Content="{DynamicResource Review.DeleteAll}" />
                                 </StackPanel>
                                 <TextBlock Style="{StaticResource TitleMedium}" FontWeight="Medium" Text="{DynamicResource Review.Emails}" VerticalAlignment="Center" />
                             </DockPanel>

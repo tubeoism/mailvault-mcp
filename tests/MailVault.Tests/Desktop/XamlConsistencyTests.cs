@@ -23,6 +23,24 @@ public sealed partial class XamlConsistencyTests
         Assert.True(offenders.Count == 0, "x:Static ScoreBrushes resource in: " + string.Join(", ", offenders));
     }
 
+    /// <summary>Keys composed at run time ("Setup.Step." + id …): the prefix stands for all of them.</summary>
+    private static readonly string[] DynamicPrefixes =
+        ["Move.", "Mcp.State.", "Skill.State.", "Rules.Role.", "Setup.Step.", "Setup.Desc.", "Setup.State.", "Profiles.Status.",
+         "Stage.", "Keep.Level", "Help.", "Rules2.Kind.", "Rules2.Hint.", "Fact.Kind."];
+
+    /// <summary>Every UI string is used somewhere: a key nothing refers to is dead text that still has to be translated.</summary>
+    [Fact]
+    public void Every_string_key_is_used()
+    {
+        var keys = System.Xml.Linq.XDocument.Load(Path.Combine(Desktop, "Resources", "Strings.vi.xaml")).Root!.Elements()
+            .Select(e => (string)e.Attribute(System.Xml.Linq.XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml") + "Key")!);
+        var code = string.Concat(Xaml().Where(f => !f.Contains($"{Path.DirectorySeparatorChar}Resources{Path.DirectorySeparatorChar}"))
+            .Concat(Directory.EnumerateFiles(Desktop, "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")))
+            .Select(File.ReadAllText));
+        var unused = keys.Where(k => !DynamicPrefixes.Any(k.StartsWith) && !code.Contains(k, StringComparison.Ordinal)).ToList();
+        Assert.True(unused.Count == 0, "Unused string keys: " + string.Join(", ", unused));
+    }
+
     [GeneratedRegex(@"<x:Static\s[^>]*ScoreBrushes\.")]
     private static partial Regex StaticBrush();
 

@@ -4,7 +4,7 @@
              xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
              xmlns:controls="clr-namespace:MailVault.Desktop.Controls">
     <DockPanel>
-        <Border DockPanel.Dock="Top" Padding="24,16,24,8">
+        <Border DockPanel.Dock="Top" Padding="8,8,8,8">
             <DockPanel>
                 <Button DockPanel.Dock="Right" Style="{StaticResource TextButton}" Command="{Binding RefreshCommand}" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal">
@@ -14,10 +14,10 @@
                 </Button>
                 <StackPanel>
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Style="{StaticResource PageTitle}" Text="{DynamicResource Assistant.Title}" VerticalAlignment="Center" />
+                        <TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Assistant.Title}" VerticalAlignment="Center" Margin="0" />
                         <controls:HelpButton Topic="Connect" />
                     </StackPanel>
-                    <TextBlock Style="{StaticResource PageSubtitle}" Text="{DynamicResource Assistant.Subtitle}" TextWrapping="Wrap" />
+                    <TextBlock Style="{StaticResource Hint}" Text="{DynamicResource Assistant.Subtitle}" TextWrapping="Wrap" />
                 </StackPanel>
             </DockPanel>
         </Border>
