@@ -5,7 +5,10 @@
 > Ghi chú triển khai GĐ0 (khác bản đề xuất):
 > - Không thêm migration M8: trạng thái thiết lập được **suy ra từ dữ liệu** (nguồn đã quét, quy tắc, tiến độ phân tích) để
 >   không bao giờ lệch thực tế; chỉ các quyết định (projects, threshold, retention) lưu ở bảng `settings` khóa `setup.ack.<bước>`.
-> - Setting của workspace hiện có: `firm.name`, `firm.language`, `ai.threshold`, `retention.purge_enabled`. Toolset và chế độ
+> - Setting của workspace (danh mục `WorkspaceSettings`, hiện có): `firm.name`, `firm.language`, `ai.threshold`,
+>   `ai.rubric.level1…5`, `ai.rubric.extra`, `ai.combine_insights`, `retention.purge_enabled`, `holds.thread_scope`,
+>   `attachments.max_mb`, `semantic.model_dir`, `autorun.*`. Không có `retention.cold_excluded_from_search` (email XÓA luôn
+>   ẩn khỏi tra cứu trừ khi truyền `includeCold`), `index.include_attachments`, `mcp.*`, `ui.language`. Toolset và chế độ
 >   chỉ đọc là tham số khởi động máy chủ MCP (`--toolsets`, `--read-only`), lưu ở cấu hình app/công cụ AI, không ở DB.
 > - Mặc định `retention.purge_enabled=true` để không đổi hành vi cũ; onboarding khuyến nghị chuyển sang tầng lạnh.
 > - Ba prompt cũ (`tag_domains`, `review_unclassified`, `setup_engagement`) được gộp vào skill `mailvault-onboarding` /
@@ -224,3 +227,21 @@ Tái dùng: style M3 trong `App.xaml`, `Loc`/`Strings.{vi,en}.xaml`, converter h
 Cả 6 giai đoạn (GĐ0 thiết lập & MCP, GĐ1 tìm kiếm, GĐ2 bằng chứng, GĐ3 tri thức & hồ sơ, GĐ4 chữ trong tệp đính kèm,
 GĐ5 tìm theo ý nghĩa) đã triển khai; khác biệt so với đề xuất ghi ở phần đầu tài liệu. Bất biến hiện hành và nơi kiểm thử của
 từng phần nằm trong `CLAUDE.md`; danh sách tool trong `README.md`. Còn mở: hiển thị HTML (WebView2) trong khung đọc.
+
+Các mục 1–6 giữ nguyên như bản đề xuất. Tên trong đề xuất → nơi hiện thực:
+
+| Đề xuất | Hiện thực |
+|---|---|
+| bảng `setup_steps`, `SetupStatusService` | không có bảng: `Core/Setup/SetupStatus` suy ra từ dữ liệu, quyết định lưu `setup.ack.<bước>` |
+| `ConfirmTokenService` | `Core/Setup/ConfirmTokens`; tool hai pha trong `WorkspaceOperations.TwoPhase.cs` |
+| `SearchIndexer` | trigger FTS5 trên `emails`/`threads` + `SearchService` (`IndexVersion`; dựng lại bằng `start_reindex`) |
+| `InsightPrompt`/`Validator`, `InsightBridge` | `Knowledge/InsightService` (Insights.cs, có `Version` riêng) |
+| `ProfileBuilder`, `ProfileValidator` | `Knowledge/ProfileService` (Profiles.cs, `KnowledgeQueries`) |
+| `ServiceLineClassifier` | `Knowledge/ServiceLineService` (ServiceLines.cs) |
+| `EmlHasher` | `Evidence/FingerprintService` (EmlFingerprint.cs) |
+| `EvidenceExportService`, `EvidenceVerifier` | `Evidence/EvidencePackService` (`Verify`) |
+| `IAttachmentTextExtractor` (Ingestion) | `Core/Attachments/AttachmentTextExtractor` + `AttachmentService` |
+| `IEmbeddingProvider`, `HybridRanker` | `Core/Semantic` (`IEmbeddingProvider`, `SemanticService` — gộp RRF k=60) |
+| phong bì `{ data, citations, warnings, nextSteps }` | `Core/Agent/ToolResult` |
+| gói skill `mailvault-skills-<version>.zip` | Cài đặt → Kết nối AI → *Xuất plugin* → `mailvault.zip` (`SkillPlugin`); Claude Code: `SkillInstaller` |
+| Desktop 3 khu, trang *Trợ lý AI*, `ThreadReader` | thanh bên: Tổng quan · 1 Nhập dữ liệu · 2 Phân nhóm · 3 Duyệt thủ công · 4 Xuất & Dọn · Tra cứu · Hồ sơ · Bằng chứng · Cài đặt (thẻ Chung · Giữ email · Mảng dịch vụ · Kết nối AI · Nâng cao); chưa có `ThreadReader` dùng chung |

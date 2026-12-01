@@ -83,6 +83,9 @@ mailvault-mcp.exe reindex | extract-attachments [--max N] | embed [--max N] [--i
 mailvault-mcp.exe fingerprint --verify                   # SHA-256 các .eml (exit 4 nếu có file đã đổi)
 mailvault-mcp.exe verify-evidence "<thư mục gói>"
 mailvault-mcp.exe claim --count 3 --group CLIENT ; mailvault-mcp.exe submit --thread 123 --file analysis.json
+mailvault-mcp.exe release --thread 123,124               # trả luồng đã nhận về hàng chờ
+mailvault-mcp.exe tag --key delta.vn --tag client --name "Delta"   # gắn nhãn tên miền/địa chỉ
+mailvault-mcp.exe set-group --thread 123 --group CLIENT --client "Delta" [--project …]   # --clear: trả lại cho quy tắc
 mailvault-mcp.exe skills-install [--check] [--zip <thư mục>] | skills-plugin [--out <thư mục>] | mcp-install [--read-only]
 mailvault-mcp.exe restore "<workspace>\backups\mailvault_state_….db"   # đưa bản sao lưu CSDL về (đóng app trước)
 mailvault-mcp.exe perf --repeat 3                        # đo truy vấn trên CSDL mở chỉ đọc
