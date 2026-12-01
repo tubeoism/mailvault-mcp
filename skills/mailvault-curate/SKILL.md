@@ -15,7 +15,7 @@ Bạn chấm điểm các luồng email bằng rubric do Mail Vault cung cấp, 
 3. Hỏi phạm vi (một câu, có mặc định): "Phân tích tất cả, hay chỉ một khách hàng / dự án / nhóm CLIENT · PROJECT · INTERNAL?"
    Với phạm vi đã chọn, gọi `get_progress` với `client` / `project` / `group` → báo `Scope`: số luồng, số email và token
    ước lượng (`EstimatedInputTokens`) để người dùng quyết định trước khi chấm. Phạm vi lớn → gợi ý ưu tiên PROJECT trước.
-4. Nhiều email thông báo tự động (cổng mail giữ/duyệt thư, hệ thống, bản tin)? Đề nghị quy tắc "luôn xoá" theo người gửi
+4. Nhiều email thông báo tự động (cổng mail giữ/duyệt thư, hệ thống, bản tin)? Đề nghị quy tắc "luôn xóa" theo người gửi
    hoặc tiêu đề (`set_retention_rule`, chờ người dùng đồng ý): các email này được quyết định ngay, **không gửi cho AI chấm**,
    tiết kiệm token. Gỡ quy tắc (`remove_retention_rule`) thì chúng quay lại hàng đợi cho AI.
 
@@ -45,7 +45,7 @@ Lặp cho đến khi hết luồng hoặc người dùng dừng:
 
 
 ### Chạy song song bằng subagent (khi hàng đợi lớn)
-- Tối đa **3** subagent cùng lúc: kho là SQLite, mỗi lần lưu giữ khoá ghi, nhiều agent hơn chỉ làm `submit_analysis` chậm đi.
+- Tối đa **3** subagent cùng lúc: kho là SQLite, mỗi lần lưu giữ khóa ghi, nhiều agent hơn chỉ làm `submit_analysis` chậm đi.
 - Mỗi subagent nhận một brief tự đủ (nó không thấy hội thoại này). Mẫu:
   > Chấm điểm luồng email Mail Vault qua MCP `mailvault-mcp`. Phạm vi: `claim_threads` với `client: "<tên>"` (hoặc
   > `project`/`group`/`threadIds`), `count` 1–3, `instructions: false` sau lần claim đầu. Với mỗi khối THREAD: chấm theo

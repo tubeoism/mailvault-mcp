@@ -69,7 +69,7 @@
 
     <!-- Step 1 -->
     <sys:String x:Key="Src.Title">Grouping</sys:String>
-    <sys:String x:Key="Src.Subtitle">Rules that put each conversation under Client, Project or Internal. Click Save rules, then “Regroup” on the Import data page to apply them.</sys:String>
+    <sys:String x:Key="Src.Subtitle">Rules that put each thread under Client, Project or Internal. Click Save rules, then “Regroup” on the Import data page to apply them.</sys:String>
     <sys:String x:Key="Src.Save">Save rules</sys:String>
     <sys:String x:Key="Src.SaveTooltip">Save the grouping rules</sys:String>
     <sys:String x:Key="Src.Saved">Saved. On the Import data page, click “Regroup” to apply the new rules.</sys:String>
@@ -119,7 +119,7 @@
     <sys:String x:Key="Rules.Tab.Neutral">Neutral</sys:String>
     <sys:String x:Key="Rules.Tab.Topics">Internal topics</sys:String>
     <sys:String x:Key="Rules.InternalHelp">Your firm's email domains (e.g. acmefirm.com). Used to recognise internal mail.</sys:String>
-    <sys:String x:Key="Rules.ClientHelp">A domain (e.g. abc.com.vn) or one address. If anyone in a conversation matches, the whole conversation goes under Client.</sys:String>
+    <sys:String x:Key="Rules.ClientHelp">A domain (e.g. abc.com.vn) or one address. If anyone in a thread matches, the whole thread goes under Client.</sys:String>
     <sys:String x:Key="Rules.Kind">Kind</sys:String>
     <sys:String x:Key="Rules.Kind.Recurring">Recurring client</sys:String>
     <sys:String x:Key="Rules.Kind.OneOff">One-off engagement (M&amp;A, DD…)</sys:String>
@@ -165,7 +165,7 @@
     <sys:String x:Key="Disc.Status">{0:N0} domains/addresses (≥ {1} emails) · {2:N0} untagged.</sys:String>
     <sys:String x:Key="Disc.NeedClientName">Enter a client name for: {0}</sys:String>
     <sys:String x:Key="Disc.NoChanges">No changes.</sys:String>
-    <sys:String x:Key="Disc.Applied">Saved {0:N0} labels. On the Import data page, click “Regroup” to apply them.</sys:String>
+    <sys:String x:Key="Disc.Applied">Saved {0:N0} tags. On the Import data page, click “Regroup” to apply them.</sys:String>
     <sys:String x:Key="Disc.SuggestionsAccepted">Tagged {0} rows as Client from suggestions — review the names, then click “Apply tags”.</sys:String>
     <sys:String x:Key="Disc.Col.Key">Domain / Address</sys:String>
     <sys:String x:Key="Disc.Col.Emails">Emails</sys:String>
@@ -186,8 +186,8 @@
     <sys:String x:Key="Disc.Kind.Domain">Domain</sys:String>
 
     <!-- Step 2 -->
-    <sys:String x:Key="Ingest.Title">Import data into the vault</sys:String>
-    <sys:String x:Key="Ingest.Subtitle">Add your sources, then click Scan to bring the email into the vault: the app reads it, merges it and drops duplicates, arranges it into conversations and groups them. You can pause at any time; the next scan continues where it stopped.</sys:String>
+    <sys:String x:Key="Ingest.Title">Import data</sys:String>
+    <sys:String x:Key="Ingest.Subtitle">Add your sources, then click Scan to bring the email into the vault: the app reads it, merges it and drops duplicates, arranges it into threads and groups them. You can pause at any time; the next scan continues where it stopped.</sys:String>
     <sys:String x:Key="Ingest.Scan">Scan</sys:String>
     <sys:String x:Key="Ingest.ScanTooltip">Read the selected files (anything already read is skipped)</sys:String>
     <sys:String x:Key="Ingest.Reclassify">Regroup</sys:String>
@@ -199,7 +199,7 @@
     <sys:String x:Key="Ingest.Cancelled">Cancelled. Progress is saved — you can continue at any time.</sys:String>
     <sys:String x:Key="Ingest.NoSources">No source is selected. Add a folder or files above.</sys:String>
     <sys:String x:Key="Ingest.SomeFailed">Some files could not be read</sys:String>
-    <sys:String x:Key="Ingest.ScanDone">Done: {0:N0} emails (duplicates removed), {1:N0} conversations.</sys:String>
+    <sys:String x:Key="Ingest.ScanDone">Done: {0:N0} emails (duplicates removed), {1:N0} threads.</sys:String>
     <sys:String x:Key="Ingest.ReclassifyDone">Regrouped: {0:N0} client · {1:N0} project · {2:N0} internal.</sys:String>
     <sys:String x:Key="Ingest.SourcesCard">Scan result per file</sys:String>
     <sys:String x:Key="Ingest.Verify">Check the data</sys:String>
@@ -215,7 +215,7 @@
     <sys:String x:Key="Ingest.Col.Duplicates">Duplicates</sys:String>
     <sys:String x:Key="Ingest.Col.Errors">Errors</sys:String>
     <sys:String x:Key="Ingest.Col.Note">Note</sys:String>
-    <sys:String x:Key="Ingest.EstimateMcp">{0:N0} conversations ({1:N0} emails) waiting for the AI · about {2:N0}K tokens.</sys:String>
+    <sys:String x:Key="Ingest.EstimateMcp">{0:N0} threads ({1:N0} emails) waiting for the AI · about {2:N0}K tokens.</sys:String>
     <sys:String x:Key="Stage.Ingest">Extracting</sys:String>
     <sys:String x:Key="Stage.Thread">Building threads</sys:String>
     <sys:String x:Key="Stage.Classify">Classifying</sys:String>
@@ -226,24 +226,24 @@
     <sys:String x:Key="Kpi.Duplicates">Duplicates removed</sys:String>
     <sys:String x:Key="Kpi.Skipped">Not email</sys:String>
     <sys:String x:Key="Kpi.Errors">Read errors</sys:String>
-    <sys:String x:Key="Kpi.Threads">Conversations</sys:String>
+    <sys:String x:Key="Kpi.Threads">Threads</sys:String>
     <sys:String x:Key="Kpi.Analysed">Analysed by AI</sys:String>
     <sys:String x:Key="Kpi.Keep">Emails to KEEP</sys:String>
     <sys:String x:Key="Kpi.Delete">Emails to DELETE</sys:String>
 
     <!-- Step 3 -->
     <sys:String x:Key="Review.Title">Manual review</sys:String>
-    <sys:String x:Key="Review.Subtitle">Look at each conversation: summary, insight and each email's score. Click KEEP/DELETE to change the AI's decision.</sys:String>
+    <sys:String x:Key="Review.Subtitle">Look at each thread: summary, insight and each email's score. Click KEEP/DELETE to change the AI's decision.</sys:String>
     <sys:String x:Key="Review.Search">Search subject, client, project, summary…</sys:String>
-    <sys:String x:Key="Review.Threads">Conversations</sys:String>
-    <sys:String x:Key="Review.ThreadCount">{0:N0} conversations</sys:String>
-    <sys:String x:Key="Review.Truncated">Showing the first {0:N0} conversations — search or filter to narrow down.</sys:String>
+    <sys:String x:Key="Review.Threads">Threads</sys:String>
+    <sys:String x:Key="Review.ThreadCount">{0:N0} threads</sys:String>
+    <sys:String x:Key="Review.Truncated">Showing the first {0:N0} threads — search or filter to narrow down.</sys:String>
     <sys:String x:Key="Review.Col.Date">Date</sys:String>
     <sys:String x:Key="Review.Col.Subject">Subject</sys:String>
     <sys:String x:Key="Review.Col.Score">Score</sys:String>
     <sys:String x:Key="Review.Context">Summary</sys:String>
     <sys:String x:Key="Review.Exchange">Key points</sys:String>
-    <sys:String x:Key="Review.Emails">Emails in the conversation</sys:String>
+    <sys:String x:Key="Review.Emails">Emails in the thread</sys:String>
     <sys:String x:Key="Review.KeepAll">Keep all</sys:String>
     <sys:String x:Key="Review.DeleteAll">Delete all</sys:String>
     <sys:String x:Key="Review.KeptAll">{0} emails set to KEEP.</sys:String>
@@ -251,12 +251,12 @@
     <sys:String x:Key="Review.ScoreTooltip">Keep score (1 = not needed … 5 = very important)</sys:String>
     <sys:String x:Key="Review.ToggleTooltip">Click to switch KEEP ⇄ DELETE</sys:String>
     <sys:String x:Key="Review.NotAnalysed">Not analysed</sys:String>
-    <sys:String x:Key="Review.NotAnalysedHint">This conversation has not been analysed yet. See how in Settings → Connect AI.</sys:String>
+    <sys:String x:Key="Review.NotAnalysedHint">This thread has not been analysed yet. See how in Settings → Connect AI.</sys:String>
     <sys:String x:Key="Review.NeedsUpdateHint">New emails have not been scored yet. The next analysis sends only the new emails.</sys:String>
     <sys:String x:Key="Review.DefaultKeep">The AI missed this email so it is kept for now — please check it</sys:String>
     <sys:String x:Key="Review.Manual">Group set by hand</sys:String>
     <sys:String x:Key="Review.ClearManual">Remove the manual group and use the rules again</sys:String>
-    <sys:String x:Key="Review.Empty">Pick a conversation on the left to see it.</sys:String>
+    <sys:String x:Key="Review.Empty">Pick a thread on the left to see it.</sys:String>
     <sys:String x:Key="Review.EmptyEmail">Select an email to see its original content.</sys:String>
     <sys:String x:Key="Review.From">From</sys:String>
     <sys:String x:Key="Review.To">To</sys:String>
@@ -271,7 +271,7 @@
     <sys:String x:Key="Disp.Pending">PENDING</sys:String>
 
     <!-- Step 4 -->
-    <sys:String x:Key="Export.Title">Export &amp; clean up</sys:String>
+    <sys:String x:Key="Export.Title">Export &amp; clean</sys:String>
     <sys:String x:Key="Export.Subtitle">Export the KEEP emails as PST files (Outlook) or .mbox, or export folders with Excel reports. Your original .pst files are not changed.</sys:String>
     <sys:String x:Key="Export.DestinationCard">Destination</sys:String>
     <sys:String x:Key="Export.OutputFolder">Output folder</sys:String>
@@ -311,6 +311,7 @@
     <sys:String x:Key="Export.PurgeTitle">Clean up workspace</sys:String>
     <sys:String x:Key="Export.PurgeNothing">No emails are flagged DELETE.</sys:String>
     <sys:String x:Key="Export.PurgePending">{0:N0} threads are not analysed yet. Purge the emails already flagged DELETE anyway?</sys:String>
+    <sys:String x:Key="Export.PurgeFinal">Last confirmation: permanently delete {0:N0} .eml files? This cannot be undone.</sys:String>
     <sys:String x:Key="Export.PurgeConfirmTitle">Confirm workspace clean-up</sys:String>
     <sys:String x:Key="Export.PurgeConfirm" xml:space="preserve">This permanently deletes {0:N0} .eml files flagged DELETE from:&#10;{1}&#10;&#10;Source .pst files are NOT changed. Export the reports (Disposition_Audit_Log.xlsx) first. This cannot be undone. Continue?</sys:String>
     <sys:String x:Key="Export.Purging">Backing up the database and removing DELETE emails… This can take a few minutes for a large archive.</sys:String>
@@ -336,7 +337,7 @@
     <sys:String x:Key="Setup.Step.retention">Emails not kept</sys:String>
     <sys:String x:Key="Setup.Desc.retention">Choose whether emails not kept are hidden or may be deleted. Set it in Settings → Keeping email.</sys:String>
     <sys:String x:Key="Setup.Step.analysis">AI analysis</sys:String>
-    <sys:String x:Key="Setup.Desc.analysis">The AI summarises and scores each conversation, in your Claude or Antigravity.</sys:String>
+    <sys:String x:Key="Setup.Desc.analysis">The AI summarises and scores each thread, in your Claude or Antigravity.</sys:String>
     <sys:String x:Key="Setup.State.Pending">To do</sys:String>
     <sys:String x:Key="Setup.State.Done">Done</sys:String>
     <sys:String x:Key="Setup.State.Attention">Needs attention</sys:String>
@@ -437,7 +438,7 @@
     <sys:String x:Key="Evidence.ReasonRequired">Enter why the hold is released (it is recorded in the audit log).</sys:String>
     <sys:String x:Key="Evidence.ReleaseTitle">Release legal hold</sys:String>
     <sys:String x:Key="Evidence.ReleaseConfirm">Release "{0}"? {1:N0} email(s) will no longer be protected and may be purged if marked DELETE. Only do this when the matter is closed. The hold history is kept.</sys:String>
-    <sys:String x:Key="Evidence.AddHint">Add an email or a whole thread from the reader of the Search page (Legal hold button), or ask the AI assistant (mailvault-evidence skill).</sys:String>
+    <sys:String x:Key="Evidence.AddHint">Add an email or a whole thread from the Search or Manual review page (Legal hold button), or ask the AI assistant (mailvault-evidence skill).</sys:String>
     <sys:String x:Key="Evidence.Empty">This hold has no emails yet.</sys:String>
     <sys:String x:Key="Evidence.Exporting">Exporting the evidence pack…</sys:String>
     <sys:String x:Key="Evidence.Exported">Exported {0:N0} email(s) ({1:N0} no longer in the store). Manifest SHA-256: {2}</sys:String>
@@ -503,9 +504,9 @@
 {0}</sys:String>
     <sys:String x:Key="Profiles.SuggestedNone">All suggested service lines already exist.</sys:String>
     <sys:String x:Key="Setup.Step.service_lines">Service lines</sys:String>
-    <sys:String x:Key="Setup.Desc.service_lines">Areas such as tax, audit, M&amp;A, to filter and build profiles by area. Set them on the Profiles page.</sys:String>
+    <sys:String x:Key="Setup.Desc.service_lines">Areas such as tax, audit, M&amp;A, to filter and build profiles by area. Set them in Settings → Service lines.</sys:String>
     <sys:String x:Key="Setup.Step.insights">Insights</sys:String>
-    <sys:String x:Key="Setup.Desc.insights">The AI pulls out the issue, approach, outcome and key facts of each conversation.</sys:String>
+    <sys:String x:Key="Setup.Desc.insights">The AI pulls out the issue, approach, outcome and key facts of each thread.</sys:String>
 
     <!-- Attachments -->
     <sys:String x:Key="Search.ScopeAttachments">Attachments</sys:String>
@@ -551,7 +552,7 @@
     <sys:String x:Key="Review.Cc">Cc</sys:String>
     <sys:String x:Key="Overview.NextTitle">NEXT STEP</sys:String>
     <sys:String x:Key="Overview.DoIt">Go</sys:String>
-    <sys:String x:Key="Overview.AllDoneHelp">Review the conversations the AI has scored, then export the emails to keep.</sys:String>
+    <sys:String x:Key="Overview.AllDoneHelp">Review the threads the AI has scored, then export the emails to keep.</sys:String>
     <sys:String x:Key="Overview.GoReview">Manual review</sys:String>
     <sys:String x:Key="Overview.GoExport">Export &amp; clean</sys:String>
     <sys:String x:Key="Overview.AiPending">{0:N0} waiting</sys:String>
@@ -576,7 +577,7 @@
     <sys:String x:Key="Settings.FirmName">Firm / organisation name</sys:String>
     <sys:String x:Key="Settings.FirmNameHelp">The AI uses this name when it writes summaries and profiles.</sys:String>
     <sys:String x:Key="Settings.AiLanguage">Language of AI insights and profiles</sys:String>
-    <sys:String x:Key="Settings.AiLanguageHelp">Conversation summaries follow the language of the emails.</sys:String>
+    <sys:String x:Key="Settings.AiLanguageHelp">Thread summaries follow the language of the emails.</sys:String>
     <sys:String x:Key="Settings.Display">Display</sys:String>
     <sys:String x:Key="Settings.UiLanguage">Interface language</sys:String>
     <sys:String x:Key="Settings.UiLanguageHelp">The app restarts.</sys:String>
@@ -615,27 +616,27 @@
     <sys:String x:Key="Help.Start.Title">Getting started</sys:String>
     <sys:String x:Key="Help.Start.Body" xml:space="preserve">Mail Vault MCP keeps the important email from your Outlook files (.pst) and makes it easy to find again.&#10;&#10;Steps:&#10;1. Import data: pick the .pst files and scan them into the vault.&#10;2. Grouping: tell the app your clients and projects.&#10;3. Connect AI (Settings) so the AI summarises and scores.&#10;4. Manual review: fix what needs fixing.&#10;5. Export &amp; clean: save the email to keep.&#10;&#10;The Overview page always shows the next thing to do. Your .pst files are never changed.</sys:String>
     <sys:String x:Key="Help.Overview.Title">The Overview page</sys:String>
-    <sys:String x:Key="Help.Overview.Body" xml:space="preserve">The four tiles at the top are the four stages: Set up, Scan email, Grouping, AI analysis. The one with a blue border is the current stage.&#10;&#10;The "Next step" card shows the one thing to do now; "Go" opens the right place.&#10;&#10;The figures: emails (duplicates removed), conversations, conversations analysed by the AI, emails to KEEP and to DELETE.&#10;&#10;To see every step, open "Show all steps" at the bottom.</sys:String>
+    <sys:String x:Key="Help.Overview.Body" xml:space="preserve">The four tiles at the top are the four stages: Set up, Scan email, Grouping, AI analysis. The one with a blue border is the current stage.&#10;&#10;The "Next step" card shows the one thing to do now; "Go" opens the right place.&#10;&#10;The figures: emails (duplicates removed), threads, threads analysed by the AI, emails to KEEP and to DELETE.&#10;&#10;To see every step, open "Show all steps" at the bottom.</sys:String>
     <sys:String x:Key="Help.Sources.Title">Import data into the vault</sys:String>
-    <sys:String x:Key="Help.Sources.Body" xml:space="preserve">Add sources: click “Add folder…” (sub-folders are read too) or “Add files…” to pick single .pst/.ost files, from as many places as you like. Untick an item to skip it for now; removing it from the list never deletes the file.&#10;&#10;A scan reads each email (read-only), drops duplicates, joins emails into conversations and groups them by your rules.&#10;&#10;You can Pause or Cancel; the next scan continues where it stopped. Close Outlook before scanning.&#10;&#10;"Regroup" applies new rules without scanning again. "Check the data" compares the .pst files with the scanned data and writes an Excel report.</sys:String>
+    <sys:String x:Key="Help.Sources.Body" xml:space="preserve">Add sources: click “Add folder…” (sub-folders are read too) or “Add files…” to pick single .pst/.ost files, from as many places as you like. Untick an item to skip it for now; removing it from the list never deletes the file.&#10;&#10;A scan reads each email (read-only), drops duplicates, joins emails into threads and groups them by your rules.&#10;&#10;You can Pause or Cancel; the next scan continues where it stopped. Close Outlook before scanning.&#10;&#10;"Regroup" applies new rules without scanning again. "Check the data" compares the .pst files with the scanned data and writes an Excel report.</sys:String>
     <sys:String x:Key="Help.Rules.Title">Grouping</sys:String>
-    <sys:String x:Key="Help.Rules.Body" xml:space="preserve">Each conversation goes into one group:&#10;• Client: someone from a client takes part.&#10;• Project: it belongs to a one-off engagement (M&amp;A, DD…) or an internal project.&#10;• Internal: only people from your firm, sorted by topic.&#10;&#10;Quickest way: open the "Domain discovery" tab, click "Scan list", label the domains you see most, then click "Apply labels".&#10;&#10;After saving the rules, click "Regroup" on the Import data page to apply them.</sys:String>
+    <sys:String x:Key="Help.Rules.Body" xml:space="preserve">Each thread goes into one group:&#10;• Client: someone from a client takes part.&#10;• Project: it belongs to a one-off engagement (M&amp;A, DD…) or an internal project.&#10;• Internal: only people from your firm, sorted by topic.&#10;&#10;Quickest way: open the "Discover domains" tab, click "Scan list", label the domains you see most, then click "Apply tags".&#10;&#10;After saving the rules, click "Regroup" on the Import data page to apply them.</sys:String>
     <sys:String x:Key="Help.ManualGroup.Title">Groups set by hand</sys:String>
-    <sys:String x:Key="Help.ManualGroup.Body" xml:space="preserve">When the rules get it wrong, click "Change group…" on the Manual review page to choose the group of a conversation yourself (Client, Project or Internal, with a name and a note).&#10;&#10;Order used for grouping:&#10;1. Group set by hand&#10;2. One-off project (by keyword, or a party during the project period)&#10;3. Client (by domain or address)&#10;4. Internal project&#10;5. Internal (by topic)&#10;&#10;A group set by hand is never overridden by the rules, even when regrouping. To use the rules again, click × on the "Group set by hand" label.</sys:String>
+    <sys:String x:Key="Help.ManualGroup.Body" xml:space="preserve">When the rules get it wrong, click "Change group…" on the Manual review page to choose the group of a thread yourself (Client, Project or Internal, with a name and a note).&#10;&#10;Order used for grouping:&#10;1. Group set by hand&#10;2. One-off project (by keyword, or a party during the project period)&#10;3. Client (by domain or address)&#10;4. Internal project&#10;5. Internal (by topic)&#10;&#10;A group set by hand is never overridden by the rules, even when regrouping. To use the rules again, click × on the "Group set by hand" label.</sys:String>
     <sys:String x:Key="Help.Ai.Title">What the AI analysis does</sys:String>
-    <sys:String x:Key="Help.Ai.Body" xml:space="preserve">The AI reads each conversation and:&#10;• writes a summary and the key points;&#10;• scores every email from 1 to 5 by importance.&#10;&#10;The score decides whether an email is KEPT or DELETED (see Keep level). Then:&#10;• exports take only KEEP emails;&#10;• clean-up deletes only DELETE emails;&#10;• search hides DELETE emails.&#10;&#10;The app never calls an AI itself. Analysis runs in Claude Desktop, Claude Code or Antigravity:&#10;1. Settings → Connect AI → Install for your tool, then restart the tool.&#10;2. In that tool, type: "Use Mail Vault to analyse 10 client conversations".&#10;Results come back to the app after each conversation. Conversations with new emails send only the new ones.</sys:String>
+    <sys:String x:Key="Help.Ai.Body" xml:space="preserve">The AI reads each thread and:&#10;• writes a summary and the key points;&#10;• scores every email from 1 to 5 by importance.&#10;&#10;The score decides whether an email is KEPT or DELETED (see Keep level). Then:&#10;• exports take only KEEP emails;&#10;• clean-up deletes only DELETE emails;&#10;• search hides DELETE emails.&#10;&#10;The app never calls an AI itself. Analysis runs in Claude Desktop, Claude Code or Antigravity:&#10;1. Settings → Connect AI → Install for your tool, then restart the tool.&#10;2. In that tool, type: "Use Mail Vault to analyse 10 client threads".&#10;Results come back to the app after each thread. Threads with new emails send only the new ones.</sys:String>
     <sys:String x:Key="Help.Review.Title">Manual review</sys:String>
-    <sys:String x:Key="Help.Review.Body" xml:space="preserve">The left side lists the conversations by group. Pick one to see:&#10;• the AI summary and insight;&#10;• each email with its 1–5 score and reason;&#10;• the original email on the right.&#10;&#10;Click KEEP/DELETE on an email to change the AI's decision ("manual" is shown next to it). "Keep all"/"Delete all" apply to the whole conversation.&#10;&#10;If the conversation is in the wrong group, change it by hand (see "Groups set by hand").</sys:String>
+    <sys:String x:Key="Help.Review.Body" xml:space="preserve">The left side lists the threads by group. Pick one to see:&#10;• the AI summary and insight;&#10;• each email with its 1–5 score and reason;&#10;• the original email on the right.&#10;&#10;Click KEEP/DELETE on an email to change the AI's decision ("manual" is shown next to it). "Keep all"/"Delete all" apply to the whole thread.&#10;&#10;If the thread is in the wrong group, change it by hand (see "Groups set by hand").</sys:String>
     <sys:String x:Key="Help.Insight.Title">How insight differs from the summary</sys:String>
-    <sys:String x:Key="Help.Insight.Body" xml:space="preserve">The summary is written while the AI scores: what the conversation is about and its key points.&#10;&#10;Insight is a second AI pass, made for looking things up later:&#10;• Issue — what was asked;&#10;• Approach — how it was handled or advised;&#10;• Outcome;&#10;• Key facts: decisions, commitments, deadlines, fees, positions, dispute signals… each linked to its source email;&#10;• Topics and service lines.&#10;&#10;Insight feeds client/project profiles and precedent search. It is made only for conversations with KEEP emails. Ask the AI: "Use Mail Vault to extract insights for the scored conversations".</sys:String>
+    <sys:String x:Key="Help.Insight.Body" xml:space="preserve">The summary is written while the AI scores: what the thread is about and its key points.&#10;&#10;Insight is a second AI pass, made for looking things up later:&#10;• Issue — what was asked;&#10;• Approach — how it was handled or advised;&#10;• Outcome;&#10;• Key facts: decisions, commitments, deadlines, fees, positions, dispute signals… each linked to its source email;&#10;• Topics and service lines.&#10;&#10;Insight feeds client/project profiles and precedent search. It is made only for threads with KEEP emails. Ask the AI: "Use Mail Vault to extract insights for the scored threads".</sys:String>
     <sys:String x:Key="Help.Export.Title">Export &amp; clean up</sys:String>
-    <sys:String x:Key="Help.Export.Body" xml:space="preserve">Export KEEP emails: choose PST (one .pst file per group that opens in Outlook, each client/project/topic a folder; files over ~3.4 GB are split into parts) or .mbox (one file per client/project/topic for Thunderbird, Apple Mail…).&#10;&#10;Export folders: one folder per conversation with its summary, .eml files and attachments, plus Excel reports (email catalogue and the log of DELETE emails).&#10;&#10;Clean up DELETE emails: deletes the .eml copies in the working folder to free space. Only possible when allowed in Settings → Keeping email. Emails under a legal hold are never cleaned up. Your .pst files are not touched.</sys:String>
+    <sys:String x:Key="Help.Export.Body" xml:space="preserve">Export KEEP emails: choose PST (one .pst file per group that opens in Outlook, each client/project/topic a folder; files over ~3.4 GB are split into parts) or .mbox (one file per client/project/topic for Thunderbird, Apple Mail…).&#10;&#10;Export folders: one folder per thread with its summary, .eml files and attachments, plus Excel reports (email catalogue and the log of DELETE emails).&#10;&#10;Clean up DELETE emails: deletes the .eml copies in the working folder to free space. Only possible when allowed in Settings → Keeping email. Emails under a legal hold are never cleaned up. Your .pst files are not touched.</sys:String>
     <sys:String x:Key="Help.Search.Title">Search</sys:String>
-    <sys:String x:Key="Help.Search.Body" xml:space="preserve">Type the words to find, with or without Vietnamese accents.&#10;&#10;Tips:&#10;• "a phrase" — exact phrase;&#10;• a OR b — either;&#10;• -word — exclude;&#10;• prefix* — words starting with.&#10;&#10;Choose the scope: Emails, Conversations or Attachments. DELETE emails are hidden unless "Include DELETE emails" is on.&#10;&#10;"Copy citation" lets you ask the AI about exactly that email.</sys:String>
+    <sys:String x:Key="Help.Search.Body" xml:space="preserve">Type the words to find, with or without Vietnamese accents.&#10;&#10;Tips:&#10;• "a phrase" — exact phrase;&#10;• a OR b — either;&#10;• -word — exclude;&#10;• prefix* — words starting with.&#10;&#10;Choose the scope: Emails, Threads or Attachments. Narrow by group, client, project, dates, sender and recipient. Turn on "By meaning" to also find other wordings. DELETE emails are hidden unless "Include DELETE emails" is on.&#10;&#10;"Copy citation" lets you ask the AI about exactly that email.</sys:String>
     <sys:String x:Key="Help.Profiles.Title">Profiles</sys:String>
     <sys:String x:Key="Help.Profiles.Body" xml:space="preserve">A profile sums up all work with a client, project or service line: overview, timeline, contacts, recurring issues, approaches, risks and open items. Every point cites its source email.&#10;&#10;Profiles are written by the AI from insights. Click "Copy request for the AI" and paste it into Claude or Antigravity. Older versions are kept.</sys:String>
     <sys:String x:Key="Help.Evidence.Title">Evidence</sys:String>
-    <sys:String x:Key="Help.Evidence.Body" xml:space="preserve">Use it for a dispute, complaint, inspection or audit.&#10;&#10;1. Create a hold for the matter.&#10;2. Add emails or whole conversations from the Search page ("Legal hold" button).&#10;3. Export an evidence pack: SHA-256 of every email, the source .pst file and a hand-over record.&#10;&#10;Held emails are never cleaned up. Release a hold only when the matter is closed.</sys:String>
+    <sys:String x:Key="Help.Evidence.Body" xml:space="preserve">Use it for a dispute, complaint, inspection or audit.&#10;&#10;1. Create a hold for the matter.&#10;2. Add emails or whole threads from the Search or Manual review page ("Legal hold" button).&#10;3. Export an evidence pack: SHA-256 of every email, the source .pst file and a hand-over record.&#10;&#10;Held emails are never cleaned up. Release a hold only when the matter is closed.</sys:String>
     <sys:String x:Key="Help.Workspace.Title">Working folder</sys:String>
     <sys:String x:Key="Help.Workspace.Body" xml:space="preserve">This is where the app keeps its data: extracted email (.eml), its database and exports. Do not put it inside the folder with your .pst files.&#10;&#10;When you change the folder you choose:&#10;• Move: copy to the new folder, check every file, then delete the old folder;&#10;• Copy: the same, but keep the old folder;&#10;• Just open: use the new folder without moving anything.&#10;&#10;The AI connection follows the new folder automatically. Uninstalling the app does not delete this folder; the next install reuses it.</sys:String>
     <sys:String x:Key="Help.Keep.Title">Keep level</sys:String>
@@ -643,9 +644,9 @@
     <sys:String x:Key="Help.Retention.Title">Emails not kept</sys:String>
     <sys:String x:Key="Help.Retention.Body" xml:space="preserve">Emails marked DELETE can be:&#10;• Hidden (recommended): they stay in the archive for reference and are only hidden from search. Clean-up is not possible.&#10;• Allowed to be deleted: their .eml copies can be deleted on the Export &amp; clean page, after two confirmations.&#10;&#10;Either way, your .pst files are never touched and emails under a legal hold are never deleted.</sys:String>
     <sys:String x:Key="Help.Connect.Title">Connect AI</sys:String>
-    <sys:String x:Key="Help.Connect.Body" xml:space="preserve">1. Click "Install in all tools" (or Install on one line). The app adds a "mailvault-mcp" entry to the settings of Claude Desktop, Claude Code and Antigravity, backing up the old file.&#10;2. Restart the AI tool.&#10;3. In the tool, paste the opening message ("Copy the opening message" button).&#10;&#10;Each tool is recorded separately: claude-desktop, claude-code, antigravity.&#10;&#10;Read-only mode: the AI can only look things up. Skills: step-by-step guides that help the AI do each task right; install them in Claude Code, or export .zip packs for Claude Desktop.</sys:String>
+    <sys:String x:Key="Help.Connect.Body" xml:space="preserve">1. Click "Install in all tools" (or Install on one line). The app adds a "mailvault-mcp" entry to the settings of Claude Desktop, Claude Code and Antigravity, backing up the old file.&#10;2. Restart the AI tool.&#10;3. In the tool, paste the opening message ("Copy opening message" button).&#10;&#10;Each tool is recorded separately: claude-desktop, claude-code, antigravity.&#10;&#10;Read-only mode: the AI can only look things up. Skills: step-by-step guides that help the AI do each task right; install them in Claude Code, or click "Export plugin" (mailvault.zip) for Claude Desktop.</sys:String>
     <sys:String x:Key="Help.Advanced.Title">Advanced</sys:String>
-    <sys:String x:Key="Help.Advanced.Body" xml:space="preserve">Search index: rebuild it when search misses results, or once for email scanned by an older version.&#10;&#10;Attachment text: reads the text of PDF, Word, Excel and PowerPoint files so it can be searched. Scanned images cannot be read.&#10;&#10;Search by meaning: finds results even when worded differently or in another language. Download a model yourself (e.g. multilingual-e5-small, about 120 MB) and pick its folder; it runs on this computer and sends nothing out.</sys:String>
+    <sys:String x:Key="Help.Advanced.Body" xml:space="preserve">Search index: rebuild it when search misses results, or once for email scanned by an older version.&#10;&#10;Attachment text: reads the text of PDF, Word, Excel and PowerPoint files so it can be searched. Scanned images cannot be read.&#10;&#10;Search by meaning: finds results even when worded differently or in another language. The model ships with the app and runs on this computer; nothing is sent out. Click "Index missing threads" once scoring is done.</sys:String>
     <sys:String x:Key="Search.GroupLabel">Group: {0}</sys:String>
     <sys:String x:Key="Search.AiBadge">AI</sys:String>
     <sys:String x:Key="Search.DispScore">{0} · score {1}</sys:String>
@@ -654,8 +655,8 @@
     <sys:String x:Key="Sources.Help">Add whole folders (with sub-folders) or single .pst/.ost (Outlook) or .mbox files (Gmail Takeout, Thunderbird, Apple Mail), from anywhere. Untick to skip for now. Removing from the list never deletes the file.</sys:String>
     <sys:String x:Key="Sources.AddFolder">Add folder…</sys:String>
     <sys:String x:Key="Sources.AddFiles">Add files…</sys:String>
-    <sys:String x:Key="Sources.AddFolderTitle">Choose a folder with .pst files</sys:String>
-    <sys:String x:Key="Sources.AddFilesTitle">Choose .pst or .ost files</sys:String>
+    <sys:String x:Key="Sources.AddFolderTitle">Choose a folder with .pst, .ost or .mbox files</sys:String>
+    <sys:String x:Key="Sources.AddFilesTitle">Choose .pst, .ost or .mbox files</sys:String>
     <sys:String x:Key="Sources.FileFilter">Mail archives (.pst, .ost, .mbox)</sys:String>
     <sys:String x:Key="Sources.Kind.Folder">Folder</sys:String>
     <sys:String x:Key="Sources.Kind.File">File</sys:String>
@@ -675,8 +676,8 @@
     <sys:String x:Key="Criteria.Extra">Extra criteria (one per line)</sys:String>
     <sys:String x:Key="Criteria.ExtraHelper">For example: "Emails with a filed tax return always score 5."</sys:String>
     <sys:String x:Key="Criteria.Reset">Back to the built-in criteria</sys:String>
-    <sys:String x:Key="Criteria.Rescore" xml:space="preserve">The criteria changed. Re-score the conversations already analysed with the new criteria?&#10;&#10;They go back into the AI queue. KEEP/DELETE decisions you made by hand are kept.</sys:String>
-    <sys:String x:Key="Criteria.Requeued">{0:N0} conversations are back in the queue for the AI.</sys:String>
+    <sys:String x:Key="Criteria.Rescore" xml:space="preserve">The criteria changed. Re-score the threads already analysed with the new criteria?&#10;&#10;They go back into the AI queue. KEEP/DELETE decisions you made by hand are kept.</sys:String>
+    <sys:String x:Key="Criteria.Requeued">{0:N0} threads are back in the queue for the AI.</sys:String>
     <sys:String x:Key="Rules2.Title">Always keep / always delete</sys:String>
     <sys:String x:Key="Rules2.Help">The app applies these rules itself, without the AI. Order: your manual choice → rule → AI score. When two rules disagree, "Always keep" wins.</sys:String>
     <sys:String x:Key="Rules2.Empty">No rules yet.</sys:String>
@@ -703,7 +704,7 @@
     <sys:String x:Key="Rules2.RemoveConfirm">Delete the rule "{0}"? The emails it decided go back to the AI score.</sys:String>
     <sys:String x:Key="ManualGroup.Open">Change group…</sys:String>
     <sys:String x:Key="ManualGroup.Title">Change the group by hand</sys:String>
-    <sys:String x:Key="ManualGroup.Help">Pick the right group for this conversation. A group set by hand always wins and is never changed by the rules, even when regrouping.</sys:String>
+    <sys:String x:Key="ManualGroup.Help">Pick the right group for this thread. A group set by hand always wins and is never changed by the rules, even when regrouping.</sys:String>
     <sys:String x:Key="ManualGroup.Group">Group</sys:String>
     <sys:String x:Key="ManualGroup.Name">Client / project / topic</sys:String>
     <sys:String x:Key="ManualGroup.NameHelp">Pick from the list or type a new name.</sys:String>
@@ -712,10 +713,10 @@
     <sys:String x:Key="ManualGroup.Done">Group changed.</sys:String>
     <sys:String x:Key="Review.TabSummary">Summary</sys:String>
     <sys:String x:Key="Review.TabInsight">Insight</sys:String>
-    <sys:String x:Key="Review.NoInsight">No insight for this conversation yet. Insight is a second AI pass for scored conversations with KEEP emails. Ask the AI: "Use Mail Vault to extract insights for the scored conversations".</sys:String>
+    <sys:String x:Key="Review.NoInsight">No insight for this thread yet. Insight is a second AI pass for scored threads with KEEP emails. Ask the AI: "Use Mail Vault to extract insights for the scored threads".</sys:String>
     <sys:String x:Key="Review.NotAnalysedShort">Not analysed by the AI yet.</sys:String>
     <sys:String x:Key="Review.ByRule">Decided by an always keep / always delete rule</sys:String>
-    <sys:String x:Key="Review.AgentTip">The AI tool that analysed this conversation</sys:String>
+    <sys:String x:Key="Review.AgentTip">The AI tool that analysed this thread</sys:String>
     <sys:String x:Key="Disp.KeepRule">KEEP · rule</sys:String>
     <sys:String x:Key="Disp.DeleteRule">DELETE · rule</sys:String>
     <sys:String x:Key="Insight.Issue">Issue</sys:String>
@@ -732,7 +733,7 @@
     <sys:String x:Key="Fact.Kind.legal_ref">Legal reference</sys:String>
     <sys:String x:Key="Fact.Kind.deliverable">Deliverable</sys:String>
     <sys:String x:Key="Help.Criteria.Title">Criteria and keep rules</sys:String>
-    <sys:String x:Key="Help.Criteria.Body" xml:space="preserve">There are two ways to tailor what is kept:&#10;&#10;1. Criteria for the AI: reword what each score 1–5 means, or add your own criteria (e.g. "emails with a filed tax return always score 5"). The AI uses them from the next analysis; the app offers to re-score conversations already analysed.&#10;&#10;2. Always keep / always delete rules: applied by the app itself, without the AI, by group, client, project, sender, words in the subject or attachments. For example: always keep every email of client ABC; always delete newsletters from news@delta.vn.&#10;&#10;Order for each email: your manual choice → rule → AI score against the keep level. When two rules disagree, "Always keep" wins. Emails under a legal hold are never cleaned up.</sys:String>
+    <sys:String x:Key="Help.Criteria.Body" xml:space="preserve">There are two ways to tailor what is kept:&#10;&#10;1. Criteria for the AI: reword what each score 1–5 means, or add your own criteria (e.g. "emails with a filed tax return always score 5"). The AI uses them from the next analysis; the app offers to re-score threads already analysed.&#10;&#10;2. Always keep / always delete rules: applied by the app itself, without the AI, by group, client, project, sender, words in the subject or attachments. For example: always keep every email of client ABC; always delete newsletters from news@delta.vn.&#10;&#10;Order for each email: your manual choice → rule → AI score against the keep level. When two rules disagree, "Always keep" wins. Emails under a legal hold are never cleaned up.</sys:String>
     <sys:String x:Key="Filter.All">All</sys:String>
     <sys:String x:Key="Filter.Selected">{0} selected</sys:String>
     <sys:String x:Key="Filter.Unlabeled">(Not labelled yet)</sys:String>
@@ -754,7 +755,7 @@
     <sys:String x:Key="Review.HeldTip">The thread (or some of its emails) is in an open legal hold: it is never purged.</sys:String>
     <sys:String x:Key="Review.HoldPickTip">The legal hold that receives the thread or email you pick</sys:String>
     <sys:String x:Key="Review.HoldThread">Hold thread</sys:String>
-    <sys:String x:Key="Review.HoldThreadTip">Put this thread in the selected hold. All emails or only KEEP ones, per Settings → Keep.</sys:String>
+    <sys:String x:Key="Review.HoldThreadTip">Put this thread in the selected hold. All emails or only KEEP ones, per Settings → Keeping email.</sys:String>
     <sys:String x:Key="Review.NewHold">New hold</sys:String>
     <sys:String x:Key="Review.EmailHeld">Email under legal hold</sys:String>
     <sys:String x:Key="Review.HoldEmailTip">Put this email under the selected legal hold</sys:String>

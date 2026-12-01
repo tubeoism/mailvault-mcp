@@ -25,7 +25,7 @@ Người dùng chỉ muốn gắn nhãn một vài khách hàng (vd. "gắn nhã
 1. `list_domains` với `search: "<tên>"` (và `minEmails: 1`) để tìm domain; không thấy → `search` theo tên/từ viết tắt rồi đọc
    người gửi. Xem nhãn hiện có bằng `get_rules` / `list_projects`.
 2. Đề xuất một bảng: domain · nhãn `CLIENT` · tên khách hàng; các dự án định kỳ (`recurring`) và thương vụ (`oneoff`) thấy
-   trong tiêu đề (từ khoá, thời gian). Chờ xác nhận.
+   trong tiêu đề (từ khóa, thời gian). Chờ xác nhận.
 3. `tag_participants` → `upsert_project` cho từng dự án → `start_reclassify` với `dryRun: true` → `get_job` (`waitSeconds`)
    → trình bày luồng chuyển nhóm → người dùng đồng ý → `start_reclassify` thật.
 4. Báo số luồng CLIENT/PROJECT của khách hàng (`search_threads` với `client`), rồi đề nghị chấm điểm đúng phạm vi đó
@@ -52,15 +52,15 @@ Nếu kho đã quét, gợi ý từ `list_domains` (domain có nhiều email nh�
 Workspace tạo trước khi có tính năng tìm kiếm cần dựng chỉ mục một lần: `start_reindex` (job nền, có thể mất vài phút với
 kho lớn) → `get_job`. Email mới được đưa vào chỉ mục tự động khi quét.
 
-### 3c. `attachments` — Nội dung tệp đính kèm (tuỳ chọn, nên làm)
+### 3c. `attachments` — Nội dung tệp đính kèm (tùy chọn, nên làm)
 `start_extract_attachments` (job nền, chạy tiếp được nếu dừng giữa chừng) đọc chữ trong PDF, Word, Excel, PowerPoint, file
 văn bản và email đính kèm để tìm kiếm và để AI dùng khi phân tích. Không có OCR: PDF scan/ảnh chụp sẽ ở trạng thái `empty`.
 Kho lớn có thể chạy theo lô (`max_emails`). File lớn hơn `attachments.max_mb` (mặc định 25 MB) được ghi nhận nhưng không đọc.
 
-### 3d. `semantic` — Tìm theo ý nghĩa (tuỳ chọn)
+### 3d. `semantic` — Tìm theo ý nghĩa (tùy chọn)
 Cho phép tìm được cả cách diễn đạt khác và tiếng Anh/Việt lẫn nhau ("transfer pricing" ↔ "giao dịch liên kết"), chạy hoàn toàn
 trên máy bằng mô hình `multilingual-e5-small` **đi kèm bộ cài** (không cần tải, không gửi văn bản ra ngoài):
-1. `semantic_status` → nếu `ModelReady` là false: mô hình đi kèm bị thiếu — đề nghị người dùng cài lại app (tìm theo từ khoá vẫn
+1. `semantic_status` → nếu `ModelReady` là false: mô hình đi kèm bị thiếu — đề nghị người dùng cài lại app (tìm theo từ khóa vẫn
    dùng được). Chỉ dùng `update_settings` (`semantic.model_dir`, hai pha) khi người dùng muốn trỏ sang mô hình khác.
 2. Giải thích lợi ích, rồi `start_embed` (job nền) và `get_job waitSeconds=45`. Mặc định bỏ qua luồng mà mọi email đều XÓA;
    chỉ khi người dùng muốn tìm cả trong các luồng đó mới chạy `start_embed includeDeleted=true` (lâu hơn).
@@ -70,32 +70,32 @@ trên máy bằng mô hình `multilingual-e5-small` **đi kèm bộ cài** (khô
 2. Nhóm domain và đề xuất nhãn thành **bảng** (domain · số email · đề xuất · tên khách hàng):
    - `CLIENT` + tên khách hàng ngắn gọn (dùng mã gợi ý và tên người liên hệ);
    - `NEUTRAL` cho kiểm toán, nhà cung cấp, ngân hàng dùng chung, email thông báo (đồng thời ghi lại các domain/địa chỉ
-     chỉ gửi thông báo tự động — cổng mail giữ/duyệt thư, hệ thống, bản tin — để đề xuất quy tắc "luôn xoá" ở bước 6);
+     chỉ gửi thông báo tự động — cổng mail giữ/duyệt thư, hệ thống, bản tin — để đề xuất quy tắc "luôn xóa" ở bước 6);
    - `PROJECT_PARTY` khi domain chỉ xuất hiện trong một thương vụ (M&A, DD) — chuyển sang bước 5;
    - để trống nếu chưa chắc.
 3. Làm theo lô 20–40 domain. Chờ người dùng sửa/xác nhận → `tag_participants` một lần cho cả lô.
 4. Sau các lô: `start_reclassify` (có thể `dryRun: true` trước để cho thấy luồng sẽ chuyển nhóm ra sao) → báo số luồng
    CLIENT/PROJECT/INTERNAL từ `get_job`.
 
-### 5. `projects` — Dự án và thương vụ (tuỳ chọn)
+### 5. `projects` — Dự án và thương vụ (tùy chọn)
 - `suggest_projects` → trình bày các đợt hoạt động có tên mã (vd. "Project Phoenix", "DD …").
 - Với mỗi thương vụ người dùng chọn: xác định tên dự án, khách hàng, các bên (client/target/advisor/counterparty), thời gian,
-  từ khoá → xác nhận → `upsert_project` (`kind: oneoff`), `set_project_parties`, `preview_classification` vài luồng mẫu.
+  từ khóa → xác nhận → `upsert_project` (`kind: oneoff`), `set_project_parties`, `preview_classification` vài luồng mẫu.
 - Dự án định kỳ của một khách hàng: `kind: recurring` + `client`.
 - Xem các dự án đã có và số luồng mỗi dự án: `list_projects`. Dự án tạo nhầm → `remove_project` (sau khi người dùng đồng
   ý; luồng chuyển nhóm ở lần phân nhóm sau).
-- Nhóm nội bộ: chủ đề nội bộ (HR, IT, đào tạo…) theo từ khoá hoặc thư mục Outlook → `set_internal_topic`; gỡ →
+- Nhóm nội bộ: chủ đề nội bộ (HR, IT, đào tạo…) theo từ khóa hoặc thư mục Outlook → `set_internal_topic`; gỡ →
   `remove_internal_topic`.
 - Người dùng muốn để sau: `mark_setup_step` (`step: projects`, `state: skipped`). Xong: `state: done`.
 - Chi tiết: xem `references/engagements.md`.
 
-### 5b. `service_lines` — Mảng dịch vụ (tuỳ chọn, nên làm)
+### 5b. `service_lines` — Mảng dịch vụ (tùy chọn, nên làm)
 Mảng dịch vụ (thuế TNDN, GTGT, chuyển giá, kiểm toán, M&A…) giúp lọc tra cứu và lập hồ sơ theo mảng.
-- `list_service_lines` → nếu trống, trình bày danh sách `Suggested` dạng bảng (tên · từ khoá) và hỏi người dùng giữ/bỏ/sửa/thêm
+- `list_service_lines` → nếu trống, trình bày danh sách `Suggested` dạng bảng (tên · từ khóa) và hỏi người dùng giữ/bỏ/sửa/thêm
   mảng nào cho phù hợp với công ty.
-- Với từng mảng được duyệt: `upsert_service_line` (từ khoá ngăn cách bằng dấu phẩy, gõ không dấu cũng được). Báo số luồng
-  khớp sau mỗi mảng; nếu quá nhiều/quá ít, gợi ý chỉnh từ khoá.
-- Mảng không dùng nữa → `remove_service_line` (xoá cả gán của các luồng; hỏi trước).
+- Với từng mảng được duyệt: `upsert_service_line` (từ khóa ngăn cách bằng dấu phẩy, gõ không dấu cũng được). Báo số luồng
+  khớp sau mỗi mảng; nếu quá nhiều/quá ít, gợi ý chỉnh từ khóa.
+- Mảng không dùng nữa → `remove_service_line` (xóa cả gán của các luồng; hỏi trước).
 - Người dùng muốn để sau: `mark_setup_step` (`service_lines`, `skipped`).
 
 ### 6. `threshold` — Ngưỡng giữ email
@@ -103,20 +103,20 @@ Giải thích thang điểm AI 1–5 (5 = tài liệu then chốt, 1 = rác/thô
 Đề xuất mặc định **3**; ngưỡng 2 nếu muốn giữ nhiều để làm kho tri thức/bằng chứng.
 → nếu đổi: `update_settings` (`ai.threshold`) hai pha (hoặc `set_threshold` khi người dùng đã nói rõ con số). Sau đó
 `mark_setup_step` (`threshold`, `done`).
-Tuỳ chọn, hỏi thêm:
+Tùy chọn, hỏi thêm:
 - Công ty có tiêu chí riêng không (vd. "email có tờ khai thuế đã nộp luôn 5 điểm")? → `update_settings`
   (`ai.rubric.extra`, hoặc `ai.rubric.level1`…`level5` để viết lại ý nghĩa một mức) hai pha.
-- Có loại email nào luôn giữ / luôn xoá không cần AI (khách hàng X, bản tin từ tên miền Y, email có tệp PDF…)?
+- Có loại email nào luôn giữ / luôn xóa không cần AI (khách hàng X, bản tin từ tên miền Y, email có tệp PDF…)?
   → `list_retention_rules`, rồi `set_retention_rule` (action KEEP/DELETE, kind group|client|project|sender|subject|attachment)
-  sau khi người dùng đồng ý. Thứ tự quyết định: chọn tay → quy tắc → điểm AI; "luôn giữ" thắng "luôn xoá".
+  sau khi người dùng đồng ý. Thứ tự quyết định: chọn tay → quy tắc → điểm AI; "luôn giữ" thắng "luôn xóa".
 - **Nên làm trước khi chấm điểm:** email thông báo tự động (cổng mail giữ/duyệt thư, hệ thống, bản tin) thường chiếm phần
   lớn số email DELETE. Đề xuất quy tắc DELETE `sender` (domain/địa chỉ) hoặc `subject` cho chúng: email khớp quy tắc "luôn
-  xoá" được quyết định ngay và **không gửi cho AI chấm**, tiết kiệm token. Quy tắc đặt sai → `remove_retention_rule`
+  xóa" được quyết định ngay và **không gửi cho AI chấm**, tiết kiệm token. Quy tắc đặt sai → `remove_retention_rule`
   (các email đó quay lại hàng đợi AI).
 
 ### 7. `retention` — Chính sách lưu trữ email DELETE
 Hỏi: "Email bị đánh giá DELETE nên (a) giữ lại ở tầng lạnh — ẩn khỏi kết quả nhưng vẫn còn để đối chứng khi cần, hay
-(b) cho phép xoá bản `.eml` trong workspace sau khi bạn xác nhận?" Khuyến nghị **(a)** nếu dùng kho làm tri thức/bằng chứng.
+(b) cho phép xóa bản `.eml` trong workspace sau khi bạn xác nhận?" Khuyến nghị **(a)** nếu dùng kho làm tri thức/bằng chứng.
 → `update_settings` (`retention.purge_enabled`: `false` cho (a), `true` cho (b)) hai pha → `mark_setup_step` (`retention`, `done`).
 File `.pst` gốc không bao giờ bị động đến trong cả hai trường hợp.
 

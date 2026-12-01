@@ -57,12 +57,12 @@ Desktop dạng chat: giải thích là chưa lập lịch được và gợi ý 
    - Task chỉ chạy khi app Claude đang mở và máy thức (bật "giữ máy thức" trong app nếu cần); lỡ giờ thì chạy bù một lần khi mở lại.
    - Lượt tự động chỉ chấm điểm/tri thức và chạy job cục bộ; mọi quyết định (gắn nhãn, quy tắc, KEEP/DELETE tay, dọn dẹp,
      giữ pháp lý) vẫn chờ người dùng.
-   - Tắt ngay: `autorun.enabled=false` (lượt kế tiếp sẽ dừng ngay), hoặc tắt/xoá task trong danh sách scheduled task.
+   - Tắt ngay: `autorun.enabled=false` (lượt kế tiếp sẽ dừng ngay), hoặc tắt/xóa task trong danh sách scheduled task.
    - Kết quả các lượt: hỏi "tình hình chạy tự động" → `get_overview` (`Autorun.RecentRuns`) và `get_audit_log`.
 
 ### Quyền cho chế độ tự động
 Ở chế độ tự động (auto mode) hoặc trong scheduled task, công cụ AI có thể chặn hoặc hỏi lại từng lần gọi tool. Đề nghị người
-dùng cho phép sẵn các tool chấm điểm và tra cứu của Mail Vault — chỉ là các tool không xoá gì (tool xoá/gỡ đều được đánh dấu
+dùng cho phép sẵn các tool chấm điểm và tra cứu của Mail Vault — chỉ là các tool không xóa gì (tool xóa/gỡ đều được đánh dấu
 destructive và vẫn phải hỏi). Trong Claude Code: thêm vào `permissions.allow` của `~/.claude/settings.json` (người dùng tự
 sửa, hoặc nhờ bạn sửa khi họ đồng ý):
 ```json

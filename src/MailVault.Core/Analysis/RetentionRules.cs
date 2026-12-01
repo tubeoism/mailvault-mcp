@@ -183,7 +183,7 @@ public static class RetentionRules
             """, decided.Select(x => new
             {
                 x.t.EmailId, x.t.ThreadId, rid = x.rule!.Id, now,
-                rationale = $"Quy tắc lưu trữ #{x.rule.Id} (luôn xoá {x.rule.Kind}: {x.rule.Value}) — không gửi AI chấm.",
+                rationale = $"Quy tắc lưu trữ #{x.rule.Id} (luôn xóa {x.rule.Kind}: {x.rule.Value}) — không gửi AI chấm.",
             }), tx);
         c.Execute("""
             UPDATE threads SET analysis_status = 2, lease_until_utc = NULL, lease_owner = NULL

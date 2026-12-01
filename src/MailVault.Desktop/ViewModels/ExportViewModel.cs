@@ -214,7 +214,9 @@ public sealed partial class ExportViewModel : ObservableObject
         if (Stats.Delete == 0) { _ui.Info("", Loc.T("Export.PurgeNothing")); return; }
         if (Stats.ThreadsPending > 0 && !_ui.Confirm(Loc.T("Export.PurgeTitle"), Loc.F("Export.PurgePending", Stats.ThreadsPending)))
             return;
-        if (!_ui.Confirm(Loc.T("Export.PurgeConfirmTitle"), Loc.F("Export.PurgeConfirm", Stats.Delete, _state.Workspace.StoreRoot)))
+        // two confirmations, as the help and the cleanup skill promise: what will go, then a last explicit yes
+        if (!_ui.Confirm(Loc.T("Export.PurgeConfirmTitle"), Loc.F("Export.PurgeConfirm", Stats.Delete, _state.Workspace.StoreRoot))
+            || !_ui.Confirm(Loc.T("Export.PurgeConfirmTitle"), Loc.F("Export.PurgeFinal", Stats.Delete)))
             return;
         PurgeResult n;
         IsBusy = true;

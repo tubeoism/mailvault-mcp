@@ -49,9 +49,9 @@ email đầy đủ kèm nguồn `.pst`/thư mục, hoặc cả luồng. Nút *Sa
 lần dù được gửi nhiều lần; tệp quá `attachments.max_mb` (mặc định 25 MB), ảnh, `.doc/.xls` cũ được ghi nhận trạng thái chứ
 không bỏ qua im lặng. Chạy tiếp được nếu dừng giữa chừng; email mới được đọc ở lần chạy sau. Phạm vi *Tệp đính kèm* trên
 trang Tìm kiếm tìm bên trong tệp (trích dẫn `E<id>/T<id>#A<n>`); tìm theo luồng cũng tính cả tệp đính kèm, và lượt tri thức
-đưa đoạn đầu nội dung tệp của email GIỮ cho AI. Dọn email sẽ xoá luôn nội dung tệp đã trích (trừ khi email khác còn dùng).
+đưa đoạn đầu nội dung tệp của email GIỮ cho AI. Dọn email sẽ xóa luôn nội dung tệp đã trích (trừ khi email khác còn dùng).
 **Tìm theo ý nghĩa (chạy hoàn toàn trên máy):** với mô hình nhúng cục bộ đi kèm bộ cài, phạm vi *Luồng* xếp hạng theo cả
-từ khoá lẫn ý nghĩa (gộp bằng Reciprocal Rank Fusion), nên tìm được cách diễn đạt khác và tiếng Anh ↔ tiếng Việt
+từ khóa lẫn ý nghĩa (gộp bằng Reciprocal Rank Fusion), nên tìm được cách diễn đạt khác và tiếng Anh ↔ tiếng Việt
 ("transfer pricing" ↔ "giao dịch liên kết"); `find_precedents` cũng dùng ý nghĩa.
 1. Bộ cài kèm sẵn `multilingual-e5-small` bản ONNX int8 (giấy phép MIT; kho Hugging Face `Xenova/multilingual-e5-small`,
    ~135 MB) trong `models\multilingual-e5-small` cạnh chương trình — `build.bat` tải đúng một revision, kiểm SHA-256 và lưu
@@ -65,8 +65,8 @@ Workspace tạo trước phiên bản này cần **Dựng chỉ mục** một l�
 `start_reindex`); email mới được đưa vào chỉ mục tự động.
 
 Trang **Hồ sơ** gom tri thức theo **khách hàng**, **dự án** và **mảng dịch vụ**:
-- **Mảng dịch vụ** (thuế TNDN, GTGT, chuyển giá, kiểm toán, M&A…): khai báo tên + từ khoá (có danh sách gợi ý); luồng thuộc
-  mảng theo từ khoá (dùng chỉ mục toàn văn, gõ không dấu được), theo AI hoặc gán tay — một luồng có thể thuộc nhiều mảng.
+- **Mảng dịch vụ** (thuế TNDN, GTGT, chuyển giá, kiểm toán, M&A…): khai báo tên + từ khóa (có danh sách gợi ý); luồng thuộc
+  mảng theo từ khóa (dùng chỉ mục toàn văn, gõ không dấu được), theo AI hoặc gán tay — một luồng có thể thuộc nhiều mảng.
 - **Lượt tri thức (insight):** sau khi chấm điểm, trợ lý AI rút ra từ mỗi luồng còn email GIỮ: vấn đề, cách xử lý, kết quả,
   chủ đề, mảng dịch vụ và các **sự kiện có trích dẫn** (quyết định, cam kết, thời hạn, phí, lập trường, căn cứ pháp lý, sản
   phẩm bàn giao, dấu hiệu tranh chấp). Đây là lượt riêng, có phiên bản prompt riêng — không làm chấm điểm lại cả kho.
@@ -80,7 +80,7 @@ Trang **Hồ sơ** gom tri thức theo **khách hàng**, **dự án** và **mả
 Trang **Bằng chứng** phục vụ tranh chấp, khiếu nại, thanh tra:
 - **Giữ pháp lý (legal hold):** tạo hồ sơ cho một vụ việc rồi thêm email hoặc cả luồng (từ khung đọc trang Tìm kiếm, hoặc
   qua trợ lý AI). Email trong hồ sơ đang mở **không bao giờ bị dọn**, kể cả khi bị đánh giá XÓA; giữ cả luồng thì email về
-  sau của luồng cũng được giữ. Ngừng giữ cần lý do; mọi thao tác đều vào nhật ký, hồ sơ không bị xoá.
+  sau của luồng cũng được giữ. Ngừng giữ cần lý do; mọi thao tác đều vào nhật ký, hồ sơ không bị xóa.
 - **Gói bằng chứng:** thư mục `Output\Evidence\Evidence_<tên>_<thời gian>\` gồm `emails\*.eml` (bản sao nguyên byte),
   `manifest.json` + `manifest.csv` (SHA-256, Message-ID, ngày, người gửi/nhận, tiêu đề, tệp đính kèm, file `.pst`/thư mục/mã
   mục nguồn của từng email), `chain_of_custody.txt` (kèm bảng ghi giao nhận) và `manifest.json.sha256`.
@@ -154,7 +154,7 @@ Qua MCP, Claude thao tác được gần như toàn bộ quy trình. Các thao t
 | Tổng quan & chạy tự động | `get_overview` (hiện trạng, hàng đợi, đề xuất), `record_autorun` (start/check/finish một lượt chạy theo lịch) |
 | Duyệt & xuất | `set_disposition`, `start_export`, `start_export_pst`, `start_verify`, `start_scan` |
 | Job | `get_job`, `list_jobs`, `cancel_job` |
-| Dọn | `purge_deleted` — mặc định chỉ xem trước (kể cả số email được giữ pháp lý); với `confirm=true` thì sao lưu DB rồi mới xoá |
+| Dọn | `purge_deleted` — mặc định chỉ xem trước (kể cả số email được giữ pháp lý); với `confirm=true` thì sao lưu DB rồi mới xóa |
 
 **Ghi hai pha:** `update_settings` gọi lần đầu chỉ trả về bản xem trước (giá trị cũ → mới) và một `confirm_token`;
 chỉ khi gọi lại đúng các thay đổi đó kèm token (sau khi bạn đồng ý) thì mới ghi. Token dùng một lần, hết hạn sau 15 phút.
@@ -197,7 +197,7 @@ Mỗi dự án có một trong ba loại:
 - **Dự án đơn lẻ** (`oneoff`, ví dụ M&A, Due Diligence): luồng được xếp vào `PROJECT/<Dự án> (KH: <Khách hàng>)`. Loại này được ưu tiên hơn nhãn khách hàng, kể cả khi có nhiều bên ngoài cùng tham gia.
 - **Nội bộ** (`internal`): chỉ áp dụng cho luồng có toàn người nội bộ.
 
-Dự án được nhận diện bằng từ khoá hoặc mã dự án, hoặc bằng **các bên liên quan** của chính dự án đó: domain hay địa chỉ của khách hàng, công ty mục tiêu, luật sư, ngân hàng… kèm vai trò. Các bên liên quan chỉ có hiệu lực trong thời gian dự án (cho phép lệch −30/+90 ngày) và không làm đổi nhãn toàn cục của domain.
+Dự án được nhận diện bằng từ khóa hoặc mã dự án, hoặc bằng **các bên liên quan** của chính dự án đó: domain hay địa chỉ của khách hàng, công ty mục tiêu, luật sư, ngân hàng… kèm vai trò. Các bên liên quan chỉ có hiệu lực trong thời gian dự án (cho phép lệch −30/+90 ngày) và không làm đổi nhãn toàn cục của domain.
 
 Có thể gán nhóm thủ công cho từng luồng. Nhãn thủ công luôn được ưu tiên khi chạy Phân nhóm lại, và gỡ được trong màn hình Duyệt hoặc bằng `clear_thread_classification`.
 

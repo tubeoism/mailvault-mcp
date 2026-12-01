@@ -1,6 +1,6 @@
 ---
 name: mailvault-evidence
-description: Chuẩn bị bằng chứng email cho tranh chấp, khiếu nại, thanh tra hoặc kiểm toán từ kho Mail Vault - tiếp nhận vụ việc, tìm các email liên quan, đặt giữ pháp lý (legal hold) để không bị xoá, xuất gói bằng chứng có SHA-256, nguồn gốc file .pst và biên bản giao nhận, rồi kiểm tra lại gói. Dùng khi người dùng nói "tranh chấp", "khiếu nại", "bằng chứng", "đối chứng", "giữ lại email", "legal hold", "evidence", "dispute", "trích xuất email cũ để làm bằng chứng".
+description: Chuẩn bị bằng chứng email cho tranh chấp, khiếu nại, thanh tra hoặc kiểm toán từ kho Mail Vault - tiếp nhận vụ việc, tìm các email liên quan, đặt giữ pháp lý (legal hold) để không bị xóa, xuất gói bằng chứng có SHA-256, nguồn gốc file .pst và biên bản giao nhận, rồi kiểm tra lại gói. Dùng khi người dùng nói "tranh chấp", "khiếu nại", "bằng chứng", "đối chứng", "giữ lại email", "legal hold", "evidence", "dispute", "trích xuất email cũ để làm bằng chứng".
 ---
 
 # Mail Vault — Bằng chứng email cho tranh chấp
@@ -14,7 +14,7 @@ Sai sót ở đây có hậu quả pháp lý: làm chậm, hỏi rõ, xác nhậ
   kèm trích dẫn `[E<id>/T<id>]`.
 - Mọi thao tác ghi (`create_hold`, `add_to_hold`) đều trình bày trước và chờ người dùng đồng ý.
   `remove_from_hold`, `release_hold` và `delete_hold` là ghi hai pha (xem trước → mã xác nhận); **chỉ release khi người dùng
-  nói rõ vụ việc đã kết thúc.** `delete_hold` chỉ dùng cho hold **đã release** khi người dùng muốn huỷ hẳn hồ sơ (mất danh
+  nói rõ vụ việc đã kết thúc.** `delete_hold` chỉ dùng cho hold **đã release** khi người dùng muốn hủy hẳn hồ sơ (mất danh
   sách mục, chỉ còn bản tóm tắt trong audit log; gói bằng chứng đã xuất không bị đụng tới).
 - Không gửi email hay gói bằng chứng ra ngoài; chỉ tạo gói trong thư mục người dùng chọn (mặc định `Output\Evidence` của
   workspace). Không bao giờ ghi vào thư mục chứa file `.pst` gốc.
@@ -27,11 +27,11 @@ Sai sót ở đây có hậu quả pháp lý: làm chậm, hỏi rõ, xác nhậ
 Tóm tắt lại thành 2–3 dòng và xin xác nhận.
 
 ## 2. Tìm email ứng viên
-- `search` (`scope: threads` trước, rồi `emails`) với từ khoá của vấn đề, tên bên liên quan, `domain`, khoảng `from`/`to`.
+- `search` (`scope: threads` trước, rồi `emails`) với từ khóa của vấn đề, tên bên liên quan, `domain`, khoảng `from`/`to`.
   Thử từ đồng nghĩa và cả `include_cold: true` — email bị đánh giá XÓA vẫn có thể là bằng chứng quan trọng.
 - Tìm cả trong **tệp đính kèm** (`search` `scope: attachments`, đọc bằng `get_attachment_text`): hợp đồng, phụ lục, báo
   giá, biên bản thường là bằng chứng chính. Tệp nằm nguyên trong file `.eml` của gói bằng chứng.
-- Đọc kỹ bằng `get_thread` / `get_email`. Ưu tiên: thoả thuận/cam kết, báo giá/phí, xác nhận phạm vi, thời hạn, phản đối,
+- Đọc kỹ bằng `get_thread` / `get_email`. Ưu tiên: thỏa thuận/cam kết, báo giá/phí, xác nhận phạm vi, thời hạn, phản đối,
   thông báo, biên bản, tệp đính kèm hợp đồng.
 - Trình bày **danh sách ứng viên dạng bảng**: trích dẫn · ngày · người gửi → nhận · tiêu đề · vì sao liên quan.
   Đề xuất giữ **cả luồng** khi diễn biến hội thoại quan trọng. Chờ người dùng chọn/bớt/thêm.
