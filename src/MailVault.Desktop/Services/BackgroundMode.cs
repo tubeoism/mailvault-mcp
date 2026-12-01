@@ -79,14 +79,16 @@ public sealed class TrayIcon : IDisposable
 
     public TrayIcon(Action open, Action exit)
     {
-        var menu = new ContextMenu();
-        var openItem = new MenuItem { Header = Loc.T("Tray.Open") };
-        openItem.Click += (_, _) => open();
-        var exitItem = new MenuItem { Header = Loc.T("Tray.Exit") };
-        exitItem.Click += (_, _) => exit();
+        // Material Design 3 menu like the rest of the app (rounded surface, roomy rows, icons), not the plain Win32 look.
+        var menu = new ContextMenu { MinWidth = 220, Padding = new Thickness(0, 6, 0, 6) };
+        menu.SetResourceReference(FrameworkElement.StyleProperty, "MaterialDesignContextMenu");
+        var openItem = Item(Loc.T("Tray.Open"), MaterialDesignThemes.Wpf.PackIconKind.OpenInApp, open);
+        openItem.FontWeight = FontWeights.SemiBold;   // the default action (also a click on the icon)
         menu.Items.Add(openItem);
-        menu.Items.Add(new Separator());
-        menu.Items.Add(exitItem);
+        var separator = new Separator { Margin = new Thickness(0, 4, 0, 4) };
+        separator.SetResourceReference(FrameworkElement.StyleProperty, "MaterialDesignSeparator");
+        menu.Items.Add(separator);
+        menu.Items.Add(Item(Loc.T("Tray.Exit"), MaterialDesignThemes.Wpf.PackIconKind.Power, exit));
         _icon = new TaskbarIcon
         {
             ToolTipText = "Mail Vault MCP",
@@ -97,6 +99,18 @@ public sealed class TrayIcon : IDisposable
         _icon.TrayMouseDoubleClick += (_, _) => open();
         _icon.TrayLeftMouseUp += (_, _) => open();
         _icon.ForceCreate(enablesEfficiencyMode: false);
+    }
+
+    private static MenuItem Item(string text, MaterialDesignThemes.Wpf.PackIconKind icon, Action action)
+    {
+        var item = new MenuItem
+        {
+            Header = text, Height = 40, Padding = new Thickness(16, 0, 24, 0),
+            Icon = new MaterialDesignThemes.Wpf.PackIcon { Kind = icon, Width = 20, Height = 20, VerticalAlignment = VerticalAlignment.Center },
+        };
+        item.SetResourceReference(FrameworkElement.StyleProperty, "MaterialDesignMenuItem");
+        item.Click += (_, _) => action();
+        return item;
     }
 
     public void Notify(string message)

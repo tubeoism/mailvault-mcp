@@ -10,8 +10,30 @@
         <TextBox x:Name="Field" Text="{Binding Summary, Mode=OneWay}" IsReadOnly="True" IsEnabled="{Binding IsEnabled}"
                  IsHitTestVisible="False" Focusable="False" IsTabStop="False"
                  materialDesign:HintAssist.Hint="{Binding Hint}"
-                 materialDesign:TextFieldAssist.HasTrailingIcon="True" materialDesign:TextFieldAssist.TrailingIcon="MenuDown" />
-        <ToggleButton x:Name="Toggle" IsChecked="{Binding IsOpen}" IsEnabled="{Binding IsEnabled}" Margin="{Binding Margin, ElementName=Field}"
+                 materialDesign:TextFieldAssist.HasTrailingIcon="True" materialDesign:TextFieldAssist.TrailingIcon="MenuDown">
+            <!-- The field never gets the mouse itself, so it mirrors the button above it: highlighted outline on hover,
+                 keyboard focus and while the list is open, like the ComboBox next to it. -->
+            <TextBox.Style>
+                <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsMouseOver, ElementName=Toggle}" Value="True">
+                            <Setter Property="BorderBrush" Value="{DynamicResource MaterialDesign.Brush.Primary}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsKeyboardFocused, ElementName=Toggle}" Value="True">
+                            <Setter Property="BorderBrush" Value="{DynamicResource MaterialDesign.Brush.Primary}" />
+                            <Setter Property="BorderThickness" Value="2" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsChecked, ElementName=Toggle}" Value="True">
+                            <Setter Property="BorderBrush" Value="{DynamicResource MaterialDesign.Brush.Primary}" />
+                            <Setter Property="BorderThickness" Value="2" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBox.Style>
+        </TextBox>
+        <!-- ClickMode=Press: opens on mouse-down, as a ComboBox does -->
+        <ToggleButton x:Name="Toggle" IsChecked="{Binding IsOpen}" IsEnabled="{Binding IsEnabled}" Margin="{Binding Margin, ElementName=Field}" ClickMode="Press"
+                      FocusVisualStyle="{x:Null}"
                       Cursor="Hand" AutomationProperties.Name="{Binding Hint}" ToolTip="{Binding Summary}"
                       PreviewMouseLeftButtonDown="Toggle_PreviewMouseLeftButtonDown" PreviewKeyDown="Toggle_PreviewKeyDown">
             <ToggleButton.Template>
@@ -21,7 +43,7 @@
             </ToggleButton.Template>
         </ToggleButton>
         <Popup IsOpen="{Binding IsOpen}" PlacementTarget="{Binding ElementName=Field}" Placement="Bottom" StaysOpen="False"
-               AllowsTransparency="True" PopupAnimation="Fade" MinWidth="{Binding ActualWidth, ElementName=Field}" Closed="Popup_Closed">
+               AllowsTransparency="True" PopupAnimation="None" MinWidth="{Binding ActualWidth, ElementName=Field}" Closed="Popup_Closed">
             <materialDesign:Card Margin="4" Padding="8" MaxWidth="420" materialDesign:ElevationAssist.Elevation="Dp4">
                 <DockPanel>
                     <!-- The ticks take effect only on Apply; closing the drop-down without it puts them back. -->
