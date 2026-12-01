@@ -96,9 +96,10 @@ public class EvidenceTests
 
         // An email that joins the held thread later is covered too.
         var own = env.Scalar<long>("SELECT thread_id FROM emails WHERE id=@meeting", new { meeting });
-        env.Sql("UPDATE emails SET thread_id=@thread WHERE id=@meeting", new { thread, meeting });
+        env.Sql("UPDATE emails SET thread_id=@thread WHERE id=@meeting; UPDATE assessments SET thread_id=@thread WHERE email_id=@meeting",
+            new { thread, meeting });                                                 // as a thread rebuild does, in one transaction
         Assert.Empty(env.Ws.Repo.GetDeletedEmails());
-        env.Sql("UPDATE emails SET thread_id=@own WHERE id=@meeting", new { own, meeting });
+        env.Sql("UPDATE emails SET thread_id=@own WHERE id=@meeting; UPDATE assessments SET thread_id=@own WHERE email_id=@meeting", new { own, meeting });
 
         var preview = Assert.IsType<WritePreview>(env.Ops.ReleaseHold(hold.Id, "Đã giải quyết xong", null).Data);
         Assert.True(env.Holds.Require(hold.Id).IsOpen);                              // preview only

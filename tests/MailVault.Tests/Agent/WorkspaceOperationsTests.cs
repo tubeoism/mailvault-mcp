@@ -130,6 +130,21 @@ public class WorkspaceOperationsTests
     }
 
     [Fact]
+    public async Task Ingest_issues_are_listed_for_the_agent()
+    {
+        using var env = await SeedAsync();
+        using (var c = env.Repo.Db.Open())
+            Dapper.SqlMapper.Execute(c, """
+                INSERT INTO ingest_issues(source_id, folder_path, source_key, kind, message, attempts, first_utc, last_utc)
+                SELECT id, 'Inbox', 'k1', 'message', 'cannot open item', 2, '2024-05-06 00:00:00.000', '2024-05-07 00:00:00.000' FROM sources LIMIT 1
+                """);
+        var page = env.Ops.ListIngestIssues();
+        var issue = Assert.Single(page.Items);
+        Assert.Equal(2, issue.Attempts);
+        Assert.Equal("message", issue.Kind);
+    }
+
+    [Fact]
     public async Task Agent_exports_never_overwrite_or_land_in_system_folders()
     {
         using var env = await SeedAsync();

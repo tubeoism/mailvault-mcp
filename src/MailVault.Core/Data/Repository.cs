@@ -1352,8 +1352,8 @@ public sealed class Repository
     {
         using var c = Db.Open();
         return c.Query<EmailRecord>($"""
-            SELECT e.id, e.eml_path FROM emails e JOIN assessments a ON a.email_id=e.id JOIN threads t ON t.id=e.thread_id
-            WHERE {PurgeableSql} AND NOT {HeldSql}
+            SELECT e.id, e.eml_path {PurgeFrom}
+            WHERE {PurgeableSql} AND NOT {HeldByAssessmentSql}
             """).Select(x => (x.Id, x.EmlPath)).ToList();
     }
 
@@ -1378,8 +1378,9 @@ public sealed class Repository
             using var c = Db.Open();
             using var tx = c.BeginTransaction();
             var rows = c.Query<EmailRecord>($"""
-                SELECT e.id, e.eml_path FROM emails e JOIN assessments a ON a.email_id=e.id JOIN threads t ON t.id=e.thread_id
-                WHERE e.id IN @emailIds AND {PurgeableSql} AND NOT {HeldSql}
+                SELECT e.id, e.eml_path FROM assessments a JOIN emails e ON e.id=a.email_id JOIN threads t ON t.id=a.thread_id
+                WHERE e.id IN @emailIds AND {PurgeableSql} AND NOT {HeldByAssessmentSql}
+                  AND NOT {HeldSql}   -- the last check before a file goes also reads the email's own thread
                 """, new { emailIds }, tx).ToList();
             var done = new List<long>(rows.Count);
             foreach (var r in rows)
@@ -1390,6 +1391,20 @@ public sealed class Repository
         });
 
     /// <summary>True for an email <c>e</c> covered by an open legal hold (held itself, or its whole thread is held).</summary>
+    /// <summary>
+    /// FROM clause of the purge look-ups: the thread comes from the assessment, so the email side is answered from the
+    /// covering index (purged, eml_path) and never reads email rows, whose bodies make the table over 1 GB (the preview
+    /// took minutes on a real archive, longer than an AI tool waits).
+    /// </summary>
+    internal const string PurgeFrom =
+        "FROM assessments a JOIN emails e INDEXED BY ix_emails_attach ON e.id=a.email_id JOIN threads t ON t.id=a.thread_id";
+
+    /// <summary><see cref="HeldSql"/> for queries that take the thread from the assessment <c>a</c>.</summary>
+    internal const string HeldByAssessmentSql = """
+        EXISTS (SELECT 1 FROM hold_items hi JOIN holds h ON h.id = hi.hold_id
+                WHERE h.released_utc IS NULL AND (hi.email_id = e.id OR (hi.kind = 'thread' AND hi.thread_id = a.thread_id)))
+        """;
+
     public const string HeldSql = """
         EXISTS (SELECT 1 FROM hold_items hi JOIN holds h ON h.id = hi.hold_id
                 WHERE h.released_utc IS NULL AND (hi.email_id = e.id OR (hi.kind = 'thread' AND hi.thread_id = e.thread_id)))
@@ -1400,8 +1415,8 @@ public sealed class Repository
     {
         using var c = Db.Open();
         return c.ExecuteScalar<int>($"""
-            SELECT COUNT(*) FROM emails e JOIN assessments a ON a.email_id=e.id JOIN threads t ON t.id=e.thread_id
-            WHERE {PurgeableSql} AND {HeldSql}
+            SELECT COUNT(*) {PurgeFrom}
+            WHERE {PurgeableSql} AND {HeldByAssessmentSql}
             """);
     }
 

@@ -110,7 +110,7 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
     // ================================================================================== look-ups
     public IReadOnlyList<SourceInfo> ListSources() => repo.GetSources();
 
-    public sealed record IngestIssue(long Id, string Source, string Folder, string SourceKey, string Kind, string Message, int Attempts,
+    public sealed record IngestIssue(long Id, string Source, string Folder, string SourceKey, string Kind, string Message, long Attempts,
         string FirstUtc, string LastUtc);
 
     /// <summary>
@@ -653,7 +653,7 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
         int blocked;
         using (var c = repo.Db.Open())
             blocked = c.ExecuteScalar<int>($"""
-                SELECT COUNT(*) FROM emails e JOIN assessments a ON a.email_id=e.id JOIN threads t ON t.id=e.thread_id
+                SELECT COUNT(*) {Repository.PurgeFrom}
                 WHERE e.purged=0 AND {SqlText.FinalA}=1
                   AND NOT (a.override_disposition=1 OR t.analysis_status=2)
                 """);
