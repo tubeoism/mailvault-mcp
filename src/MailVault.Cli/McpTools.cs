@@ -111,12 +111,17 @@ internal sealed class MailVaultTools(McpContext ctx)
     [McpServerTool(Name = "list_sources", ReadOnly = true), Description("Every scanned .pst: status (pending/running/done/partial/failed), item counts, duplicates, errors and the last error.")]
     public string ListSources() => McpContext.Run(() => Ops.ListSources());
 
+    [McpServerTool(Name = "list_ingest_issues", ReadOnly = true),
+     Description("Items a scan could not read yet — why get_setup_status shows the scan step as needing attention: source file, Outlook folder, item key, kind (folder = whole folder unreadable, message = one item, eml = read but the .eml could not be written), error, attempts. The next start_scan retries them; close Outlook first if files are locked.")]
+    public string ListIngestIssues([Description("Page size (1-200).")] int limit = 50, [Description("Rows to skip.")] int offset = 0)
+        => McpContext.Run(() => Ops.ListIngestIssues(limit, offset));
+
     [McpServerTool(Name = "search_threads", ReadOnly = true),
      Description("List/filter conversation threads by classification, status, client, project, period or participant domain (text = simple contains on subject/summary). For finding content by words use `search` instead. Returns total + a page of threads with group, client, project, AI status and KEEP/DELETE counts.")]
     public string SearchThreads(
         [Description("Text in subject, client, project, topic or AI summary.")] string? text = null,
         [Description("CLIENT, PROJECT, INTERNAL or UNCLASSIFIED.")] string? group = null,
-        [Description("AI status: PENDING, LEASED, DONE, FAILED or NEEDS_UPDATE.")] string? status = null,
+        [Description("AI status: PENDING, LEASED, DONE or NEEDS_UPDATE.")] string? status = null,
         [Description("Client name contains.")] string? client = null,
         [Description("Project name contains.")] string? project = null,
         [Description("Threads active on/after this date (yyyy-MM-dd).")] string? from = null,
@@ -124,8 +129,11 @@ internal sealed class MailVaultTools(McpContext ctx)
         [Description("A participant's domain or address contains this (e.g. delta.vn).")] string? domain = null,
         [Description("true = only manually classified threads, false = only rule-classified.")] bool? manual = null,
         [Description("Page size (1-200).")] int limit = 50,
-        [Description("Rows to skip.")] int offset = 0, CancellationToken ct = default)
-        => McpContext.Run(() => Ops.SearchThreads(text, group, status, client, project, from, to, domain, manual, limit, offset), ct);
+        [Description("Rows to skip.")] int offset = 0,
+        [Description("KEEP = has a KEEP email, DELETE = has a DELETE email, ALL_DELETE = every decided email is DELETE (final decision: manual > rule > AI).")] string? disposition = null,
+        [Description("true = a random sample instead of newest first (spot-check DELETE decisions before a purge).")] bool sample = false,
+        CancellationToken ct = default)
+        => McpContext.Run(() => Ops.SearchThreads(text, group, status, client, project, from, to, domain, manual, limit, offset, disposition, sample), ct);
 
     [McpServerTool(Name = "get_thread", ReadOnly = true),
      Description("One thread: classification, participants, AI summary and its emails in order (quote-stripped body truncated to maxChars, score, KEEP/DELETE, rationale). Page long threads with emailOffset.")]

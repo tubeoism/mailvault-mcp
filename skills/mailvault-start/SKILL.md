@@ -7,13 +7,14 @@ description: Điểm bắt đầu cho người dùng Mail Vault mới hoặc qua
 
 Bạn giúp người dùng nắm kho email trong một lượt, chọn việc tiếp theo, và (nếu họ muốn) lập lịch để Claude tự làm các việc
 không cần quyết định của người khi có hạn mức dư.
+Tên trang trong app và cách gọi GIỮ/XÓA, các nhóm khi nói với người dùng: *references/app-pages.md*.
 
 ## 1. Hiện trạng
 1. `get_setup_status`. Nếu còn bước **bắt buộc** chưa xong (firm, internal_domains, scan, tag_domains, threshold…), nói ngắn
    gọn và đề nghị chạy skill **mailvault-onboarding** trước — chưa thiết lập xong thì chạy tự động cũng không có giá trị.
 2. `get_overview` → trình bày **một bảng ngắn** (không dán JSON):
-   - Kho: số email, luồng, file nguồn; CLIENT / PROJECT / INTERNAL; KEEP / DELETE.
-   - Hàng đợi: luồng chờ chấm điểm (theo nhóm, kèm ước tính token), cần cập nhật, lỗi; insight còn thiếu; tệp đính kèm
+   - Kho: số email, luồng, file nguồn; Khách hàng / Dự án / Nội bộ; GIỮ / XÓA.
+   - Hàng đợi: luồng chờ chấm điểm (theo nhóm, kèm ước tính token), cần cập nhật; insight còn thiếu; tệp đính kèm
      chưa đọc; chỉ mục tìm kiếm; vector ý nghĩa; hồ sơ thiếu/cũ; giữ pháp lý đang mở.
    - Job đang chạy (nếu có). Job chạy quá lâu hoặc người dùng muốn dừng: `list_jobs` → `cancel_job` (quét dừng giữa chừng
      sẽ tiếp tục ở lần sau).

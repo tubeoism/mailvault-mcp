@@ -110,16 +110,47 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
     // ================================================================================== look-ups
     public IReadOnlyList<SourceInfo> ListSources() => repo.GetSources();
 
+    public sealed record IngestIssue(long Id, string Source, string Folder, string SourceKey, string Kind, string Message, int Attempts,
+        string FirstUtc, string LastUtc);
+
+    /// <summary>
+    /// Items a scan could not read yet (open issues): why the scan step shows "needs attention". kind = folder (the whole
+    /// folder unreadable), message (one item) or eml (read, but its .eml could not be written). A later scan retries them.
+    /// </summary>
+    public Page<IngestIssue> ListIngestIssues(int limit = 50, int offset = 0)
+    {
+        using var c = repo.Db.Open();
+        var total = c.ExecuteScalar<int>("SELECT COUNT(*) FROM ingest_issues WHERE resolved_utc IS NULL");
+        var rows = c.Query<IngestIssue>("""
+            SELECT i.id AS Id, s.path AS Source, i.folder_path AS Folder, i.source_key AS SourceKey, i.kind AS Kind, i.message AS Message,
+                   i.attempts AS Attempts, i.first_utc AS FirstUtc, i.last_utc AS LastUtc
+            FROM ingest_issues i JOIN sources s ON s.id = i.source_id
+            WHERE i.resolved_utc IS NULL ORDER BY i.last_utc DESC, i.id DESC LIMIT @limit OFFSET @offset
+            """, new { limit = Math.Clamp(limit, 1, MaxPage), offset = Math.Max(0, offset) }).ToList();
+        return new Page<IngestIssue>(total, Math.Max(0, offset), rows);
+    }
+
     public Page<ThreadRow> SearchThreads(string? text = null, string? group = null, string? status = null, string? client = null,
         string? project = null, string? from = null, string? to = null, string? domain = null, bool? manual = null,
-        int limit = 50, int offset = 0)
+        int limit = 50, int offset = 0, string? disposition = null, bool sample = false)
     {
         var g = ParseGroupFilter(group);
         int? st = status?.Trim().ToUpperInvariant() switch
         {
             null or "" => null,
-            "PENDING" => 0, "LEASED" => 1, "DONE" or "ANALYSED" or "ANALYZED" => 2, "FAILED" => 3, "NEEDS_UPDATE" or "NEEDSUPDATE" => 5,
-            _ => throw new ArgumentException("status must be PENDING, LEASED, DONE, FAILED or NEEDS_UPDATE."),
+            "PENDING" => 0, "LEASED" => 1, "DONE" or "ANALYSED" or "ANALYZED" => 2, "NEEDS_UPDATE" or "NEEDSUPDATE" => 5,
+            _ => throw new ArgumentException("status must be PENDING, LEASED, DONE or NEEDS_UPDATE."),
+        };
+        var dispositionSql = disposition?.Trim().ToUpperInvariant() switch
+        {
+            null or "" => null,
+            "DELETE" => $"EXISTS (SELECT 1 FROM assessments a WHERE a.thread_id=t.id AND {SqlText.FinalA}=1)",
+            "KEEP" => $"EXISTS (SELECT 1 FROM assessments a WHERE a.thread_id=t.id AND {SqlText.FinalA}=0)",
+            "ALL_DELETE" => $"""
+                EXISTS (SELECT 1 FROM assessments a WHERE a.thread_id=t.id AND {SqlText.FinalA}=1)
+                AND NOT EXISTS (SELECT 1 FROM assessments a WHERE a.thread_id=t.id AND {SqlText.FinalA}=0)
+                """,
+            _ => throw new ArgumentException("disposition must be KEEP, DELETE or ALL_DELETE."),
         };
         var p = new DynamicParameters();
         var where = new List<string>();
@@ -135,6 +166,7 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
         if (MailVault.Core.Search.Period.Start(from) is { } f) { where.Add("t.last_sent_utc >= @from"); p.Add("from", f); }
         if (MailVault.Core.Search.Period.LastDay(to) is { } tt) { where.Add("t.first_sent_utc < @to"); p.Add("to", tt.AddDays(1)); }
         if (manual is { } m) where.Add(m ? "t.class_override_group IS NOT NULL" : "t.class_override_group IS NULL");
+        if (dispositionSql is not null) where.Add(dispositionSql);
         if (!string.IsNullOrWhiteSpace(domain))
         {
             where.Add("""
@@ -156,7 +188,7 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
                    (SELECT COUNT(*) FROM assessments a WHERE a.thread_id=t.id AND {SqlText.FinalA}=0) AS keep,
                    (SELECT COUNT(*) FROM assessments a WHERE a.thread_id=t.id AND {SqlText.FinalA}=1) AS "delete"
             FROM threads t {filter}
-            ORDER BY t.last_sent_utc DESC, t.id DESC LIMIT @limit OFFSET @offset
+            ORDER BY {(sample ? "random()" : "t.last_sent_utc DESC, t.id DESC")} LIMIT @limit OFFSET @offset
             """, p).Select(r => r.ToRow()).ToList();
         return new Page<ThreadRow>(total, Math.Max(0, offset), rows);
     }

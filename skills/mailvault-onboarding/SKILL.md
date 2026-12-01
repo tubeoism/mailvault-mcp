@@ -42,11 +42,14 @@ Hỏi các domain email của chính công ty (vd. `acmefirm.com`, kể cả dom
 Nếu kho đã quét, gợi ý từ `list_domains` (domain có nhiều email nhất thường là domain nội bộ).
 → `tag_participants` với `tag: INTERNAL` sau khi người dùng xác nhận danh sách.
 
-### 3. `scan` — Quét file .pst
+### 3. `scan` — Quét nguồn email
+- Nguồn đọc được: `.pst`, `.ost`, `.mbox`. `start_scan` không có `paths` dùng danh sách nguồn đã lưu (trang **Nhập dữ liệu**
+  trong app); `list_sources` trống → hỏi đường dẫn tệp/thư mục và truyền `paths`. File nguồn chỉ được đọc, không bao giờ bị sửa.
 - Nhắc người dùng **đóng Outlook hoặc gỡ file .pst khỏi Outlook** để dữ liệu nhất quán.
 - Hỏi có bỏ qua file nào không (mặc định gợi ý bỏ qua file lịch: `exclude: "Calendar"`).
 - `start_scan` → trả về job id. Theo dõi bằng `get_job` với `waitSeconds: 45` (báo tiến độ ngắn gọn: giai đoạn, x/y).
-- Khi xong: báo số email, số luồng, trùng lặp, lỗi (`list_sources`). Nếu có file lỗi/partial, giải thích và đề nghị quét lại.
+- Khi xong: báo số email, số luồng, trùng lặp, lỗi (`list_sources`). Bước quét "cần chú ý" → `list_ingest_issues` cho biết thư mục
+  hoặc email nào chưa đọc được và vì sao; giải thích rồi đề nghị quét lại (lần quét sau thử lại đúng các mục đó).
 
 ### 3b. `search_index` — Chỉ mục tìm kiếm
 Workspace tạo trước khi có tính năng tìm kiếm cần dựng chỉ mục một lần: `start_reindex` (job nền, có thể mất vài phút với
@@ -57,7 +60,8 @@ kho lớn) → `get_job`. Email mới được đưa vào chỉ mục tự độ
 văn bản và email đính kèm để tìm kiếm và để AI dùng khi phân tích. Không có OCR: PDF scan/ảnh chụp sẽ ở trạng thái `empty`.
 Kho lớn có thể chạy theo lô (`maxEmails`). File lớn hơn `attachments.max_mb` (mặc định 25 MB) được ghi nhận nhưng không đọc.
 
-### 3d. `semantic` — Tìm theo ý nghĩa (tùy chọn)
+### 3d. `semantic` — Tìm theo ý nghĩa (tùy chọn, làm sau khi chấm điểm)
+Vector được tính lại khi tóm tắt AI đổi, nên chạy `start_embed` sau bước `analysis` để khỏi tính hai lần.
 Cho phép tìm được cả cách diễn đạt khác và tiếng Anh/Việt lẫn nhau ("transfer pricing" ↔ "giao dịch liên kết"), chạy hoàn toàn
 trên máy bằng mô hình `multilingual-e5-small` **đi kèm bộ cài** (không cần tải, không gửi văn bản ra ngoài):
 1. `semantic_status` → nếu `ModelReady` là false: mô hình đi kèm bị thiếu — đề nghị người dùng cài lại app (tìm theo từ khóa vẫn
