@@ -42,8 +42,12 @@ public sealed class AgentBridge(Repository repo, Func<string>? channel = null)
     /// <summary>Smallest prompt the first thread of a claim gets, however little budget is left after the instructions.</summary>
     private const int MinFirstPrompt = 8_000;
 
-    // Whether the prompt handed out for a thread was cut, so submit can record it without rebuilding the prompt.
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<long, bool> HandedOut = new();
+    // Whether the prompt handed out for a thread was cut, so submit can record it without rebuilding the prompt. Keyed by
+    // workspace database and thread (bridges are short-lived; thread ids repeat across workspaces). Bounded: entries of
+    // threads never submitted are dropped once it grows past MaxHandedOut.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Db, long Thread), bool> HandedOut = new();
+    private const int MaxHandedOut = 10_000;
+    private (string, long) Key(long threadId) => (repo.Db.Path, threadId);
 
     public string Instructions => AnalysisPrompt.BuildSystemPrompt(_analysis.Threshold, AnalysisRubric.Load(repo)) + """
 
@@ -91,7 +95,8 @@ public sealed class AgentBridge(Repository repo, Func<string>? channel = null)
                 var t = built.Thread;
                 threads.Add(new ClaimedThread(id, t.Group.ToString().ToUpperInvariant(), t.EntityName, built.Emails.Count,
                     built.EmailIds, built.UserPrompt, built.Prompt.Truncated));
-                HandedOut[id] = built.Prompt.Truncated;
+                if (HandedOut.Count > MaxHandedOut) HandedOut.Clear();
+                HandedOut[Key(id)] = built.Prompt.Truncated;
                 left -= built.UserPrompt.Length;
             }
         }
@@ -99,7 +104,7 @@ public sealed class AgentBridge(Repository repo, Func<string>? channel = null)
         {
             // the agent never sees these threads: hand every lease of this claim back instead of locking them for 30 minutes
             repo.ReleaseThreads(ids);
-            foreach (var id in ids) HandedOut.TryRemove(id, out _);
+            foreach (var id in ids) HandedOut.TryRemove(Key(id), out _);
             throw;
         }
         if (unused.Count > 0) repo.ReleaseThreads(unused);
@@ -149,7 +154,7 @@ public sealed class AgentBridge(Repository repo, Func<string>? channel = null)
         {
             if (owner is not null && repo.GetActiveLeaseOwner(threadId) is { } holder && holder != owner)
                 return $"ERROR: thread {threadId} is now leased by another session ({holder}): your lease expired and it was claimed again. Nothing saved; do not resubmit it.";
-            bool? cut = HandedOut.TryRemove(threadId, out var c) ? c : null;
+            bool? cut = HandedOut.TryRemove(Key(threadId), out var c) ? c : null;
             var missing = _analysis.Submit(threadId, analysis, Channel, truncated: cut);
             if (missing.Count > 0)
                 return $"PARTIAL: thread {threadId} saved what was assessed; EmailId(s) " +

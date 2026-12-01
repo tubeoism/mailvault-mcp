@@ -117,6 +117,22 @@ public class WorkspaceOperationsTests
     }
 
     [Fact]
+    public async Task Agent_exports_never_overwrite_or_land_in_system_folders()
+    {
+        using var env = await SeedAsync();
+        var inOutput = Path.Combine(env.Ws.Workspace.OutputRoot, "x");
+        Assert.Equal(inOutput, env.Ops.AgentOutput(inOutput, "", folder: true));
+        var busy = Path.Combine(env.Ws.Root, "busy");
+        Directory.CreateDirectory(busy);
+        File.WriteAllText(Path.Combine(busy, "mine.docx"), "x");
+        Assert.Throws<ArgumentException>(() => env.Ops.AgentOutput(busy, "", folder: true));
+        Assert.Throws<ArgumentException>(() => env.Ops.AgentOutput(Path.Combine(busy, "mine.docx"), "", folder: false));
+        var startup = Environment.GetFolderPath(Environment.SpecialFolder.Startup);
+        Assert.Throws<ArgumentException>(() => env.Ops.AgentOutput(Path.Combine(startup, "MailVault"), "", folder: true));
+        Assert.Equal("_CON.txt", MailVault.Core.Export.ExportService.Sanitize("CON.txt", 80, keepExtension: true));
+    }
+
+    [Fact]
     public async Task Confirmed_purge_removes_only_the_previewed_emails_and_respects_a_later_hold()
     {
         using var env = await SeedAsync();

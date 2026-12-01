@@ -186,14 +186,16 @@ public sealed partial class ExportService(Repository repo, Workspace workspace)
                 {
                     var name = Sanitize(mp.FileName ?? "attachment", 80, keepExtension: true);
                     var path = UniquePath(Path.Combine(targetDir, name));
-                    using var fs = File.Create(path);
-                    mp.Content?.DecodeTo(fs);
+                    using (var fs = File.Create(path))
+                        mp.Content?.DecodeTo(fs);
+                    MarkFromInternet(path);
                 }
                 else if (part is MessagePart msgPart && msgPart.Message is not null)
                 {
                     var path = UniquePath(Path.Combine(targetDir, Sanitize(msgPart.Message.Subject ?? "message", 60) + ".eml"));
-                    using var fs = File.Create(path);
-                    msgPart.Message.WriteTo(fs);
+                    using (var fs = File.Create(path))
+                        msgPart.Message.WriteTo(fs);
+                    MarkFromInternet(path);
                 }
             }
         }
@@ -337,10 +339,24 @@ public sealed partial class ExportService(Repository repo, Workspace workspace)
     [GeneratedRegex(@"\s+")]
     private static partial Regex Spaces();
 
+    [GeneratedRegex(@"^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(\.|$)", RegexOptions.IgnoreCase)]
+    private static partial Regex ReservedName();
+
+    /// <summary>
+    /// Marks a file taken from an email as downloaded from the Internet (Mark of the Web, NTFS stream Zone.Identifier), so
+    /// Windows and Office warn before running or editing it — the same protection the attachment had in Outlook.
+    /// </summary>
+    internal static void MarkFromInternet(string path)
+    {
+        try { File.WriteAllText(path + ":Zone.Identifier", "[ZoneTransfer]\r\nZoneId=3\r\n"); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException) { }   // e.g. FAT/exFAT
+    }
+
     internal static string Sanitize(string? s, int max, bool keepExtension = false)
     {
         var t = Spaces().Replace(InvalidChars().Replace(Text.TextNormalizer.Nfc(s), " "), " ").Trim().Trim('.');
         if (t.Length == 0) t = "_";
+        if (ReservedName().IsMatch(t)) t = "_" + t;   // CON, NUL, COM1… open a device instead of a file on Windows
         if (t.Length <= max) return t;
         if (keepExtension)
         {

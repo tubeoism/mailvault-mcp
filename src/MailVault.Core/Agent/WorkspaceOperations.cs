@@ -704,18 +704,14 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
     public JobInfo StartExport(JobManager jobs, string? outputFolder, bool includePending, bool extractAttachments, string? scope = null)
     {
         var branches = ExportScopeItem.ParseList(scope);
-        var root = string.IsNullOrWhiteSpace(outputFolder) ? workspace.OutputRoot : Path.GetFullPath(outputFolder);
-        WorkspaceGuard.EnsureOutsideSources(root, Sources.SourceList.ProtectedRoots(repo));
+        var root = AgentOutput(outputFolder, workspace.OutputRoot, folder: true);
         return jobs.Start("export", (progress, ct) =>
             new ExportService(repo, workspace).Export(new ExportOptions(root, extractAttachments, includePending, branches), progress, ct));
     }
 
     public JobInfo StartExportPst(JobManager jobs, string? path, bool includePending)
     {
-        var target = string.IsNullOrWhiteSpace(path)
-            ? Path.Combine(workspace.OutputRoot, $"MailVault_Keep_{DateTime.Now:yyyyMMdd_HHmm}.pst")
-            : Path.GetFullPath(path);
-        WorkspaceGuard.EnsureOutsideSources(target, Sources.SourceList.ProtectedRoots(repo));
+        var target = AgentOutput(path, Path.Combine(workspace.OutputRoot, $"MailVault_Keep_{DateTime.Now:yyyyMMdd_HHmm}.pst"), folder: false);
         return jobs.Start("export-pst", (progress, ct) =>
             new PstExportService(repo, workspace).Export(new PstExportOptions(target, includePending), progress, ct));
     }
@@ -723,10 +719,7 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
     /// <summary>Background job: KEEP emails as mbox files (one per client / project / topic) in an empty folder.</summary>
     public JobInfo StartExportMbox(JobManager jobs, string? folder, bool includePending)
     {
-        var target = string.IsNullOrWhiteSpace(folder)
-            ? Path.Combine(workspace.OutputRoot, $"MailVault_Keep_{DateTime.Now:yyyyMMdd_HHmm}_mbox")
-            : Path.GetFullPath(folder);
-        WorkspaceGuard.EnsureOutsideSources(target, Sources.SourceList.ProtectedRoots(repo));
+        var target = AgentOutput(folder, Path.Combine(workspace.OutputRoot, $"MailVault_Keep_{DateTime.Now:yyyyMMdd_HHmm}_mbox"), folder: true);
         return jobs.Start("export-mbox", (progress, ct) =>
             new MboxExportService(repo, workspace).Export(new MboxExportOptions(target, includePending), progress, ct));
     }
@@ -737,6 +730,32 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
         public bool CanOpen(string path) => false;
         public IMailSource Open(string path) => throw new NotSupportedException();
     }
+
+    /// <summary>
+    /// Where an agent may write an export. Inside the workspace Output folder anything goes; elsewhere the target must be a
+    /// new file or a new/empty folder (an export never overwrites or mixes with the user's files) and never a system,
+    /// profile-startup or program folder — the path comes from an AI that may have read it in an email.
+    /// </summary>
+    internal string AgentOutput(string? requested, string fallback, bool folder)
+    {
+        var target = string.IsNullOrWhiteSpace(requested) ? fallback : Path.GetFullPath(requested);
+        WorkspaceGuard.EnsureOutsideSources(target, Sources.SourceList.ProtectedRoots(repo));
+        if (WorkspaceGuard.IsInside(target, workspace.OutputRoot)) return target;
+        foreach (var root in ForbiddenOutputRoots().Where(r => !WorkspaceGuard.IsInside(Path.GetTempPath(), r) || !WorkspaceGuard.IsInside(target, Path.GetTempPath())))
+            if (WorkspaceGuard.IsInside(target, root))
+                throw new ArgumentException($"Exports cannot be written under {root}. Use the workspace Output folder or a folder of your own.");
+        if (folder ? Directory.Exists(target) && Directory.EnumerateFileSystemEntries(target).Any() : File.Exists(target) || Directory.Exists(target))
+            throw new ArgumentException($"'{target}' already exists{(folder ? " and is not empty" : "")}: give a new {(folder ? "or empty folder" : "file name")} (exports never overwrite).");
+        return target;
+    }
+
+    private static IEnumerable<string> ForbiddenOutputRoots() => new[]
+        {
+            Environment.SpecialFolder.Windows, Environment.SpecialFolder.System, Environment.SpecialFolder.ProgramFiles,
+            Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.ApplicationData, Environment.SpecialFolder.LocalApplicationData,
+            Environment.SpecialFolder.CommonApplicationData, Environment.SpecialFolder.Startup, Environment.SpecialFolder.CommonStartup,
+        }
+        .Select(Environment.GetFolderPath).Where(p => p.Length > 0);
 
     // ================================================================================== helpers
     private static ProjectRule? FindProject(RuleSet rules, string name) =>
