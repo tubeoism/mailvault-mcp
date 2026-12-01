@@ -84,6 +84,22 @@ public class ClaimQueueTests
     }
 
     [Fact]
+    public async Task A_stale_session_cannot_overwrite_a_thread_claimed_again_by_another()
+    {
+        using var ws = await SeedAsync(threadsPerClient: 1);
+        var bridge = new AgentBridge(ws.Repo);
+        var mine = bridge.Claim(1, null, "session-a").Threads.Single();
+        using (var c = ws.Repo.Db.Open())   // session A is slow: its lease runs out
+            c.Execute("UPDATE threads SET lease_until_utc=@past WHERE id=@id", new { past = DateTime.UtcNow.AddMinutes(-1), id = mine.ThreadId });
+        var theirs = bridge.ClaimIn(1, new ClaimFilter(ThreadIds: [mine.ThreadId]), "session-b").Threads.Single();
+        Assert.Equal(mine.ThreadId, theirs.ThreadId);
+
+        var late = bridge.Submit(mine.ThreadId, FakeAgent.Analysis(mine.Prompt, _ => 1), "session-a");
+        Assert.StartsWith("ERROR", late);
+        Assert.StartsWith("OK", bridge.Submit(theirs.ThreadId, FakeAgent.Analysis(theirs.Prompt, _ => 5), "session-b"));
+    }
+
+    [Fact]
     public async Task A_thread_longer_than_one_part_is_scored_in_parts_until_done()
     {
         const int total = AnalysisService.MaxEmailsPerPart + 12;
@@ -108,6 +124,19 @@ public class ClaimQueueTests
         Assert.StartsWith("OK", bridge.Submit(part2.ThreadId, FakeAgent.Analysis(part2.Prompt, _ => 4)));
         Assert.Equal(AnalysisStatus.Done, ws.Repo.GetThread(part1.ThreadId)!.AnalysisStatus);
         Assert.Equal(total, ws.Repo.GetAssessedEmailIds(part1.ThreadId).Count);
+
+        // re-scoring (e.g. after a rubric change) must send BOTH parts again, not stop after the first one
+        new MailVault.Core.Agent.WorkspaceOperations(ws.Repo, ws.Workspace).ReanalyzeThreads([part1.ThreadId]);
+        var again1 = Assert.Single(bridge.Claim(1, null, "a", maxChars: 400_000).Threads);
+        Assert.Equal(AnalysisService.MaxEmailsPerPart, again1.EmailIds.Count);
+        Assert.StartsWith("OK", bridge.Submit(again1.ThreadId, FakeAgent.Analysis(again1.Prompt, _ => 2)));
+        Assert.Equal(AnalysisStatus.NeedsUpdate, ws.Repo.GetThread(part1.ThreadId)!.AnalysisStatus);
+        var again2 = Assert.Single(bridge.Claim(1, null, "a", maxChars: 400_000).Threads);
+        Assert.Equal(12, again2.EmailIds.Count);
+        Assert.StartsWith("OK", bridge.Submit(again2.ThreadId, FakeAgent.Analysis(again2.Prompt, _ => 2)));
+        Assert.Equal(AnalysisStatus.Done, ws.Repo.GetThread(part1.ThreadId)!.AnalysisStatus);
+        using var c = ws.Repo.Db.Open();
+        Assert.Equal(0, c.ExecuteScalar<int>("SELECT COUNT(*) FROM assessments WHERE source='stale' OR retention_score<>2"));
     }
 
     [Fact]

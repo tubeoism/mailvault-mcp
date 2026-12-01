@@ -567,6 +567,12 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
                 UPDATE threads SET analysis_status=0, problem_context=NULL, professional_exchange_json=NULL, analysis_error=NULL
                 WHERE id=@id AND analysis_status<>1
                 """, threadIds.Select(id => new { id }), tx);
+            // old AI scores keep deciding until replaced, but no longer count as assessed: a thread longer than one part
+            // (AnalysisService.MaxEmailsPerPart) is then re-scored in full, not just its first part
+            c.Execute("""
+                UPDATE assessments SET source='stale'
+                WHERE thread_id=@id AND source='ai' AND EXISTS (SELECT 1 FROM threads t WHERE t.id=@id AND t.analysis_status=0)
+                """, threadIds.Select(id => new { id }), tx);
             Repository.Audit(c, tx, "analysis.reanalyze", "threads", string.Join(",", threadIds.Take(50)), $"{k} thread(s)");
             tx.Commit();
             return k;

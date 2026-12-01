@@ -223,7 +223,7 @@ internal sealed class MailVaultTools(McpContext ctx)
     public string SubmitAnalysis(
         [Description("ThreadId from claim_threads.")] long threadId,
         [Description("Analysis with ProblemContext, ProfessionalExchange (list of bullet strings) and EmailAssessments (EmailId, RetentionScore 1-5, Disposition KEEP/DELETE, Rationale).")] ThreadAnalysis analysis)
-        => McpContext.RunText(() => Bridge.Submit(threadId, analysis));
+        => McpContext.RunText(() => Bridge.Submit(threadId, analysis, ctx.Owner));
 
     [McpServerTool(Name = "release_threads"),
      Description("Return claimed threads you could not analyse to the queue. They wait (2 h, longer after each release) before being offered ahead of other threads, so the next claim does not hand the same thread back.")]

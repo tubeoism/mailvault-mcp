@@ -676,7 +676,7 @@ public sealed class Repository
         {
             var unassessed = c.ExecuteScalar<long>("""
                 SELECT COUNT(*) FROM emails e WHERE e.thread_id=@id AND e.purged=0
-                  AND NOT EXISTS (SELECT 1 FROM assessments a WHERE a.email_id=e.id)
+                  AND NOT EXISTS (SELECT 1 FROM assessments a WHERE a.email_id=e.id AND a.source<>'stale')
                 """, new { id }, tx);
             var prev = oldThreads.GetValueOrDefault(id);
             var hasSummary = prev?.ProblemContext is not null;
@@ -928,7 +928,7 @@ public sealed class Repository
         try
         {
             return c.Query<long>("""
-                SELECT a.email_id FROM assessments a JOIN emails e ON e.id=a.email_id WHERE e.thread_id=@threadId
+                SELECT a.email_id FROM assessments a JOIN emails e ON e.id=a.email_id WHERE e.thread_id=@threadId AND a.source<>'stale'
                 """, new { threadId }).ToHashSet();
         }
         finally { if (conn is null) c.Dispose(); }
@@ -966,6 +966,15 @@ public sealed class Repository
     }
 
     /// <summary>Returns leased threads to the queue at once (e.g. the part of a claim that did not fit its budget).</summary>
+    /// <summary>The owner of a thread's lease while it is still running; null when the thread is not leased or the lease expired.</summary>
+    public string? GetActiveLeaseOwner(long threadId)
+    {
+        using var c = Db.Open();
+        return c.ExecuteScalar<string?>(
+            "SELECT lease_owner FROM threads WHERE id=@threadId AND analysis_status=1 AND lease_until_utc >= @now",
+            new { threadId, now = DateTime.UtcNow });
+    }
+
     public void ReleaseThreads(IEnumerable<long> ids) =>
         SqliteBusy.Retry(() => ReleaseThreadsCore(ids));
 
@@ -1048,7 +1057,7 @@ public sealed class Repository
             }), tx);
         var unassessed = c.ExecuteScalar<long>("""
             SELECT COUNT(*) FROM emails e WHERE e.thread_id=@threadId AND e.purged=0
-              AND NOT EXISTS (SELECT 1 FROM assessments a WHERE a.email_id=e.id)
+              AND NOT EXISTS (SELECT 1 FROM assessments a WHERE a.email_id=e.id AND a.source<>'stale')
             """, new { threadId }, tx);
         c.Execute("""
             UPDATE threads SET analysis_status=@status, problem_context=@problemContext, professional_exchange_json=@professionalExchangeJson,

@@ -170,7 +170,7 @@ switch (command)
     {
         if (!long.TryParse(opts.Get("thread"), out var tid)) { Console.Error.WriteLine("--thread <id> is required"); return 2; }
         var json = opts.Get("file") is { } f ? await File.ReadAllTextAsync(f, Encoding.UTF8) : await Console.In.ReadToEndAsync();
-        var result = bridge.Submit(tid, json);
+        var result = bridge.Submit(tid, json, "cli-" + Environment.UserName);
         Console.WriteLine(result);
         return result.StartsWith("ERROR", StringComparison.Ordinal) ? 1 : 0;
     }
