@@ -7,6 +7,8 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- packages.lock.json pins every direct and transitive package (supply chain): restore fails if a package changes -->
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- restore always includes the win-x64 graph that publish uses, so the lock files are the same for build and publish -->
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <Company>Mail Vault MCP</Company>
     <Product>Mail Vault MCP</Product>
     <!-- Single source of truth for the product version: the VERSION file at the repository root (SemVer x.y.z).
