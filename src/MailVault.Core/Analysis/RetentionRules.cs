@@ -75,10 +75,14 @@ public static class RetentionRules
         long id;
         using (var c = repo.Db.Open())
         {
+            // the same rule twice is the rule once (unique index ux_retention_rules)
+            if (c.ExecuteScalar<long?>("SELECT id FROM retention_rules WHERE action=@action AND kind=@k AND lower(value)=lower(@v)",
+                    new { action = (int)action, k, v }) is { } existing)
+                return List(repo).First(r => r.Id == existing);
             id = c.ExecuteScalar<long>("""
                 INSERT INTO retention_rules(action, kind, value, note, created_utc) VALUES(@action, @k, @v, @note, @now);
                 SELECT last_insert_rowid();
-                """, new { action = (int)action, k, v, note = string.IsNullOrWhiteSpace(note) ? null : note.Trim(), now = DateTime.UtcNow.ToString("O") });
+                """, new { action = (int)action, k, v, note = string.IsNullOrWhiteSpace(note) ? null : note.Trim(), now = DateTime.UtcNow });
         }
         repo.RecordAudit("retention_rule.add", "retention_rule", id.ToString(CultureInfo.InvariantCulture),
             $"{(action == Disposition.Keep ? "always keep" : "always delete")} {k}={v}");

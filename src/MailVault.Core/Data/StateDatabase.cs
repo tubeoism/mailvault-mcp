@@ -747,5 +747,34 @@ public sealed class StateDatabase
         ALTER TABLE threads ADD COLUMN claim_releases INTEGER NOT NULL DEFAULT 0;
         CREATE INDEX ix_assess_source ON assessments(source, thread_id);
         """,
+        // v20 (audit 2026-12): facts are looked up by the email they cite; a retention rule exists once per (action, kind,
+        // value) — duplicates are merged into the oldest; the insight index is rewritten only when an indexed column changes
+        // (as for emails and threads); rule dates use the store's date format; the never-written Failed state (3) is gone.
+        // Foreign keys are not added to existing tables (SQLite would need every large table rebuilt): thread-keyed data is
+        // kept consistent by Repository.ApplyThreads and checked by verify (thread_data_orphan).
+        """
+        CREATE INDEX IF NOT EXISTS ix_facts_email ON thread_facts(email_id);
+        UPDATE assessments SET rule_id = (SELECT MIN(k.id) FROM retention_rules r JOIN retention_rules k
+              ON k.action = r.action AND k.kind = r.kind AND lower(k.value) = lower(r.value) WHERE r.id = assessments.rule_id)
+          WHERE rule_id IS NOT NULL;
+        DELETE FROM retention_rules WHERE id NOT IN
+          (SELECT MIN(id) FROM retention_rules GROUP BY action, kind, lower(value));
+        CREATE UNIQUE INDEX ux_retention_rules ON retention_rules(action, kind, lower(value));
+        UPDATE retention_rules SET created_utc = replace(substr(created_utc, 1, 23), 'T', ' ')
+          WHERE created_utc LIKE '____-__-__T%';
+        DROP TRIGGER insight_fts_au;
+        CREATE TRIGGER insight_fts_au AFTER UPDATE OF issue, approach, outcome, topics, facts ON thread_insights
+        WHEN old.issue IS NOT new.issue OR old.approach IS NOT new.approach OR old.outcome IS NOT new.outcome
+          OR old.topics IS NOT new.topics OR old.facts IS NOT new.facts
+        BEGIN
+            INSERT INTO insight_fts(insight_fts, rowid, issue, approach, outcome, topics, facts)
+            VALUES ('delete', old.thread_id, old.issue, old.approach, old.outcome, old.topics, old.facts);
+            INSERT INTO insight_fts(rowid, issue, approach, outcome, topics, facts)
+            VALUES (new.thread_id, new.issue, new.approach, new.outcome, new.topics, new.facts);
+        END;
+        UPDATE threads SET analysis_status = CASE WHEN problem_context IS NOT NULL THEN 5 ELSE 0 END, analysis_error = NULL
+          WHERE analysis_status = 3;
+        UPDATE threads SET insight_status = 0 WHERE insight_status = 3;
+        """,
     ];
 }
