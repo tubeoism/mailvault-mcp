@@ -1,6 +1,6 @@
 # Mail Vault → "Email Knowledge Vault": thiết kế tổng thể & lộ trình
 
-> Trạng thái: **GĐ0–GĐ5 đã triển khai** · Ngày: 2026-11-27 · Áp dụng từ v0.3.x. Tài liệu sống — cập nhật khi từng giai đoạn được triển khai.
+> Trạng thái: **GĐ0–GĐ5 đã triển khai** (xem mục 7) · Cập nhật: 2026-12-01. Giữ lại làm hồ sơ quyết định thiết kế.
 >
 > Ghi chú triển khai GĐ0 (khác bản đề xuất):
 > - Không thêm migration M8: trạng thái thiết lập được **suy ra từ dữ liệu** (nguồn đã quét, quy tắc, tiến độ phân tích) để
@@ -53,7 +53,7 @@
 >   `query:`/`passage:` cho mô hình họ e5; mean pooling + chuẩn hóa L2.
 > - Tìm vector bằng duyệt toàn bộ trong bộ nhớ (≈400 byte/luồng), nạp lại khi bảng `embeddings` đổi.
 > - Gộp từ khóa + ý nghĩa bằng RRF (k=60) cho `search` scope threads (`mode` auto/keyword/semantic/hybrid) và `find_precedents`.
-> - Người dùng tự tải mô hình (app không tải file từ internet).
+> - Mô hình multilingual-e5-small đi kèm bộ cài (tải lúc build, kiểm SHA-256); app không tải file từ internet lúc chạy.
 
 ## Bối cảnh
 Mail Vault hiện là công cụ **dọn dẹp**: PST → kho `.eml` khử trùng lặp → luồng → phân nhóm (CLIENT/PROJECT/INTERNAL) → AI chấm điểm 1–5 qua MCP → KEEP/DELETE → export/purge. Khi triển khai MCP, người dùng thấy giá trị lớn hơn: biến kho email thành **nguồn tri thức chuyên môn** truy vấn được (tra cứu vụ việc cũ, lập hồ sơ khách hàng/dự án/mảng dịch vụ, nhận diện "cách xử lý" phù hợp) và **kho bằng chứng** (trích xuất email gốc khi tranh chấp).
@@ -219,41 +219,8 @@ Tái dùng: style M3 trong `App.xaml`, `Loc`/`Strings.{vi,en}.xaml`, converter h
 
 ---
 
-## 7. Lộ trình triển khai (mỗi giai đoạn là một PR, Conventional Commits)
+## 7. Trạng thái
 
-| GĐ | Nội dung | Kết quả cho người dùng |
-|---|---|---|
-| 0 | Viết tài liệu thiết kế này vào `docs/design/knowledge-vault.md`; Setup (M8, `get_setup_status`, `update_settings`, ghi hai pha, phong bì kết quả), toolsets/read-only, MCP resources, nguồn `skills/` + `SkillInstaller` + 2 skill `onboarding`, `curate`; Desktop *Tổng quan* + *Trợ lý AI* | Thiết lập có dẫn hướng qua AI |
-| 1 | FTS5 (M9) + `SearchIndexer` + `search`, `get_email`; Desktop *Tra cứu* + `ThreadReader` WebView2; skill `research` | Tra cứu toàn văn nhanh, không dấu |
-| 2 | Bằng chứng (M11): `eml_sha256` + backfill, holds, chặn purge, gói bằng chứng, verify; Desktop *Bằng chứng*; skill `evidence`, `cleanup` | Bảo toàn & trích xuất bằng chứng |
-| 3 | Tri thức (M10): service lines, pass insight riêng, facts/topics, hồ sơ + `find_precedents`, `get_timeline`; Desktop *Hồ sơ*; skill `profile` | Hồ sơ KH/dự án/mảng, tiền lệ |
-| 4 | Trích text đính kèm (PDF/DOCX/XLSX/TXT, không OCR) vào FTS | Tìm trong tài liệu đính kèm |
-| 5 | Embeddings cục bộ + xếp hạng lai | Tìm theo ý nghĩa |
-
-Ước lượng phạm vi: GĐ0–1 có thể làm ngay; GĐ3 lớn nhất (prompt + validator + UI hồ sơ).
-
----
-
-## 8. File then chốt sẽ sửa/thêm
-- `src/MailVault.Core/Data/StateDatabase.cs` — migration M8–M11 (chỉ thêm cuối).
-- `src/MailVault.Core/Data/Repository.cs` — `PurgeDeleted` kiểm tra hold; tách repository theo module.
-- `src/MailVault.Core/Agent/WorkspaceOperations.cs`, `AgentBridge.cs` — tool mới, tái dùng lease cho insight/profile.
-- `src/MailVault.Core/Agent/McpClientInstaller.cs` — args toolsets/read-only; thêm `SkillInstaller.cs` cạnh nó.
-- `src/MailVault.Core/Ingestion/IngestionPipeline.cs` (ghi `.eml` → tính `eml_sha256`), `Export/ExportService.cs`, `Export/PstExportService.cs` (tái dùng cho gói bằng chứng).
-- `src/MailVault.Cli/McpTools.cs` → tách theo toolset; `Program.cs` (cờ `--toolsets`, `--read-only`, lệnh `reindex`, `verify-evidence`, `skills-install`).
-- `src/MailVault.Desktop/MainWindow.xaml`, `ViewModels/MainViewModel.cs` (điều hướng 3 khu), view/VM mới, `Resources/Strings.{vi,en}.xaml`.
-- Mới: `skills/**`, `docs/design/knowledge-vault.md`, module `Core/{Setup,Search,Knowledge,Evidence}`.
-
-## 9. Kiểm thử & xác minh
-- Unit (xUnit, dữ liệu giả `acmefirm.com`, "Tran Van An"; theo pattern `WorkspaceOperationsTests.SeedAsync` với `FakeMailSource`):
-  - `MigrationTests`: DB cũ nâng cấp lên M8–M11 có sao lưu, dữ liệu giữ nguyên.
-  - `SearchTests`: tìm không dấu ra kết quả có dấu; email purged/lạnh bị loại; reindex tăng dần.
-  - `EvidenceTests`: `eml_sha256` ổn định; manifest verify đạt, sửa 1 byte thì fail; email trong hold không purge được.
-  - `InsightTests`/`ProfileTests`: citation không tồn tại bị validator từ chối; luồng mới làm hồ sơ `stale`; dựng lại luồng không xóa insight (mở rộng bất biến hiện có).
-  - `ConfirmTokenTests`: ghi hai pha — token sai/hết hạn bị từ chối, đều được audit.
-  - `SkillInstallerTests` (như `McpClientInstallerTests`) + test đồng bộ prompt ↔ SKILL.md.
-  - Giữ xanh `IntegrityTests`, `VerifyTests`, `IncrementalAnalysisTests`, `SafeguardTests`, `ProjectClassificationTests`.
-- Chạy `dotnet build MailVault.slnx` và `dotnet test MailVault.slnx` mỗi giai đoạn.
-- End-to-end: workspace thử nghiệm riêng (không trỏ vào thư mục nguồn), quét PST mẫu qua `MAILVAULT_SAMPLE_PST`; dùng Claude Code với MCP `mailvault` chạy lần lượt skill onboarding → research → evidence, kiểm tra gói bằng chứng bằng `verify-evidence`; mở Desktop kiểm tra Tổng quan, Tra cứu, Bằng chứng ở cả sáng/tối, VI/EN.
-- Trước mỗi commit: rà `git diff --cached` không có dữ liệu thật.
-
+Cả 6 giai đoạn (GĐ0 thiết lập & MCP, GĐ1 tìm kiếm, GĐ2 bằng chứng, GĐ3 tri thức & hồ sơ, GĐ4 chữ trong tệp đính kèm,
+GĐ5 tìm theo ý nghĩa) đã triển khai; khác biệt so với đề xuất ghi ở phần đầu tài liệu. Bất biến hiện hành và nơi kiểm thử của
+từng phần nằm trong `CLAUDE.md`; danh sách tool trong `README.md`. Còn mở: hiển thị HTML (WebView2) trong khung đọc.

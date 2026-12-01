@@ -146,17 +146,17 @@ Qua MCP, Claude thao tác được gần như toàn bộ quy trình. Các thao t
 | Thiết lập | `get_setup_status` (gọi đầu tiên: các bước, bước tiếp theo, skill gợi ý), `get_settings`, `update_settings` (hai pha), `mark_setup_step`, `get_guide` |
 | Tri thức | `search` (toàn văn email/luồng/tệp đính kèm, xếp hạng, trích dẫn `E<id>/T<id>`), `get_email` (đầy đủ + nguồn .pst), `get_attachment_text`, `start_extract_attachments`, `semantic_status`, `start_embed`, `start_reindex` |
 | Hồ sơ & tiền lệ | `list_service_lines`, `upsert_service_line`, `remove_service_line`, `set_thread_service_lines`, `claim_insights`, `submit_insights`, `release_insights`, `get_insight`, `find_precedents`, `get_timeline`, `list_topics`, `list_profiles`, `claim_profile`, `submit_profile`, `get_profile`, `export_profile` |
-| Bằng chứng | `list_holds`, `get_hold`, `create_hold`, `add_to_hold`, `remove_from_hold` (hai pha), `release_hold` (hai pha), `start_evidence_export`, `verify_evidence`, `start_fingerprint` |
-| Tra cứu | `get_progress`, `list_sources`, `search_threads`, `get_thread`, `search_emails` (lọc theo thuộc tính), `get_audit_log` |
+| Bằng chứng | `list_holds`, `get_hold`, `create_hold`, `add_to_hold`, `remove_from_hold` (hai pha), `release_hold` (hai pha), `delete_hold` (hai pha), `start_evidence_export`, `verify_evidence`, `start_fingerprint` |
+| Tra cứu | `get_progress`, `list_sources`, `list_ingest_issues`, `search_threads` (lọc GIỮ/XÓA, lấy mẫu ngẫu nhiên), `get_thread`, `search_emails` (lọc theo thuộc tính), `get_audit_log` |
 | Quy tắc & gắn nhãn | `get_rules`, `list_domains`, `tag_participants`, `list_projects`, `upsert_project`, `remove_project`, `set_project_parties`, `suggest_projects`, `set_internal_topic`, `remove_internal_topic` |
-| Phân nhóm | `preview_classification`, `set_thread_classification`, `clear_thread_classification`, `start_reclassify` (có `dry_run`) |
-| AI | `claim_threads` (lô vừa `maxChars`, mặc định 50 000 ký tự), `submit_analysis`, `release_threads`, `retry_failed`, `reanalyze_threads`, `set_threshold` |
+| Phân nhóm | `preview_classification`, `set_thread_classification`, `clear_thread_classification`, `start_reclassify` (có `dryRun`) |
+| AI | `claim_threads` (lô vừa `maxChars`, mặc định 50 000 ký tự), `submit_analysis`, `release_threads`, `reanalyze_threads`, `set_threshold` |
 | Tổng quan & chạy tự động | `get_overview` (hiện trạng, hàng đợi, đề xuất), `record_autorun` (start/check/finish một lượt chạy theo lịch) |
-| Duyệt & xuất | `set_disposition`, `start_export`, `start_export_pst`, `start_verify`, `start_scan` |
+| Duyệt & xuất | `set_disposition`, `start_export`, `start_export_pst`, `start_export_mbox`, `start_verify`, `start_scan` |
 | Job | `get_job`, `list_jobs`, `cancel_job` |
-| Dọn | `purge_deleted` — mặc định chỉ xem trước (kể cả số email được giữ pháp lý); với `confirm=true` thì sao lưu DB rồi mới xóa |
+| Dọn | `purge_deleted` — hai pha: lần đầu xem trước (kể cả số email được giữ pháp lý) và trả `confirmToken` cho đúng tập email đó; gọi lại với token thì sao lưu DB rồi mới xóa |
 
-**Ghi hai pha:** `update_settings` gọi lần đầu chỉ trả về bản xem trước (giá trị cũ → mới) và một `confirm_token`;
+**Ghi hai pha:** `update_settings` gọi lần đầu chỉ trả về bản xem trước (giá trị cũ → mới) và một `confirmToken`;
 chỉ khi gọi lại đúng các thay đổi đó kèm token (sau khi bạn đồng ý) thì mới ghi. Token dùng một lần, hết hạn sau 15 phút.
 
 **Bộ skill dẫn hướng** (nguồn duy nhất trong thư mục `skills/`, được nhúng vào app):
@@ -228,6 +228,7 @@ mailvault-mcp.exe perf --repeat 3           # đo thời gian các truy vấn c�
 mailvault-mcp.exe skills-install             # cài bộ skill vào Claude Code (--check: chỉ xem; --zip <thư mục>: gói cho Claude Desktop)
 mailvault-mcp.exe skills-plugin             # một plugin (skill + máy chủ MCP) + marketplace cục bộ cho Claude Code (--no-mcp, --read-only, --out)
 mailvault-mcp.exe mcp-install --read-only    # đăng ký máy chủ MCP chỉ đọc cho các công cụ AI
+mailvault-mcp.exe restore "D:\...ackups\mailvault_state_before-v20_....db"   # đưa bản sao lưu DB về (đóng app trước)
 ```
 
 ## Toàn vẹn dữ liệu
