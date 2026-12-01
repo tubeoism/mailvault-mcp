@@ -141,41 +141,12 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
             "PENDING" => 0, "LEASED" => 1, "DONE" or "ANALYSED" or "ANALYZED" => 2, "NEEDS_UPDATE" or "NEEDSUPDATE" => 5,
             _ => throw new ArgumentException("status must be PENDING, LEASED, DONE or NEEDS_UPDATE."),
         };
-        var dispositionSql = disposition?.Trim().ToUpperInvariant() switch
-        {
-            null or "" => null,
-            "DELETE" => $"EXISTS (SELECT 1 FROM assessments a WHERE a.thread_id=t.id AND {SqlText.FinalA}=1)",
-            "KEEP" => $"EXISTS (SELECT 1 FROM assessments a WHERE a.thread_id=t.id AND {SqlText.FinalA}=0)",
-            "ALL_DELETE" => $"""
-                EXISTS (SELECT 1 FROM assessments a WHERE a.thread_id=t.id AND {SqlText.FinalA}=1)
-                AND NOT EXISTS (SELECT 1 FROM assessments a WHERE a.thread_id=t.id AND {SqlText.FinalA}=0)
-                """,
-            _ => throw new ArgumentException("disposition must be KEEP, DELETE or ALL_DELETE."),
-        };
-        var p = new DynamicParameters();
-        var where = new List<string>();
-        if (g is { } gv) { where.Add("t.\"group\"=@g"); p.Add("g", (int)gv); }
-        if (st is { } sv) { where.Add("t.analysis_status=@st"); p.Add("st", sv); }
-        if (!string.IsNullOrWhiteSpace(text))
-        {
-            where.Add("(t.subject LIKE @like OR t.client_name LIKE @like OR t.project_name LIKE @like OR t.internal_topic LIKE @like OR t.problem_context LIKE @like)");
-            p.Add("like", "%" + text.Trim() + "%");
-        }
-        if (!string.IsNullOrWhiteSpace(client)) { where.Add("t.client_name LIKE @client ESCAPE '!'"); p.Add("client", SqlText.Contains(client)); }
-        if (!string.IsNullOrWhiteSpace(project)) { where.Add("t.project_name LIKE @project ESCAPE '!'"); p.Add("project", SqlText.Contains(project)); }
-        if (MailVault.Core.Search.Period.Start(from) is { } f) { where.Add("t.last_sent_utc >= @from"); p.Add("from", f); }
-        if (MailVault.Core.Search.Period.LastDay(to) is { } tt) { where.Add("t.first_sent_utc < @to"); p.Add("to", tt.AddDays(1)); }
-        if (manual is { } m) where.Add(m ? "t.class_override_group IS NOT NULL" : "t.class_override_group IS NULL");
-        if (dispositionSql is not null) where.Add(dispositionSql);
-        if (!string.IsNullOrWhiteSpace(domain))
-        {
-            where.Add("""
-                EXISTS (SELECT 1 FROM emails e INDEXED BY ix_emails_people WHERE e.purged=0 AND e.thread_id=t.id
-                        AND (e.sender_address LIKE @dom OR e.to_list LIKE @dom OR e.cc_list LIKE @dom))
-                """);
-            p.Add("dom", "%" + domain.Trim().TrimStart('@') + "%");
-        }
-        var filter = where.Count == 0 ? "" : "WHERE " + string.Join(" AND ", where);
+        var tw = new ThreadWhere()
+            .Group(g).Status(st).Text(text).ClientContains(client).ProjectContains(project)
+            .Period(MailVault.Core.Search.Period.Start(from), MailVault.Core.Search.Period.LastDay(to))
+            .Manual(manual).Domain(domain).Disposition(disposition);
+        var p = tw.Parameters;
+        var filter = "WHERE " + tw.Sql;
         p.Add("limit", Math.Clamp(limit, 1, MaxPage));
         p.Add("offset", Math.Max(0, offset));
         using var c = repo.Db.Open();

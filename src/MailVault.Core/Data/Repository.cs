@@ -1175,13 +1175,9 @@ public sealed class Repository
     {
         using var perfScope = Diagnostics.Perf.Measure("Repository.QueryThreads");
         using var c = Db.Open();
-        var like = string.IsNullOrWhiteSpace(q.Search) ? null : "%" + q.Search.Trim() + "%";
-        var p = new DynamicParameters(new { g = (int?)q.Group, like, limit = q.Limit });
-        var labels = new List<string>();
-        Label("client_name", "clients", q.Clients, q.ClientUnlabeled);
-        Label("project_name", "projects", q.Projects, q.ProjectUnlabeled);
-        Label("internal_topic", "topics", q.Topics, q.TopicUnlabeled);
-        var extra = labels.Count == 0 ? "" : " AND " + string.Join(" AND ", labels);
+        var where = new ThreadWhere(new DynamicParameters(new { limit = q.Limit }))
+            .Group(q.Group).Text(q.Search)
+            .Clients(q.Clients, q.ClientUnlabeled).Projects(q.Projects, q.ProjectUnlabeled).Topics(q.Topics, q.TopicUnlabeled);
         return c.Query<ThreadListItem>($"""
             SELECT t.id, t.subject, t."group" AS "Group",
                    CASE t."group" WHEN 1 THEN COALESCE(t.client_name,'')
@@ -1193,20 +1189,10 @@ public sealed class Repository
                    (SELECT COUNT(*) FROM assessments a WHERE a.thread_id=t.id AND {SqlText.FinalA}=0) AS keep_count,
                    (SELECT COUNT(*) FROM assessments a WHERE a.thread_id=t.id AND {SqlText.FinalA}=1) AS delete_count
             FROM threads t
-            WHERE (@g IS NULL OR t."group"=@g)
-              AND (@like IS NULL OR t.subject LIKE @like OR t.client_name LIKE @like OR t.project_name LIKE @like
-                   OR t.internal_topic LIKE @like OR t.problem_context LIKE @like){extra}
+            WHERE {where.Sql}
             ORDER BY t."group", entity_name, t.last_sent_utc DESC
             LIMIT @limit
-            """, p).ToList();
-
-        void Label(string column, string name, IReadOnlyList<string>? values, bool unlabeled)
-        {
-            var parts = new List<string>();
-            if (values is { Count: > 0 }) { parts.Add($"t.{column} IN @{name}"); p.Add(name, values); }
-            if (unlabeled) parts.Add($"(t.{column} IS NULL OR t.{column} = '')");
-            if (parts.Count > 0) labels.Add("(" + string.Join(" OR ", parts) + ")");
-        }
+            """, where.Parameters).ToList();
     }
 
     /// <summary>The client, project and internal-topic labels in use on threads, with their thread counts (unlabeled = "").</summary>

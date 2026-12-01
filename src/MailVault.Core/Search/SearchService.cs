@@ -401,21 +401,12 @@ public sealed class SearchService(Repository repo)
 
     private static string ThreadFilters(SearchFilters f, DynamicParameters p)
     {
-        var w = new List<string> { "1 = 1" };
-        if (f.Group is { } g) { w.Add("t.\"group\" = @g"); p.Add("g", (int)g); }
-        if (!string.IsNullOrWhiteSpace(f.Client)) { w.Add("t.client_name LIKE @client ESCAPE '!'"); p.Add("client", Like(f.Client)); }
-        if (!string.IsNullOrWhiteSpace(f.Project)) { w.Add("t.project_name LIKE @project ESCAPE '!'"); p.Add("project", Like(f.Project)); }
-        LabelFilters(f, w, p);
+        var w = new ThreadWhere(p).Group(f.Group).ClientContains(f.Client).ProjectContains(f.Project)
+            .Clients(f.Clients, f.ClientUnlabeled).Projects(f.Projects, f.ProjectUnlabeled).Period(f.From, f.To);
         if (f.HasPeople)
             w.Add($"EXISTS (SELECT 1 FROM emails pt INDEXED BY ix_emails_people WHERE pt.purged = 0 AND pt.thread_id = t.id AND {PeopleWhere(f, p, "pt")})");
-        if (f.From is { } from) { w.Add("t.last_sent_utc >= @tfrom"); p.Add("tfrom", from); }
-        if (f.To is { } to) { w.Add("t.first_sent_utc < @tto"); p.Add("tto", to.AddDays(1)); }
-        if (!f.IncludeCold)
-            w.Add($"""
-                NOT (EXISTS (SELECT 1 FROM assessments x WHERE x.thread_id = t.id)
-                     AND NOT EXISTS (SELECT 1 FROM assessments x WHERE x.thread_id = t.id AND {SqlText.FinalX} = 0))
-                """);
-        return string.Join(" AND ", w);
+        if (!f.IncludeCold) w.NotColdOnly();
+        return w.Sql;
     }
 
     private static string Like(string s) => Data.SqlText.Contains(s);
