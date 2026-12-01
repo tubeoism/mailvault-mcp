@@ -150,8 +150,8 @@ docs/design/              Thiết kế "Email Knowledge Vault" (lộ trình GĐ0
     trong XAML; `LocalizationTests`). Màu lấy từ `Palette.Light/Dark.xaml`, không viết mã màu trong view; mọi cặp chữ/nền đạt
     WCAG AA (`ContrastTests`). Mỗi chủ đề Help (`HelpViewModel.Topics`) có `Help.<id>.Title/Body` ở cả hai ngôn ngữ.
     Tiếng Việt viết dấu kiểu cũ (xóa, hủy, tùy, khóa) trong Strings và skill; "luồng" (EN "thread"), menu = tiêu đề trang; mọi khóa
-    chuỗi đều được dùng (`XamlConsistencyTests`). Ô nhập/lọc dùng kiểu outlined chung (kể cả `MultiSelectDropDown`: ô hiển
-    thị không nhận chuột, ToggleButton trong suốt phía trên mở popup). Trạng thái rỗng dùng `Controls.EmptyState`. Brush đổi
+    chuỗi đều được dùng (`XamlConsistencyTests`). Ô nhập/lọc dùng kiểu outlined chung; lọc nhiều lựa chọn (`MultiSelectDropDown`) là ComboBox
+    thật: mục tóm tắt ẩn luôn được chọn, các mục là ô tích lọc ngay khi tích, danh sách giữ mở. Trạng thái rỗng dùng `Controls.EmptyState`. Brush đổi
     màu trong code (`ScoreBrushes`) không bao giờ là tài nguyên XAML (WPF đóng băng nó trong template → lỗi khi đổi chủ đề).
   - Thay đổi schema phải là một migration mới thêm vào cuối `StateDatabase.Migrations`; không sửa migration cũ. DB được tự sao lưu trước khi nâng cấp.
     Server MCP trả lời `initialize` ngay và nâng cấp ở nền (`WorkspaceUpgrade`); mọi tool/resource/prompt đọc DB phải đi qua
