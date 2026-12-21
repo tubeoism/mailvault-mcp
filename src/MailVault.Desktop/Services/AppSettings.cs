@@ -23,6 +23,15 @@ public sealed class AppSettings
     public bool McpReadOnly { get; set; }
     /// <summary>Closing or minimising the window keeps the app running in the notification area (tray).</summary>
     public bool MinimizeToTray { get; set; }
+    /// <summary>Stable = final GitHub releases only; Beta = pre-releases too.</summary>
+    public UpdateChannel UpdateChannel { get; set; } = UpdateChannel.Stable;
+    /// <summary>Download new versions in the background and install on exit (default), only say they exist, or never check.</summary>
+    public UpdateMode UpdateMode { get; set; } = UpdateMode.Auto;
+    /// <summary>Downloaded version whose banner the user hid (a newer one shows again).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? DismissedUpdateVersion { get; set; }
+    /// <summary>The user chose to keep the copy installed by the earlier (Inno Setup) installer: do not ask again.</summary>
+    public bool KeepLegacyInstall { get; set; }
 
     /// <summary>True when no settings file existed (first start on this computer): the app asks for the workspace folder.</summary>
     [System.Text.Json.Serialization.JsonIgnore]

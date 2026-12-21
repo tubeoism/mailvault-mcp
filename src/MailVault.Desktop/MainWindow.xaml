@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
         xmlns:views="clr-namespace:MailVault.Desktop.Views"
+        xmlns:services="clr-namespace:MailVault.Desktop.Services"
         xmlns:sys="clr-namespace:System;assembly=System.Runtime"
         Title="{DynamicResource Shell.WindowTitle}"
         Width="1440" Height="900" MinWidth="1040" MinHeight="660"
@@ -51,14 +52,63 @@
                         <StackPanel VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="{DynamicResource Shell.AppName}" FontSize="22" FontWeight="Normal" VerticalAlignment="Center" />
-                                <Border Margin="10,2,0,0" Padding="8,1" CornerRadius="8" VerticalAlignment="Center"
-                                        Background="{DynamicResource MaterialDesign.Brush.Primary.Light}" ToolTip="{Binding AppVersion}">
-                                    <TextBlock Text="{Binding AppVersion}" FontSize="11" FontWeight="Medium"
-                                               Foreground="{DynamicResource MaterialDesign.Brush.Primary.Light.Foreground}" />
-                                </Border>
+                                <!-- Version button: blue = up to date (or not an installed copy), red with a dot = a newer version
+                                     (downloaded: click to restart into it). Click otherwise opens the update options. -->
+                                <Button Margin="10,2,0,0" Padding="8,1" Height="22" VerticalAlignment="Center" Cursor="Hand"
+                                        Command="{Binding VersionClickCommand}" ToolTip="{Binding Updates.VersionToolTip}"
+                                        AutomationProperties.Name="{Binding Updates.VersionToolTip}">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border x:Name="Pill" CornerRadius="8" Padding="{TemplateBinding Padding}"
+                                                    Background="{DynamicResource MaterialDesign.Brush.Primary.Light}">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Ellipse x:Name="Dot" Width="6" Height="6" Margin="0,0,5,0" VerticalAlignment="Center" Visibility="Collapsed"
+                                                             Fill="{DynamicResource App.Brush.DangerContainer.Foreground}" />
+                                                    <TextBlock x:Name="Label" Text="{Binding Updates.VersionLabel}" FontSize="11" FontWeight="Medium"
+                                                               Foreground="{DynamicResource MaterialDesign.Brush.Primary.Light.Foreground}" />
+                                                </StackPanel>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding Updates.State}" Value="{x:Static services:VersionState.Available}">
+                                                    <Setter TargetName="Pill" Property="Background" Value="{DynamicResource App.Brush.DangerContainer}" />
+                                                    <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource App.Brush.DangerContainer.Foreground}" />
+                                                    <Setter TargetName="Dot" Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Updates.State}" Value="{x:Static services:VersionState.Ready}">
+                                                    <Setter TargetName="Pill" Property="Background" Value="{DynamicResource App.Brush.DangerContainer}" />
+                                                    <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource App.Brush.DangerContainer.Foreground}" />
+                                                    <Setter TargetName="Dot" Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                                    <Setter TargetName="Pill" Property="BorderBrush" Value="{DynamicResource MaterialDesign.Brush.Primary}" />
+                                                    <Setter TargetName="Pill" Property="BorderThickness" Value="1" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
                             </StackPanel>
                             <TextBlock Text="{DynamicResource Shell.Tagline}" Style="{StaticResource Hint}" Margin="0" />
                         </StackPanel>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- New version downloaded: installed when the app closes, or now with a restart -->
+            <Border DockPanel.Dock="Top" Padding="16,8" Background="{DynamicResource App.Brush.InfoContainer}"
+                    Visibility="{Binding Updates.BannerVisible, Converter={StaticResource BoolToVis}}">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Style="{StaticResource TextButton}" Margin="0" Command="{Binding Updates.DismissBannerCommand}"
+                                Content="{DynamicResource Update.Later}" Foreground="{DynamicResource App.Brush.InfoContainer.Foreground}" />
+                        <Button Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" Command="{Binding RestartToUpdateCommand}"
+                                Content="{DynamicResource Update.RestartNow}" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <materialDesign:PackIcon Kind="Update" Width="20" Height="20" Margin="0,0,10,0" VerticalAlignment="Center"
+                                                 Foreground="{DynamicResource App.Brush.InfoContainer.Foreground}" />
+                        <TextBlock Text="{Binding Updates.BannerText}" VerticalAlignment="Center" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource App.Brush.InfoContainer.Foreground}" />
                     </StackPanel>
                 </DockPanel>
             </Border>

@@ -91,6 +91,29 @@
                                 </DockPanel>
                             </StackPanel>
                         </materialDesign:Card>
+
+                        <!-- Self-update from the project's GitHub releases -->
+                        <materialDesign:Card Style="{StaticResource Card}" DataContext="{Binding Updates}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Update.Card}" />
+                                <TextBlock Style="{StaticResource Hint}" Text="{DynamicResource Update.CardHint}" TextWrapping="Wrap" />
+                                <WrapPanel Margin="0,12,0,0" IsEnabled="{Binding IsInstalled}">
+                                    <ComboBox ItemsSource="{Binding Modes}" SelectedItem="{Binding SelectedMode}" DisplayMemberPath="Label" Width="320" Margin="0,0,16,8"
+                                              materialDesign:HintAssist.Hint="{DynamicResource Update.Mode}" />
+                                    <ComboBox ItemsSource="{Binding Channels}" SelectedItem="{Binding SelectedChannel}" DisplayMemberPath="Label" Width="240" Margin="0,0,0,8"
+                                              materialDesign:HintAssist.Hint="{DynamicResource Update.Channel}"
+                                              materialDesign:HintAssist.HelperText="{DynamicResource Update.ChannelHelp}" />
+                                </WrapPanel>
+                                <DockPanel Margin="0,12,0,0">
+                                    <Button DockPanel.Dock="Left" Style="{StaticResource SecondaryButton}" Margin="0,0,12,0" Command="{Binding CheckNowCommand}"
+                                            IsEnabled="{Binding IsInstalled}" Content="{DynamicResource Update.CheckNow}" />
+                                    <ProgressBar DockPanel.Dock="Left" Style="{StaticResource MaterialDesignCircularProgressBar}" IsIndeterminate="True"
+                                                 Width="20" Height="20" Margin="0,0,12,8" Visibility="{Binding IsChecking, Converter={StaticResource BoolToVis}}"
+                                                 AutomationProperties.Name="{DynamicResource Update.Checking}" />
+                                    <TextBlock Text="{Binding StatusText}" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="0,0,0,8" TextWrapping="Wrap" />
+                                </DockPanel>
+                            </StackPanel>
+                        </materialDesign:Card>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

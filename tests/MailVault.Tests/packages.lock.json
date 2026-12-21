@@ -480,8 +480,8 @@
       "mailvault-mcp": {
         "type": "Project",
         "dependencies": {
-          "MailVault.Core": "[0.9.0, )",
-          "MailVault.Ingestion": "[0.9.0, )",
+          "MailVault.Core": "[0.10.1, )",
+          "MailVault.Ingestion": "[0.10.1, )",
           "Microsoft.Extensions.Hosting": "[10.0.15, )",
           "ModelContextProtocol": "[2.4.0, )"
         }
@@ -506,7 +506,7 @@
         "type": "Project",
         "dependencies": {
           "AngleSharp": "[1.11.0, )",
-          "MailVault.Core": "[0.9.0, )",
+          "MailVault.Core": "[0.10.1, )",
           "MimeKit": "[4.18.2, )",
           "System.Security.Cryptography.Pkcs": "[10.0.15, )"
         }

@@ -11,6 +11,8 @@
     <ApplicationIcon>..\..\assets\icon\MailVault.ico</ApplicationIcon>
     <!-- WPF ThemeMode is marked experimental -->
     <NoWarn>$(NoWarn);WPF0001</NoWarn>
+    <!-- Own Main (Program.cs) so Velopack runs before WPF; App.xaml still generates App.Main, which is not used. -->
+    <StartupObject>MailVault.Desktop.Program</StartupObject>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\MailVault.Core\MailVault.Core.csproj" />
@@ -20,6 +22,8 @@
     <PackageReference Include="CommunityToolkit.Mvvm" />
     <PackageReference Include="MaterialDesignThemes" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <!-- Install and self-update (Services/UpdateService.cs) -->
+    <PackageReference Include="Velopack" />
   </ItemGroup>
   <ItemGroup>
     <Using Remove="System.Windows.Forms" />

@@ -18,13 +18,13 @@ public sealed partial class MainViewModel : ObservableObject
     public SettingsViewModel Settings { get; }
     public HelpViewModel Help { get; }
     public SnackbarMessageQueue Snackbar { get; }
+    /// <summary>Self-update: version button in the top bar, banner when a new version is downloaded.</summary>
+    public UpdateService Updates { get; }
+    private readonly IUiDialogs _ui;
     /// <summary>Background loading in progress (thin bar at the top of the content).</summary>
     public UiActivity Activity => UiActivity.Instance;
 
     [ObservableProperty] public partial int SelectedTab { get; set; }
-
-    /// <summary>Informational version stamped at build time, e.g. "v0.1.0" or "v0.1.0-dev.3+a1b2c3d".</summary>
-    public string AppVersion { get; } = "v" + AppInfo.Version;
 
     /// <summary>
     /// Navigation rail, in the order of the work: overview, the four steps (sources and scan → grouping → manual review →
@@ -45,10 +45,10 @@ public sealed partial class MainViewModel : ObservableObject
 
     public MainViewModel(OverviewViewModel overview, SourceRulesViewModel rules, IngestViewModel ingest, ReviewViewModel review,
         SearchViewModel search, ProfilesViewModel profiles, EvidenceViewModel evidence, ExportViewModel export, SettingsViewModel settings,
-        HelpViewModel help, SnackbarMessageQueue snackbar)
+        HelpViewModel help, SnackbarMessageQueue snackbar, UpdateService updates, IUiDialogs ui)
     {
         Overview = overview; Rules = rules; Ingest = ingest; Review = review; Search = search; Profiles = profiles; Evidence = evidence;
-        Export = export; Settings = settings; Help = help; Snackbar = snackbar;
+        Export = export; Settings = settings; Help = help; Snackbar = snackbar; Updates = updates; _ui = ui;
         Overview.Navigate = target =>
         {
             if (target.Section is { } section) Settings.SelectedSection = section;
@@ -84,6 +84,39 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>The "?" in the top bar: list of all help topics.</summary>
     [RelayCommand]
     private void OpenHelp() => Help.ShowIndexCommand.Execute(null);
+
+    /// <summary>Version button: a downloaded version restarts into it; otherwise Settings → General shows the update options.</summary>
+    [RelayCommand]
+    private void VersionClick()
+    {
+        if (Updates.State == VersionState.Ready)
+        {
+            RestartToUpdate();
+            return;
+        }
+        Settings.SelectedSection = SettingsViewModel.GeneralSection;
+        SelectedTab = Tabs.Settings;
+        if (Updates.IsInstalled) Updates.CheckNowCommand.Execute(null);
+    }
+
+    /// <summary>
+    /// Closes the app so the downloaded version is installed, then reopens it. Not while the Mail Vault MCP server runs from the
+    /// install folder (Claude Desktop / Claude Code must be closed first); work in progress is confirmed first.
+    /// </summary>
+    [RelayCommand]
+    private void RestartToUpdate()
+    {
+        if (Updates.ReadyVersion is not { } version) return;
+        if (UpdateService.McpServerRunning())
+        {
+            _ui.Info(Loc.T("Update.Title"), Loc.T("Update.McpRunning"));
+            return;
+        }
+        var busy = Ingest.IsBusy || Export.IsBusy;
+        if (busy && !_ui.Confirm(Loc.T("Update.Title"), Loc.F("Update.RestartBody", version) + "\n\n" + Loc.T("Shell.RestartBusy"))) return;
+        Updates.RequestRestart();
+        App.ExitForUpdate();
+    }
 }
 
 /// <summary>

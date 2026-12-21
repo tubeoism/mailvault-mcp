@@ -29,7 +29,8 @@ nút ☀/🌙 đổi sáng/tối, VI/EN đổi ngôn ngữ.
 | Cài đặt | Chung (thư mục làm việc, công ty, ngôn ngữ) · Giữ email (ngưỡng, tiêu chí cho AI, quy tắc luôn giữ/luôn xóa, ẩn hay cho dọn email XÓA) · Mảng dịch vụ · Kết nối AI · Nâng cao (chỉ mục, tệp đính kèm, tìm theo ý nghĩa) |
 
 Quyết định GIỮ/XÓA cuối cùng: **chọn tay → quy tắc → điểm AI so với ngưỡng**. Email AI bỏ sót luôn được GIỮ và đánh dấu
-để duyệt. Mô hình nhúng `multilingual-e5-small` (ONNX int8, MIT) đi kèm bộ cài; app không tải gì từ internet lúc chạy.
+để duyệt. Mô hình nhúng `multilingual-e5-small` (ONNX int8, MIT) đi kèm bộ cài. Lúc chạy, app chỉ kết nối internet để kiểm tra
+và tải bản mới từ trang phát hành GitHub của dự án (không gửi dữ liệu nào; tắt được trong **Cài đặt → Chung → Cập nhật**).
 
 ## Kết nối Claude qua MCP (không cần API key)
 **Cài đặt → Kết nối AI → Cài cho tất cả công cụ** (hoặc `mailvault-mcp.exe mcp-install`, `--check` để xem trước) thêm mục
@@ -103,12 +104,19 @@ Không chạy `mailvault-mcp.exe` không kèm lệnh trên workspace thật: m�
 
 ## Build, bộ cài, phiên bản
 ```bash
-build.bat [--skip-tests] [--no-installer] [--keep-publish] [--debug]   # build → test → publish → bộ cài Inno Setup 6/7
+build.bat [--skip-tests] [--no-installer] [--keep-publish] [--debug]   # build → test → publish → gói Velopack
 ```
-- Kết quả: `artifacts\installer\MailVault-MCP-Setup-<phiên bản>-x64.exe`. Thư mục trung gian `artifacts\publish\app\` (hai
-  exe dùng chung thư viện, framework-dependent, kèm mô hình nhúng) bị xóa sau khi tạo xong bộ cài; được giữ lại khi dùng
-  `--no-installer`, `--keep-publish`, khi không tìm thấy Inno Setup hoặc khi build lỗi. Bộ cài cài cho một hoặc mọi người dùng, tự gỡ bản cũ, không
-  xóa dữ liệu khi gỡ. `ISCC=…` chỉ đường tới Inno Setup nếu không tự tìm được.
+- Kết quả: `artifacts\installer\MailVault-MCP-Setup-<phiên bản>-x64.exe` (bộ cài Velopack, cài cho người dùng hiện tại vào
+  `%LOCALAPPDATA%\MailVaultMCP`, không cần quyền quản trị, tự cài .NET 10 Desktop Runtime nếu thiếu, thêm `mailvault-mcp` vào PATH)
+  và `artifacts\velopack\` (gói đầy đủ, gói delta, feed `releases.win.json`). Công cụ `vpk` là .NET tool cục bộ của repo
+  (`.config\dotnet-tools.json`). Thư mục trung gian `artifacts\publish\app\` bị xóa sau khi đóng gói; được giữ lại khi dùng
+  `--no-installer`, `--keep-publish` hoặc khi build lỗi. Gỡ cài đặt không xóa dữ liệu.
+- **Tự cập nhật**: app kiểm tra GitHub Releases 60 giây sau khi mở rồi mỗi 6 giờ. Kênh *Ổn định* chỉ nhận bản phát hành
+  chính thức, *Beta* nhận cả pre-release. Bản mới tải ngầm và cài khi thoát app (hoặc nút *Khởi động lại để cập nhật*); không cài
+  khi máy chủ MCP của Mail Vault đang chạy trong Claude, không hạ cấp. Bản cài bằng bộ cài Inno cũ (đến 0.10.x) được đề nghị gỡ
+  một lần; thư mục làm việc và thiết lập giữ nguyên.
+- **Phát hành**: `release.bat` → `git push --follow-tags` → `build.bat` → `scripts\publish-release.ps1 [-Beta] [-Publish]`
+  (cần `GITHUB_TOKEN`; mặc định tạo bản nháp, công bố trên GitHub thì máy đã cài mới nhận được).
 - **Ký số** (khuyến nghị để SmartScreen/antivirus tin cậy): đặt `MAILVAULT_SIGN_THUMBPRINT` (chứng thư trong kho Windows) hoặc
   `MAILVAULT_SIGN_PFX` + `MAILVAULT_SIGN_PFX_PASSWORD`; `build.bat` ký exe, DLL của app và bộ cài bằng `signtool` (SHA-256,
   có timestamp). Không đặt thì build vẫn chạy, chỉ không ký.

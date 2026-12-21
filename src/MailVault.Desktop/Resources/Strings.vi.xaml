@@ -794,4 +794,39 @@
     <sys:String x:Key="Tray.Open">Mở Mail Vault</sys:String>
     <sys:String x:Key="Tray.Exit">Thoát</sys:String>
     <sys:String x:Key="Tray.StillRunning">Mail Vault vẫn chạy ở đây. Bấm biểu tượng để mở lại; chuột phải → Thoát để tắt hẳn.</sys:String>
+
+    <!-- Self-update (Services/UpdateService.cs) and removing the copy from the earlier installer -->
+    <sys:String x:Key="Update.Card">Cập nhật</sys:String>
+    <sys:String x:Key="Update.CardHint">App kiểm tra phiên bản mới trên trang phát hành GitHub của dự án mỗi 6 giờ. Chỉ tải thông tin phiên bản và gói cài đặt, không gửi dữ liệu nào của bạn. Bản mới được cài khi bạn thoát app, hoặc ngay khi bấm Khởi động lại để cập nhật; không cài khi máy chủ MCP của Mail Vault đang chạy trong Claude.</sys:String>
+    <sys:String x:Key="Update.Mode">Khi có phiên bản mới</sys:String>
+    <sys:String x:Key="Update.Mode.Auto">Tự tải về và cài khi thoát app</sys:String>
+    <sys:String x:Key="Update.Mode.NotifyOnly">Chỉ báo, tôi tự cài</sys:String>
+    <sys:String x:Key="Update.Mode.Off">Không kiểm tra</sys:String>
+    <sys:String x:Key="Update.Channel">Kênh phát hành</sys:String>
+    <sys:String x:Key="Update.ChannelHelp">Beta nhận bản thử nghiệm sớm hơn</sys:String>
+    <sys:String x:Key="Update.Channel.Stable">Ổn định</sys:String>
+    <sys:String x:Key="Update.Channel.Beta">Beta</sys:String>
+    <sys:String x:Key="Update.CheckNow">Kiểm tra bản mới</sys:String>
+    <sys:String x:Key="Update.Checking">Đang kiểm tra phiên bản mới</sys:String>
+    <sys:String x:Key="Update.NotInstalled">Bản này không được cài bằng bộ cài nên không tự cập nhật.</sys:String>
+    <sys:String x:Key="Update.Status.Latest">Bạn đang dùng bản mới nhất ({0}).</sys:String>
+    <sys:String x:Key="Update.Status.Available">Có bản {0}. Bấm Kiểm tra bản mới để tải về.</sys:String>
+    <sys:String x:Key="Update.Status.Ready">Đã tải xong bản {0}. Bản này được cài khi bạn thoát app.</sys:String>
+    <sys:String x:Key="Update.Status.Failed">Chưa kiểm tra được (mạng hoặc GitHub). App sẽ thử lại sau.</sys:String>
+    <sys:String x:Key="Update.Tip.Latest">Phiên bản {0}. Bấm để xem tùy chọn cập nhật.</sys:String>
+    <sys:String x:Key="Update.Tip.Available">Phiên bản {0}. Có bản mới {1}.</sys:String>
+    <sys:String x:Key="Update.Tip.Ready">Phiên bản {0}. Đã tải bản {1}: bấm để khởi động lại và cập nhật.</sys:String>
+    <sys:String x:Key="Update.Tip.NotUpdatable">Phiên bản {0} (không tự cập nhật).</sys:String>
+    <sys:String x:Key="Update.Banner">Đã tải xong Mail Vault MCP {0}. Bản mới được cài khi bạn thoát app.</sys:String>
+    <sys:String x:Key="Update.Later">Để sau</sys:String>
+    <sys:String x:Key="Update.RestartNow">Khởi động lại để cập nhật</sys:String>
+    <sys:String x:Key="Update.Title">Cập nhật Mail Vault MCP</sys:String>
+    <sys:String x:Key="Update.RestartBody">Khởi động lại để cài bản {0}?</sys:String>
+    <sys:String x:Key="Update.McpRunning">Máy chủ MCP của Mail Vault đang chạy trong Claude Desktop hoặc Claude Code. Hãy thoát các công cụ đó rồi bấm lại; bản mới cũng được cài lần sau khi bạn thoát app.</sys:String>
+    <sys:String x:Key="Update.TrayReady">Đã tải xong bản {0}. Bản mới được cài khi bạn thoát app.</sys:String>
+    <sys:String x:Key="Legacy.Title">Gỡ bản cài cũ</sys:String>
+    <sys:String x:Key="Legacy.Body">Máy còn bản Mail Vault MCP cài bằng bộ cài cũ tại {0}. Bản đang chạy tự cập nhật được, nên có thể gỡ bản cũ. Thư mục làm việc, email đã trích xuất và thiết lập được giữ nguyên.&#x0a;&#x0a;Gỡ bản cũ ngay bây giờ?</sys:String>
+    <sys:String x:Key="Legacy.Failed">Chưa gỡ được bản cũ tại {0}. Bạn có thể gỡ trong Cài đặt Windows → Ứng dụng.</sys:String>
+    <sys:String x:Key="Legacy.Done">Đã gỡ bản cài cũ.</sys:String>
+    <sys:String x:Key="Legacy.DoneMcp">Đã gỡ bản cài cũ và trỏ {0} sang máy chủ MCP của bản mới. Hãy khởi động lại các công cụ đó.</sys:String>
 </ResourceDictionary>

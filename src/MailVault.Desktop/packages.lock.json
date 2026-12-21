@@ -27,6 +27,12 @@
           "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.15"
         }
       },
+      "Velopack": {
+        "type": "Direct",
+        "requested": "[1.2.161, )",
+        "resolved": "1.2.161",
+        "contentHash": "OpHNacIumnkhaaX3ZlQ/TCR4YPOJvud2/PAOoWb6o+mIrLwIVA275I5wAgt4q/1O2VrJeDwR1qFQyqzG4lUArg=="
+      },
       "BouncyCastle.Cryptography": {
         "type": "Transitive",
         "resolved": "2.7.0",
@@ -170,7 +176,7 @@
         "type": "Project",
         "dependencies": {
           "AngleSharp": "[1.11.0, )",
-          "MailVault.Core": "[0.9.0, )",
+          "MailVault.Core": "[0.10.1, )",
           "MimeKit": "[4.18.2, )"
         }
       },

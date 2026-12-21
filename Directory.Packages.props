@@ -24,6 +24,8 @@
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageVersion Include="MaterialDesignThemes" Version="5.4.0" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.15" />
+    <!-- Install and self-update from GitHub releases (MIT); keep in step with the vpk tool in .config/dotnet-tools.json -->
+    <PackageVersion Include="Velopack" Version="1.2.161" />
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
     <!-- PDFsharp 6.2 asks for 8.0; pinned so the desktop app and the CLI ship the same DLL (Merge-Publish.ps1) -->
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />

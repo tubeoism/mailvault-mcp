@@ -80,6 +80,7 @@ public partial class App : Application
         services.AddSingleton(theme);
         services.AddSingleton(new SnackbarMessageQueue(TimeSpan.FromSeconds(5)));
         services.AddSingleton<IUiDialogs, UiDialogs>();
+        services.AddSingleton<UpdateService>();
         services.AddSingleton<OverviewViewModel>();
         services.AddSingleton<AssistantViewModel>();
         services.AddSingleton<SearchViewModel>();
@@ -119,6 +120,61 @@ public partial class App : Application
         _instance.ListenForShow(ShowMainWindow);
         // Rewriting the AI tools' config files can wait until the window has drawn.
         _ = Dispatcher.BeginInvoke(MigrateMcpEntries, DispatcherPriority.ApplicationIdle);
+        _ = Dispatcher.BeginInvoke(StartUpdates, DispatcherPriority.ApplicationIdle);
+    }
+
+    /// <summary>
+    /// Self-update (installed copies only): the "start with Windows" entry follows the install folder, an older copy from the
+    /// Inno Setup installer is offered for removal once, then the update timer starts.
+    /// </summary>
+    private async void StartUpdates()
+    {
+        try
+        {
+            var updates = Services.GetRequiredService<UpdateService>();
+            if (!updates.IsInstalled) return;
+            StartupRegistration.Refresh();
+            updates.Downloaded += version =>
+            {
+                if (MainWindow?.IsVisible != true) _tray?.Notify(Loc.F("Update.TrayReady", version));
+            };
+            await OfferLegacyRemovalAsync();
+            updates.Start();
+        }
+        catch (Exception ex) { LogError("update", ex); }
+    }
+
+    private async Task OfferLegacyRemovalAsync()
+    {
+        if (_settings is not { KeepLegacyInstall: false } settings || LegacyInstall.Find() is not { } copy) return;
+        var ui = Services.GetRequiredService<IUiDialogs>();
+        if (!ui.Confirm(Loc.T("Legacy.Title"), Loc.F("Legacy.Body", copy.InstallFolder)))
+        {
+            settings.KeepLegacyInstall = true;
+            settings.Save();
+            return;
+        }
+        var startup = StartupRegistration.IsEnabled();
+        var removed = await Task.Run(() => LegacyInstall.Remove(copy));
+        // The old uninstaller deletes the "start with Windows" entry and its own PATH entry: write ours again.
+        if (startup) StartupRegistration.Set(true);
+        try { UserPath.Add(AppContext.BaseDirectory.TrimEnd('\\', '/')); }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or System.IO.IOException) { LogError("update", ex); }
+        if (!removed)
+        {
+            ui.Error(Loc.T("Legacy.Title"), Loc.F("Legacy.Failed", copy.InstallFolder));
+            return;
+        }
+        // AI tools configured with the old mailvault-mcp.exe now point at this copy.
+        var changed = Services.GetRequiredService<AssistantViewModel>().UpdateInstalledEntries();
+        ui.Info("", changed.Count > 0 ? Loc.F("Legacy.DoneMcp", string.Join(", ", changed)) : Loc.T("Legacy.Done"));
+    }
+
+    /// <summary>"Restart to update": exits for real (not to the tray); the update is installed on exit and the app reopens.</summary>
+    public static void ExitForUpdate()
+    {
+        if (Current is App app) app._exiting = true;
+        Current.Shutdown();
     }
 
     private UiResponsivenessMonitor? _monitor;
@@ -194,6 +250,8 @@ public partial class App : Application
             app._exiting = true;
             app._instance?.Release();          // the new copy must not hand over to this one
         }
+        // A downloaded update waits for the next exit: the new copy is already starting.
+        (Services?.GetService(typeof(UpdateService)) as UpdateService)?.SuppressApplyOnExit();
         if (Environment.ProcessPath is { } exe)
             Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = AppContext.BaseDirectory });
         Current.Shutdown();
@@ -201,6 +259,9 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        // A downloaded version is installed after this process ends (UpdateService decides whether it may).
+        try { (Services?.GetService(typeof(UpdateService)) as UpdateService)?.ApplyOnExit(); }
+        catch (Exception ex) { LogError("update", ex); }
         _monitor?.Dispose();
         _tray?.Dispose();
         _instance?.Dispose();
