@@ -73,7 +73,7 @@ public sealed class ThemeService : IDisposable
     {
         var palette = new ResourceDictionary
         {
-            Source = new Uri($"pack://application:,,,/Resources/Palette.{(IsDark ? "Dark" : "Light")}.xaml", UriKind.Absolute),
+            Source = new Uri($"pack://application:,,,/mailvault;component/Resources/Palette.{(IsDark ? "Dark" : "Light")}.xaml", UriKind.Absolute),
         };
         if (_palette is not null) dicts.Remove(_palette);
         dicts.Add(palette);
