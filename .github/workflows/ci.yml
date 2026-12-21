@@ -50,13 +50,29 @@ jobs:
         id: locks
         shell: pwsh
         run: |
+          # An annotation keeps 4 KB: a diff is split into parts; a new file (often larger) is sent gzip + base64, in parts.
           function Escape([string]$s) { $s.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A') }
+          function Parts([string]$path, [string]$kind, [string]$text) {
+            $size = 3800
+            $n = [Math]::Max(1, [Math]::Ceiling($text.Length / $size))
+            for ($i = 0; $i -lt $n; $i++) {
+              $part = $text.Substring($i * $size, [Math]::Min($size, $text.Length - $i * $size))
+              Write-Host "::warning file=$path,title=$kind part $($i + 1) of $n::$(Escape $part)"
+            }
+          }
           $changed = @(git status --porcelain -- '*packages.lock.json')
           if ($changed.Count -eq 0) { exit 0 }
           foreach ($line in $changed) {
             $path = $line.Substring(3).Trim()
-            $text = if ($line.StartsWith('??')) { Get-Content -Raw $path } else { (git diff -- $path) -join "`n" }
-            Write-Host "::warning file=$path,title=packages.lock.json to commit::$(Escape $text)"
+            if ($line.StartsWith('??')) {
+              $bytes = [IO.File]::ReadAllBytes($path)
+              $ms = New-Object IO.MemoryStream
+              $gz = New-Object IO.Compression.GZipStream($ms, [IO.Compression.CompressionLevel]::Optimal)
+              $gz.Write($bytes, 0, $bytes.Length); $gz.Dispose()
+              Parts $path 'new lock file (gzip+base64)' ([Convert]::ToBase64String($ms.ToArray()))
+            } else {
+              Parts $path 'lock file diff' ((git diff -- $path) -join "`n")
+            }
           }
           Write-Host "::error::packages.lock.json is out of date ($($changed.Count) file(s)). Commit the files from the 'packages-lock' artifact."
           exit 1
