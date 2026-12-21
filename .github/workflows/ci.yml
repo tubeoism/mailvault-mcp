@@ -1,0 +1,124 @@
+# Build and test on Windows for every pull request and every push to main.
+# Restore runs in locked mode: packages.lock.json pins every package (supply chain). When a change adds a project or adds
+# or updates a package, the job shows the lock files to commit (annotations and the "packages-lock" artifact) and fails.
+# Failed tests are reported as annotations too.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Directory.Build.targets numbers dev builds from the last vX.Y.Z tag: tags and history are needed.
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore (locked)
+        id: restore
+        continue-on-error: true
+        run: dotnet restore MailVault.slnx --locked-mode
+
+      - name: Regenerate lock files
+        if: steps.restore.outcome == 'failure'
+        run: dotnet restore MailVault.slnx --force-evaluate
+
+      # A new project gets its lock file at restore; a package change needs a regenerated one. Either way the lock files in the
+      # commit are not the ones the build would use: show them (annotations: the diff, or the whole new file), keep them as an
+      # artifact, and fail so they are reviewed and committed.
+      - name: Check lock files
+        id: locks
+        shell: pwsh
+        run: |
+          # An annotation keeps 4 KB: a diff is split into parts; a new file (often larger) is sent gzip + base64, in parts.
+          function Escape([string]$s) { $s.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A') }
+          function Parts([string]$path, [string]$kind, [string]$text) {
+            $size = 3800
+            $n = [Math]::Max(1, [Math]::Ceiling($text.Length / $size))
+            for ($i = 0; $i -lt $n; $i++) {
+              $part = $text.Substring($i * $size, [Math]::Min($size, $text.Length - $i * $size))
+              Write-Host "::warning file=$path,title=$kind part $($i + 1) of $n::$(Escape $part)"
+            }
+          }
+          $changed = @(git status --porcelain -- '*packages.lock.json')
+          if ($changed.Count -eq 0) { exit 0 }
+          foreach ($line in $changed) {
+            $path = $line.Substring(3).Trim()
+            if ($line.StartsWith('??')) {
+              $bytes = [IO.File]::ReadAllBytes($path)
+              $ms = New-Object IO.MemoryStream
+              $gz = New-Object IO.Compression.GZipStream($ms, [IO.Compression.CompressionLevel]::Optimal)
+              $gz.Write($bytes, 0, $bytes.Length); $gz.Dispose()
+              Parts $path 'new lock file (gzip+base64)' ([Convert]::ToBase64String($ms.ToArray()))
+            } else {
+              Parts $path 'lock file diff' ((git diff -- $path) -join "`n")
+            }
+          }
+          Write-Host "::error::packages.lock.json is out of date ($($changed.Count) file(s)). Commit the files from the 'packages-lock' artifact."
+          exit 1
+
+      - name: Upload lock files
+        if: failure() && steps.locks.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: packages-lock
+          path: '**/packages.lock.json'
+
+      - name: Build
+        run: dotnet build MailVault.slnx -c Release --no-restore
+
+      - name: Test
+        id: test
+        run: dotnet test MailVault.slnx -c Release --no-build --logger "trx;LogFilePrefix=results" --results-directory TestResults
+
+      # Each failed test as an annotation (name, message, top of the stack), readable on the pull request without the logs.
+      - name: Report failed tests
+        if: failure() && steps.test.outcome == 'failure'
+        shell: pwsh
+        run: |
+          function Escape([string]$s) { $s.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A') }
+          $files = @(Get-ChildItem TestResults -Filter *.trx -Recurse -ErrorAction SilentlyContinue)
+          if ($files.Count -eq 0) { Write-Host "::error title=No test results::No .trx file was written: a test host may have crashed before reporting." }
+          foreach ($file in $files) {
+            [xml]$trx = Get-Content -Raw $file.FullName
+            # Run-level messages (a crashed or aborted test host reports here, not as a failed test).
+            $summary = $trx.TestRun.ResultSummary
+            $c = $summary.Counters
+            if ($summary.outcome -ne 'Completed' -or [int]$c.failed -gt 0 -or [int]$c.error -gt 0) {
+              $infos = @($summary.RunInfos.RunInfo | ForEach-Object { "$($_.outcome): $($_.Text)" }) -join "`n"
+              Write-Host "::error title=$(Escape "$($file.Name): $($summary.outcome)")::$(Escape "total $($c.total), passed $($c.passed), failed $($c.failed), error $($c.error)`n$infos")"
+            }
+            foreach ($r in @($trx.TestRun.Results.UnitTestResult) | Where-Object { $_.outcome -eq 'Failed' }) {
+              $info = $r.Output.ErrorInfo
+              $stack = (("$($info.StackTrace)" -split "`n") | Select-Object -First 6) -join "`n"
+              Write-Host "::error title=$(Escape $r.testName)::$(Escape ("$($info.Message)`n$stack"))"
+            }
+          }
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: TestResults
+          if-no-files-found: ignore
