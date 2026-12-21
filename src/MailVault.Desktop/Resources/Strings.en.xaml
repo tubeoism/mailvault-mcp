@@ -60,6 +60,7 @@
     <sys:String x:Key="Common.WorkspaceBusy">The working folder is in use by another session ({0}). Wait for it to finish, then try again.</sys:String>
     <sys:String x:Key="Common.DbBusy">The workspace database is being written by another session (for example an AI assistant running a job). Nothing was saved; try again in a few minutes.</sys:String>
     <sys:String x:Key="Common.Loading">Loading data</sys:String>
+    <sys:String x:Key="Common.OpenCalendar">Open calendar</sys:String>
     <sys:String x:Key="Common.Progress">Progress</sys:String>
     <sys:String x:Key="Filter.AllGroups">All groups</sys:String>
     <sys:String x:Key="Group.Client">Client</sys:String>
