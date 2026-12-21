@@ -1,4 +1,6 @@
+using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Media;
 using MaterialDesignThemes.Wpf;
 using Microsoft.Win32;
@@ -10,7 +12,8 @@ public enum ThemeMode { System, Light, Dark }
 /// <summary>
 /// Light / dark / follow-Windows theme, applied instantly (no restart). The MaterialDesign base theme is switched and the
 /// blue palette of that mode (<c>Resources/Palette.{Light|Dark}.xaml</c>) is merged last, so its brushes win over the
-/// generated ones: every text/background pair there is chosen for WCAG AA contrast.
+/// generated ones: every text/background pair there is chosen for WCAG AA contrast. The Windows title bar of every window
+/// (dialogs included) follows the mode too, so a dark window never sits under a light title bar.
 /// </summary>
 public sealed class ThemeService : IDisposable
 {
@@ -18,7 +21,22 @@ public sealed class ThemeService : IDisposable
     public bool IsDark { get; private set; }
     public event Action? Changed;
 
-    public ThemeService() => SystemEvents.UserPreferenceChanged += OnSystemPreferenceChanged;
+    public ThemeService()
+    {
+        SystemEvents.UserPreferenceChanged += OnSystemPreferenceChanged;
+        RegisterTitleBarHandler();
+    }
+
+    private static bool _titleBarHandler;
+
+    /// <summary>Every window that appears later gets the title bar of the current mode (registered once per process).</summary>
+    private void RegisterTitleBarHandler()
+    {
+        if (_titleBarHandler) return;
+        _titleBarHandler = true;
+        EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent,
+            new RoutedEventHandler((sender, _) => ApplyTitleBar((Window)sender, IsDark)));
+    }
 
     public void Apply(ThemeMode mode)
     {
@@ -44,6 +62,8 @@ public sealed class ThemeService : IDisposable
             palette.SetTheme(theme);
         }
         if (dicts is not null) ApplyPalette(dicts);
+        if (Application.Current is { } app)
+            foreach (Window w in app.Windows) ApplyTitleBar(w, IsDark);
         Changed?.Invoke();
     }
 
@@ -53,7 +73,7 @@ public sealed class ThemeService : IDisposable
     {
         var palette = new ResourceDictionary
         {
-            Source = new Uri($"pack://application:,,,/Resources/Palette.{(IsDark ? "Dark" : "Light")}.xaml", UriKind.Absolute),
+            Source = new Uri($"pack://application:,,,/mailvault;component/Resources/Palette.{(IsDark ? "Dark" : "Light")}.xaml", UriKind.Absolute),
         };
         if (_palette is not null) dicts.Remove(_palette);
         dicts.Add(palette);
@@ -70,7 +90,8 @@ public sealed class ThemeService : IDisposable
 
     private void OnSystemPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
     {
-        if (Mode != ThemeMode.System || e.Category != UserPreferenceCategory.General) return;
+        // Windows reports the light/dark app setting under General on some builds and under Color on others.
+        if (Mode != ThemeMode.System || e.Category is not (UserPreferenceCategory.General or UserPreferenceCategory.Color)) return;
         // Raised by Windows for many unrelated changes (wallpaper, unlock, display): a failure here must never reach the user.
         Application.Current?.Dispatcher.Invoke(() =>
         {
@@ -87,6 +108,28 @@ public sealed class ThemeService : IDisposable
             return key?.GetValue("AppsUseLightTheme") is int v && v == 0;
         }
         catch (System.Security.SecurityException) { return false; }
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+    /// <summary>DWMWA_USE_IMMERSIVE_DARK_MODE (Windows 10 20H1 and later); older builds ignore it.</summary>
+    private const int DwmUseImmersiveDarkMode = 20;
+
+    /// <summary>Dark or light Windows title bar for one window. A window without a handle yet is done when it loads.</summary>
+    internal static void ApplyTitleBar(Window window, bool dark)
+    {
+        try
+        {
+            var hwnd = new WindowInteropHelper(window).Handle;
+            if (hwnd == IntPtr.Zero) return;
+            var on = dark ? 1 : 0;
+            _ = DwmSetWindowAttribute(hwnd, DwmUseImmersiveDarkMode, ref on, sizeof(int));
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+        {
+            // Not available on this Windows build: the title bar keeps the system colours.
+        }
     }
 
     public void Dispose() => SystemEvents.UserPreferenceChanged -= OnSystemPreferenceChanged;

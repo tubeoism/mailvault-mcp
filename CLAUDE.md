@@ -154,7 +154,11 @@ docs/guide/               Hướng dẫn người mới: nguồn `huong-dan-nguo
     WCAG AA (`ContrastTests`). Mỗi chủ đề Help (`HelpViewModel.Topics`) có `Help.<id>.Title/Body` ở cả hai ngôn ngữ.
     Tiếng Việt viết dấu kiểu cũ (xóa, hủy, tùy, khóa) trong Strings và skill; "luồng" (EN "thread"), menu = tiêu đề trang; mọi khóa
     chuỗi đều được dùng (`XamlConsistencyTests`). Ô nhập/lọc dùng kiểu outlined chung; lọc nhiều lựa chọn (`MultiSelectDropDown`) là ComboBox
-    thật: mục tóm tắt ẩn luôn được chọn, các mục là ô tích lọc ngay khi tích, danh sách giữ mở. Trạng thái rỗng dùng `Controls.EmptyState`. Brush đổi
+    thật: mục tóm tắt ẩn luôn được chọn, các mục là ô tích lọc ngay khi tích, danh sách giữ mở. Trạng thái rỗng dùng `Controls.EmptyState`.
+    Thanh tiêu đề Windows theo sáng/tối (`ThemeService.ApplyTitleBar`, mọi cửa sổ kể cả hộp thoại). Nút có nội dung biểu tượng + chữ lấy
+    chữ làm tên đọc được (`AccessibleNames.FromContent`, bật sẵn trong `PrimaryButton`/`SecondaryButton`/`TextButton`); nút lịch của
+    DatePicker có tên theo ngôn ngữ app. Mọi view/cửa sổ tạo được không cần tham số đều được nạp thử ở cả hai chủ đề
+    (`tests/MailVault.Desktop.Tests/XamlSmokeTests`). Brush đổi
     màu trong code (`ScoreBrushes`) không bao giờ là tài nguyên XAML (WPF đóng băng nó trong template → lỗi khi đổi chủ đề).
   - Thay đổi schema phải là một migration mới thêm vào cuối `StateDatabase.Migrations`; không sửa migration cũ. DB được tự sao lưu trước khi nâng cấp.
     Server MCP trả lời `initialize` ngay và nâng cấp ở nền (`WorkspaceUpgrade`); mọi tool/resource/prompt đọc DB phải đi qua
@@ -168,7 +172,7 @@ docs/guide/               Hướng dẫn người mới: nguồn `huong-dan-nguo
 ## Lệnh
 ```bash
 dotnet build MailVault.slnx
-dotnet test MailVault.slnx
+dotnet test MailVault.slnx   # gồm MailVault.Desktop.Tests (net10.0-windows, WPF): chỉ chạy trên Windows
 dotnet run --project src/MailVault.Desktop
 build.bat                 # build + test + publish (framework-dependent, cần .NET 10 Desktop Runtime) + bộ cài Inno Setup
 release.bat [auto|patch|minor|major] [-DryRun]

@@ -22,7 +22,7 @@ public static class Loc
         Language = Supported.Contains(language) ? language! : "vi";
         var dict = new ResourceDictionary
         {
-            Source = new Uri($"pack://application:,,,/Resources/Strings.{Language}.xaml", UriKind.Absolute),
+            Source = new Uri($"pack://application:,,,/mailvault;component/Resources/Strings.{Language}.xaml", UriKind.Absolute),
         };
         Application.Current.Resources.MergedDictionaries.Add(dict);
 
