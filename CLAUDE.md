@@ -71,8 +71,13 @@ docs/guide/               Hướng dẫn người mới: nguồn `huong-dan-nguo
   - Thiết lập người dùng ở `%LOCALAPPDATA%\mailvault-mcp\settings.json` (`UserSettingsFile`, Desktop ghi, CLI/MCP đọc thư mục
     workspace); gỡ cài đặt không xóa. Ngưỡng KEEP chỉ lưu trong DB (`ai.threshold`). `WorkspaceMover` chép có kiểm SHA-256 từng
     file trước khi xóa thư mục cũ; đích phải trống và nằm ngoài nguồn; không "di chuyển" khi có nguồn nằm trong workspace cũ hoặc DB đang bị chương trình khác mở.
-  - Bộ cài (`installer/MailVault.iss`) gỡ sản phẩm cũ "Mail Vault CLI" (AppId `{7C4E2B8A-…}`) trước khi cài; không xóa dữ liệu người dùng.
-    Gỡ cài đặt xóa mục Run "Mail Vault MCP" (chạy cùng Windows do app ghi ở HKCU, `StartupRegistration`).
+  - Cài đặt và tự cập nhật bằng Velopack (`Program.Main` chạy `VelopackApp` trước WPF, `SetAutoApplyOnStartup(false)`): cài cho
+    người dùng hiện tại vào `%LOCALAPPDATA%\MailVaultMCP\current` (đường dẫn giữ nguyên qua các bản). Hook cài thêm thư mục đó vào
+    PATH người dùng; hook gỡ xóa PATH và mục Run "Mail Vault MCP" (`StartupRegistration`), không xóa dữ liệu.
+    `UpdateService` lấy bản từ GitHub Releases (`GithubSource`; Beta = có pre-release), không hạ cấp, chỉ cài khi thoát app hoặc
+    khi người dùng bấm khởi động lại, và **không bao giờ cài khi `mailvault-mcp.exe` chạy từ thư mục cài đặt** (Claude đang dùng
+    máy chủ MCP). Quy tắc thuần ở `UpdateRules` (test trong `MailVault.Desktop.Tests`). Bản cài bằng bộ cài Inno cũ (AppId
+    `{00F21084-…}`) được đề nghị gỡ một lần (`LegacyInstall`); sau khi gỡ, ghi lại mục Run, PATH và trỏ lại cấu hình MCP.
   - Desktop chạy một bản mỗi người dùng (`SingleInstance`; mở lần hai thì gọi cửa sổ cũ lên). `--minimized` mở ẩn ở khay;
     `AppSettings.MinimizeToTray` khiến đóng/thu nhỏ chỉ ẩn xuống khay (`TrayIcon`, Windows Forms NotifyIcon có sẵn trong .NET). `App.Restart` nhả mutex trước.
   - Nguồn đọc được: `.pst`, `.ost` (XstReader) và `.mbox` (`MboxMailSource`, MimeKit; khóa item = byte offset dòng "From ",
@@ -174,7 +179,8 @@ docs/guide/               Hướng dẫn người mới: nguồn `huong-dan-nguo
 dotnet build MailVault.slnx
 dotnet test MailVault.slnx   # gồm MailVault.Desktop.Tests (net10.0-windows, WPF): chỉ chạy trên Windows
 dotnet run --project src/MailVault.Desktop
-build.bat                 # build + test + publish (framework-dependent, cần .NET 10 Desktop Runtime) + bộ cài Inno Setup
+build.bat                 # build + test + publish (framework-dependent, cần .NET 10 Desktop Runtime) + gói Velopack
+scripts\publish-release.ps1 [-Beta] [-Publish]   # đưa gói lên GitHub Releases (mặc định bản nháp; cần GITHUB_TOKEN)
 release.bat [auto|patch|minor|major] [-DryRun]
 ```
 

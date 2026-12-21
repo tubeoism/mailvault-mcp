@@ -30,6 +30,14 @@ public static class StartupRegistration
         if (enabled && Environment.ProcessPath is { } exe) key.SetValue(ValueName, $"\"{exe}\" {MinimizedArg}");
         else if (key.GetValue(ValueName) is not null) key.DeleteValue(ValueName, throwOnMissingValue: false);
     }
+
+    /// <summary>When the entry exists but starts another exe (the copy from the earlier installer), points it at this one.</summary>
+    public static void Refresh()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(RunKey);
+        if (key?.GetValue(ValueName) is not string value || Environment.ProcessPath is not { } exe) return;
+        if (!value.Contains(exe, StringComparison.OrdinalIgnoreCase)) Set(true);
+    }
 }
 
 /// <summary>One running copy per user: a second start brings the first window back and exits.</summary>

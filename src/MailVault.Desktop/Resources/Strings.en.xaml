@@ -794,4 +794,39 @@
     <sys:String x:Key="Tray.Open">Open Mail Vault</sys:String>
     <sys:String x:Key="Tray.Exit">Exit</sys:String>
     <sys:String x:Key="Tray.StillRunning">Mail Vault is still running here. Click the icon to open it; right-click → Exit to quit.</sys:String>
+
+    <!-- Self-update (Services/UpdateService.cs) and removing the copy from the earlier installer -->
+    <sys:String x:Key="Update.Card">Updates</sys:String>
+    <sys:String x:Key="Update.CardHint">The app looks for new versions on the project's GitHub releases page every 6 hours. Only version information and setup packages are downloaded; none of your data is sent. A new version is installed when you exit the app, or right away with Restart to update. It is never installed while the Mail Vault MCP server is running in Claude.</sys:String>
+    <sys:String x:Key="Update.Mode">When a new version is out</sys:String>
+    <sys:String x:Key="Update.Mode.Auto">Download it and install on exit</sys:String>
+    <sys:String x:Key="Update.Mode.NotifyOnly">Only tell me, I install it</sys:String>
+    <sys:String x:Key="Update.Mode.Off">Do not check</sys:String>
+    <sys:String x:Key="Update.Channel">Release channel</sys:String>
+    <sys:String x:Key="Update.ChannelHelp">Beta gets test versions earlier</sys:String>
+    <sys:String x:Key="Update.Channel.Stable">Stable</sys:String>
+    <sys:String x:Key="Update.Channel.Beta">Beta</sys:String>
+    <sys:String x:Key="Update.CheckNow">Check for updates</sys:String>
+    <sys:String x:Key="Update.Checking">Checking for a new version</sys:String>
+    <sys:String x:Key="Update.NotInstalled">This copy was not installed with the setup, so it does not update itself.</sys:String>
+    <sys:String x:Key="Update.Status.Latest">You have the latest version ({0}).</sys:String>
+    <sys:String x:Key="Update.Status.Available">Version {0} is out. Press Check for updates to download it.</sys:String>
+    <sys:String x:Key="Update.Status.Ready">Version {0} is downloaded. It is installed when you exit the app.</sys:String>
+    <sys:String x:Key="Update.Status.Failed">Could not check (network or GitHub). The app tries again later.</sys:String>
+    <sys:String x:Key="Update.Tip.Latest">Version {0}. Click for update options.</sys:String>
+    <sys:String x:Key="Update.Tip.Available">Version {0}. Version {1} is out.</sys:String>
+    <sys:String x:Key="Update.Tip.Ready">Version {0}. Version {1} is downloaded: click to restart and update.</sys:String>
+    <sys:String x:Key="Update.Tip.NotUpdatable">Version {0} (does not update itself).</sys:String>
+    <sys:String x:Key="Update.Banner">Mail Vault MCP {0} is downloaded. It is installed when you exit the app.</sys:String>
+    <sys:String x:Key="Update.Later">Later</sys:String>
+    <sys:String x:Key="Update.RestartNow">Restart to update</sys:String>
+    <sys:String x:Key="Update.Title">Update Mail Vault MCP</sys:String>
+    <sys:String x:Key="Update.RestartBody">Restart to install version {0}?</sys:String>
+    <sys:String x:Key="Update.McpRunning">The Mail Vault MCP server is running in Claude Desktop or Claude Code. Exit those tools and try again; the new version is also installed the next time you exit the app.</sys:String>
+    <sys:String x:Key="Update.TrayReady">Version {0} is downloaded. It is installed when you exit the app.</sys:String>
+    <sys:String x:Key="Legacy.Title">Remove the old installation</sys:String>
+    <sys:String x:Key="Legacy.Body">A copy of Mail Vault MCP from the earlier installer is still installed in {0}. The copy you are running updates itself, so the old one can go. Your workspace, extracted emails and settings are kept.&#x0a;&#x0a;Remove the old copy now?</sys:String>
+    <sys:String x:Key="Legacy.Failed">The old copy in {0} could not be removed. You can remove it in Windows Settings → Apps.</sys:String>
+    <sys:String x:Key="Legacy.Done">The old installation was removed.</sys:String>
+    <sys:String x:Key="Legacy.DoneMcp">The old installation was removed and {0} now use the new copy's MCP server. Restart those tools.</sys:String>
 </ResourceDictionary>

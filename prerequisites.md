@@ -15,10 +15,15 @@ installed globally by the build.
 ## Packaging (`build.bat`)
 | Tool | Version | Check | Notes |
 |---|---|---|---|
-| Inno Setup | 6 or 7 | `where iscc` | Creates the installer; `build.bat` finds it in PATH, the default folders or `%ISCC%` |
+| vpk (Velopack CLI) | pinned in `.config/dotnet-tools.json` | `dotnet tool list` | Project-local tool, restored by `build.bat` (`dotnet tool restore`) |
 | signtool (Windows SDK) | optional | `where signtool` | Only when `MAILVAULT_SIGN_THUMBPRINT` or `MAILVAULT_SIGN_PFX` is set |
 
 The embedding model is downloaded once by `installer\Get-Model.ps1` into `.cache\` (pinned, SHA-256 checked).
+
+## Publishing a release (`scripts\publish-release.ps1`)
+| Variable | Effect |
+|---|---|
+| `GITHUB_TOKEN` | Token with write access to this repository's releases; uploads `artifacts\velopack` as a draft (or published with `-Publish`) |
 
 ## Optional test inputs
 | Variable | Effect |

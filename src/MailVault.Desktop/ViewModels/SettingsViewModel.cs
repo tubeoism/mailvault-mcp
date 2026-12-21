@@ -50,6 +50,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     public SearchViewModel Search { get; }
     /// <summary>Settings → Service lines (moved here from the Profiles page).</summary>
     public ServiceLinesViewModel ServiceLines { get; }
+    /// <summary>Settings → General → Updates (channel, what to do with new versions, check now).</summary>
+    public UpdateService Updates { get; }
 
     [ObservableProperty] public partial int SelectedSection { get; set; }
 
@@ -100,8 +102,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     public string NewRuleHint => Loc.T("Rules2.Hint." + (NewRuleKind?.Value ?? "group"));
 
     public SettingsViewModel(AppState state, IUiDialogs ui, ThemeService theme, AssistantViewModel assistant, SearchViewModel search,
-        IngestViewModel ingest, ExportViewModel export, ServiceLinesViewModel serviceLines)
+        IngestViewModel ingest, ExportViewModel export, ServiceLinesViewModel serviceLines, UpdateService updates)
     {
+        Updates = updates;
         _state = state;
         _ui = ui;
         _theme = theme;

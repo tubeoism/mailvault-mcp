@@ -5,21 +5,22 @@ rem
 rem  Usage:  build.bat [--skip-tests] [--no-installer] [--keep-publish] [--debug]
 rem
 rem  Output:
-rem    artifacts\installer\MailVault-MCP-Setup-<version>-x64.exe
-rem  artifacts\publish is intermediate: it is removed once the installer is created, and kept with --no-installer,
-rem  --keep-publish, when Inno Setup is not found, or when the build fails:
+rem    artifacts\installer\MailVault-MCP-Setup-<version>-x64.exe   (Velopack setup: per-user, self-updating)
+rem    artifacts\velopack\                                         (packages + feed for GitHub releases, see scripts\publish-release.ps1)
+rem  artifacts\publish is intermediate: it is removed once the packages are created, and kept with --no-installer,
+rem  --keep-publish, or when the build fails:
 rem    artifacts\publish\app\mailvault.exe       (WPF app, framework-dependent)
 rem    artifacts\publish\app\mailvault-mcp.exe   (CLI + MCP server, framework-dependent)
 rem    artifacts\publish\app\models\multilingual-e5-small  (embedding model for search by meaning, ~135 MB, cached in .cache\)
 rem  Both executables share one folder and one copy of the libraries (~60 MB instead of ~165 MB as two single files);
 rem  installer\Merge-Publish.ps1 fails the build if the two apps would need different versions of a shared file.
 rem  The .NET runtime is NOT bundled: target machines need the .NET 10 Desktop Runtime (x64),
-rem  which the installer detects and offers to download from Microsoft. ReadyToRun precompiles only the MailVault
+rem  which the Velopack setup installs from Microsoft when it is missing. ReadyToRun precompiles only the MailVault
 rem  assemblies (Directory.Build.targets): libraries ship as published, keeping Microsoft's signature, because
 rem  R2R-rewritten unsigned DLLs made Symantec SONAR quarantine the app. Startup is ~2 s either way.
 rem
-rem  Requirements: .NET 10 SDK; Inno Setup 6 or 7 for the installer (https://jrsoftware.org/isdl.php).
-rem  ISCC.exe is looked up in %ISCC%, PATH, the default Inno Setup 7/6 folders, then the uninstall registry.
+rem  Requirements: .NET 10 SDK. The packaging tool (vpk) is a project-local .NET tool (.config\dotnet-tools.json),
+rem  restored by this script; nothing is installed globally.
 rem ===========================================================================
 rem No EnableDelayedExpansion: nothing needs it and it would strip "!" from paths.
 setlocal EnableExtensions
@@ -33,6 +34,7 @@ set "RID=win-x64"
 set "ROOT=%~dp0"
 set "ARTIFACTS=%ROOT%artifacts"
 set "PUBLISH=%ARTIFACTS%\publish"
+set "REPO_URL=https://github.com/tubeoism/mailvault-mcp"
 
 :parse
 if "%~1"=="" goto :args_done
@@ -101,36 +103,22 @@ if "%MAKE_INSTALLER%"=="0" (
 )
 
 echo.
-echo [4/4] Create installer (Inno Setup)
-set "ISCC_EXE="
-if defined ISCC if exist "%ISCC%" set "ISCC_EXE=%ISCC%"
-if defined ISCC if not defined ISCC_EXE echo [WARN] ISCC=%ISCC% does not exist - looking for Inno Setup elsewhere.
-if not defined ISCC_EXE for /f "delims=" %%i in ('where iscc 2^>nul') do if not defined ISCC_EXE set "ISCC_EXE=%%i"
-rem Default install folders (Inno Setup 7, then 6; machine-wide or per-user)
-for %%V in (7 6) do (
-    if not defined ISCC_EXE if exist "%ProgramFiles%\Inno Setup %%V\ISCC.exe" set "ISCC_EXE=%ProgramFiles%\Inno Setup %%V\ISCC.exe"
-    if not defined ISCC_EXE if exist "%ProgramFiles(x86)%\Inno Setup %%V\ISCC.exe" set "ISCC_EXE=%ProgramFiles(x86)%\Inno Setup %%V\ISCC.exe"
-    if not defined ISCC_EXE if exist "%LOCALAPPDATA%\Programs\Inno Setup %%V\ISCC.exe" set "ISCC_EXE=%LOCALAPPDATA%\Programs\Inno Setup %%V\ISCC.exe"
-)
-rem Custom install folder: ask the uninstall registry entry (HKLM 64/32-bit, then HKCU)
-if not defined ISCC_EXE for %%V in (7 6) do for %%K in (
-    "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup %%V_is1"
-    "HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup %%V_is1"
-    "HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup %%V_is1"
-) do if not defined ISCC_EXE for /f "tokens=2,*" %%A in ('reg query %%K /v InstallLocation 2^>nul ^| findstr /i "InstallLocation"') do (
-    if exist "%%~BISCC.exe" set "ISCC_EXE=%%~BISCC.exe"
-)
-if not defined ISCC_EXE (
-    echo [WARN] Inno Setup ^(ISCC.exe^) not found - installer was not created.
-    echo        Install Inno Setup 6 or 7 from https://jrsoftware.org/isdl.php or set ISCC=full\path\to\ISCC.exe, then run build.bat again.
-    echo        The published executables are ready in %PUBLISH%.
-    goto :done
-)
-echo     Using %ISCC_EXE%
-"%ISCC_EXE%" /Q /DMyAppVersion=%PKGVERSION% /DMyFileVersion=%FILEVERSION% /DPublishDir="%PUBLISH%" /DOutputDir="%ARTIFACTS%\installer" "installer\MailVault.iss" || goto :fail
+echo [4/4] Package with Velopack (setup + self-update packages)
+dotnet tool restore >nul || goto :fail
+set "VELO=%ARTIFACTS%\velopack"
+if exist "%VELO%" rmdir /s /q "%VELO%"
+rem The latest release (Beta included) from GitHub, so vpk can also build a small delta package. Offline or before the first
+rem Velopack release this finds nothing and only the full package is built.
+dotnet vpk download github --repoUrl %REPO_URL% --pre --outputDir "%VELO%" >nul 2>&1 || echo     no earlier release downloaded: full package only
+dotnet vpk pack --packId MailVaultMCP --packVersion %PKGVERSION% --packDir "%PUBLISH%\app" --mainExe mailvault.exe ^
+    --packTitle "Mail Vault MCP" --packAuthors "Tu Nguyen" --icon "assets\icon\MailVault.ico" ^
+    --framework net10.0-x64-desktop --shortcuts StartMenuRoot --outputDir "%VELO%" || goto :fail
+if not exist "%ARTIFACTS%\installer" mkdir "%ARTIFACTS%\installer"
+copy /y "%VELO%\MailVaultMCP-win-Setup.exe" "%ARTIFACTS%\installer\MailVault-MCP-Setup-%PKGVERSION%-x64.exe" >nul || goto :fail
 powershell -NoProfile -ExecutionPolicy Bypass -File "installer\Sign-Files.ps1" -Files "%ARTIFACTS%\installer\MailVault-MCP-Setup-%PKGVERSION%-x64.exe" || goto :fail
 echo     %ARTIFACTS%\installer\MailVault-MCP-Setup-%PKGVERSION%-x64.exe
-rem The installer holds everything: drop the intermediate publish folder (~200 MB with the model) unless asked to keep it.
+echo     %VELO% - upload with scripts\publish-release.ps1
+rem The packages hold everything: drop the intermediate publish folder (~200 MB with the model) unless asked to keep it.
 if "%KEEP_PUBLISH%"=="0" (
     rmdir /s /q "%PUBLISH%"
     if exist "%PUBLISH%" ( echo [WARN] Could not remove %PUBLISH% - a file may be in use. ) else ( echo     Removed %PUBLISH% ^(use --keep-publish to keep it^) )
