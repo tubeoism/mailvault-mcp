@@ -97,8 +97,17 @@ jobs:
         shell: pwsh
         run: |
           function Escape([string]$s) { $s.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A') }
-          foreach ($file in Get-ChildItem TestResults -Filter *.trx -Recurse) {
+          $files = @(Get-ChildItem TestResults -Filter *.trx -Recurse -ErrorAction SilentlyContinue)
+          if ($files.Count -eq 0) { Write-Host "::error title=No test results::No .trx file was written: a test host may have crashed before reporting." }
+          foreach ($file in $files) {
             [xml]$trx = Get-Content -Raw $file.FullName
+            # Run-level messages (a crashed or aborted test host reports here, not as a failed test).
+            $summary = $trx.TestRun.ResultSummary
+            $c = $summary.Counters
+            if ($summary.outcome -ne 'Completed' -or [int]$c.failed -gt 0 -or [int]$c.error -gt 0) {
+              $infos = @($summary.RunInfos.RunInfo | ForEach-Object { "$($_.outcome): $($_.Text)" }) -join "`n"
+              Write-Host "::error title=$(Escape "$($file.Name): $($summary.outcome)")::$(Escape "total $($c.total), passed $($c.passed), failed $($c.failed), error $($c.error)`n$infos")"
+            }
             foreach ($r in @($trx.TestRun.Results.UnitTestResult) | Where-Object { $_.outcome -eq 'Failed' }) {
               $info = $r.Output.ErrorInfo
               $stack = (("$($info.StackTrace)" -split "`n") | Select-Object -First 6) -join "`n"
