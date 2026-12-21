@@ -1,0 +1,75 @@
+# Build and test on Windows for every pull request and every push to main.
+# Restore runs in locked mode: packages.lock.json pins every package (supply chain). When a change adds or updates a
+# package, the job regenerates the lock files and uploads them as the "packages-lock" artifact, then fails, so the
+# updated lock files can be reviewed and committed.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Directory.Build.targets numbers dev builds from the last vX.Y.Z tag: tags and history are needed.
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore (locked)
+        id: restore
+        continue-on-error: true
+        run: dotnet restore MailVault.slnx --locked-mode
+
+      - name: Regenerate lock files
+        if: steps.restore.outcome == 'failure'
+        shell: pwsh
+        run: |
+          dotnet restore MailVault.slnx --force-evaluate
+          git status --porcelain -- '*packages.lock.json'
+
+      - name: Upload regenerated lock files
+        if: steps.restore.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: packages-lock
+          path: '**/packages.lock.json'
+
+      - name: Fail when lock files are out of date
+        if: steps.restore.outcome == 'failure'
+        shell: pwsh
+        run: |
+          Write-Host "::error::packages.lock.json is out of date. Commit the files from the 'packages-lock' artifact."
+          exit 1
+
+      - name: Build
+        run: dotnet build MailVault.slnx -c Release --no-restore
+
+      - name: Test
+        run: dotnet test MailVault.slnx -c Release --no-build --logger "trx;LogFilePrefix=results" --results-directory TestResults
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: TestResults
+          if-no-files-found: ignore
