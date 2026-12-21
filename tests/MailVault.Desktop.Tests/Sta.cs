@@ -6,6 +6,7 @@ namespace MailVault.Desktop.Tests;
 /// <summary>
 /// Runs test code on one shared STA thread that owns the WPF <see cref="Application"/> of the desktop app (an application
 /// can be created once per process). Its resources are App.xaml plus the Vietnamese strings and the light palette, as at start-up.
+/// The app names its own assembly in resource URIs (<c>/mailvault;component/…</c>), so they resolve under the test host too.
 /// </summary>
 internal static class Sta
 {
@@ -20,9 +21,6 @@ internal static class Sta
         {
             try
             {
-                // pack://application:,,,/ URIs (strings, palettes) resolve against the desktop assembly, not the test host.
-                // WPF may already have set it from the same assembly; it can be set only once.
-                if (!ReferenceEquals(ResourceAssemblyOrNull(), typeof(App).Assembly)) Application.ResourceAssembly = typeof(App).Assembly;
                 var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 app.InitializeComponent();
                 Services.Loc.Load("vi");
@@ -39,12 +37,6 @@ internal static class Sta
         ready.Wait();
         if (failure is not null) ExceptionDispatchInfo.Capture(failure).Throw();
         return (thread, dispatcher!);
-    }
-
-    private static System.Reflection.Assembly? ResourceAssemblyOrNull()
-    {
-        try { return Application.ResourceAssembly; }
-        catch (InvalidOperationException) { return null; }
     }
 
     /// <summary>Runs <paramref name="action"/> on the UI thread and rethrows what it throws.</summary>
