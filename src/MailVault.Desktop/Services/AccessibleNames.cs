@@ -40,7 +40,7 @@ public static class AccessibleNames
     }
 
     /// <summary>The texts of a panel's TextBlocks, in order, joined by spaces (nested panels included).</summary>
-    internal static string NameOf(Panel panel) =>
+    public static string NameOf(Panel panel) =>
         string.Join(" ", Texts(panel).Select(t => t.Trim()).Where(t => t.Length > 0));
 
     private static IEnumerable<string> Texts(Panel panel)

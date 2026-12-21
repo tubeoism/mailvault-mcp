@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using MailVault.Desktop.Services;
+using ThemeMode = MailVault.Desktop.Services.ThemeMode;
 
 namespace MailVault.Desktop.Tests;
 
@@ -48,7 +49,7 @@ public sealed class XamlSmokeTests
     });
 
     [Fact]
-    public void There_are_views_to_check() => Assert.True(Views().Count() >= 10);
+    public void There_are_views_to_check() => Assert.True(((IEnumerable<object[]>)Views()).Count() >= 10);
 
     [Fact]
     public void Button_with_icon_and_text_is_named_by_its_text() => Sta.Run(() =>
