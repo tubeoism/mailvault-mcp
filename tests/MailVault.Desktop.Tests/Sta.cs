@@ -20,7 +20,9 @@ internal static class Sta
         {
             try
             {
-                Application.ResourceAssembly = typeof(App).Assembly;
+                // pack://application:,,,/ URIs (strings, palettes) resolve against the desktop assembly, not the test host.
+                // WPF may already have set it from the same assembly; it can be set only once.
+                if (!ReferenceEquals(ResourceAssemblyOrNull(), typeof(App).Assembly)) Application.ResourceAssembly = typeof(App).Assembly;
                 var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 app.InitializeComponent();
                 Services.Loc.Load("vi");
@@ -37,6 +39,12 @@ internal static class Sta
         ready.Wait();
         if (failure is not null) ExceptionDispatchInfo.Capture(failure).Throw();
         return (thread, dispatcher!);
+    }
+
+    private static System.Reflection.Assembly? ResourceAssemblyOrNull()
+    {
+        try { return Application.ResourceAssembly; }
+        catch (InvalidOperationException) { return null; }
     }
 
     /// <summary>Runs <paramref name="action"/> on the UI thread and rethrows what it throws.</summary>
