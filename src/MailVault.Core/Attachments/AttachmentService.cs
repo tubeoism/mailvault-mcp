@@ -35,6 +35,22 @@ public sealed class AttachmentService(Repository repo, Workspace workspace)
             st.GetValueOrDefault("unsupported"), st.GetValueOrDefault("failed"), st.GetValueOrDefault("too_large"));
     }
 
+    /// <summary>
+    /// Emails written in one transaction: a commit (and its small full-text segment) per email made the disk the bottleneck.
+    /// A batch also ends at <see cref="BatchChars"/> of text or after <see cref="BatchTime"/>, so little work is lost when the
+    /// program is stopped. The bytes of the attachments are never kept for the batch, only their text.
+    /// </summary>
+    public const int BatchEmails = 25;
+    internal const long BatchChars = 16_000_000;
+    internal static readonly TimeSpan BatchTime = TimeSpan.FromSeconds(10);
+
+    /// <summary>Called before each email is read (tests change the database in the middle of a batch).</summary>
+    internal Action<long>? Reading { get; init; }
+
+    private sealed record ScannedPart(int Ordinal, string Name, string? Type, long Size, string Sha, ExtractedText? Text);
+
+    private sealed record ScannedEmail(long Id, string Path, List<ScannedPart> Parts, string? Error);
+
     /// <summary>Scans up to <paramref name="maxEmails"/> pending emails (all when null); emails kept by the review first, newest first.</summary>
     public AttachmentRunResult Run(int? maxEmails = null, IProgress<Ingestion.PipelineProgress>? progress = null, CancellationToken ct = default)
     {
@@ -50,11 +66,33 @@ public sealed class AttachmentService(Repository repo, Workspace workspace)
                 LIMIT @limit
                 """, new { version = AttachmentTextExtractor.Version, limit = (long)(maxEmails ?? int.MaxValue) }).ToList();
         int emails = 0, attachments = 0, fresh = 0, reused = 0, errors = 0;
+        var batch = new List<ScannedEmail>();
+        var batchShas = new HashSet<string>(StringComparer.Ordinal);
+        long batchChars = 0;
+        var batchClock = System.Diagnostics.Stopwatch.StartNew();
+        void Flush()
+        {
+            if (batch.Count > 0)
+            {
+                var (n, a, f, r, e, again) = SqliteBusy.Retry(() => Save(batch));
+                emails += n; attachments += a; fresh += f; reused += r; errors += e;
+                pending.AddRange(again);
+            }
+            batch.Clear();
+            batchShas.Clear();
+            batchChars = 0;
+            batchClock.Restart();
+        }
         for (int i = 0; i < pending.Count; i++)
         {
-            ct.ThrowIfCancellationRequested();
+            if (ct.IsCancellationRequested)
+            {
+                Flush();                                       // what was read already is kept
+                ct.ThrowIfCancellationRequested();
+            }
             if (i % 25 == 0) progress?.Report(new Ingestion.PipelineProgress("attachments", "Reading attachment text", i, pending.Count));
             var (emailId, rel) = pending[i];
+            Reading?.Invoke(emailId);
             List<StoredAttachment> parts;
             string? error = null;
             try { parts = ReadAttachments(workspace.Resolve(rel), maxBytes); }
@@ -62,48 +100,24 @@ public sealed class AttachmentService(Repository repo, Workspace workspace)
             {
                 parts = [];
                 error = ex.Message;
-                errors++;
             }
             // Text extraction (PDF/Office parsing) runs before the write transaction, so the database write lock is held
             // only for the inserts and other sessions (the desktop app, the AI assistant) are not kept waiting.
-            const string FindText = "SELECT id FROM attachment_texts WHERE sha256 = @sha AND extractor = @v";
-            var prepared = new List<(int Ordinal, string Name, string? Type, long Size, string Sha, ExtractedText? Text, ReadOnlyMemory<byte>? Data)>();
+            var scanned = new List<ScannedPart>(parts.Count);
             using (var rc = repo.Db.Open())
                 foreach (var a in parts)
                 {
-                    var known = rc.QuerySingleOrDefault<long?>(FindText, new { sha = a.Sha, v = AttachmentTextExtractor.Version });
-                    prepared.Add((a.Ordinal, a.Name, a.Type, a.Size, a.Sha, known is null ? Extract(a.Name, a.Size, a.Data, maxBytes) : null, a.Data));
+                    ExtractedText? text = null;
+                    if (!batchShas.Contains(a.Sha) && rc.QuerySingleOrDefault<long?>(FindText, new { sha = a.Sha, v = AttachmentTextExtractor.Version }) is null)
+                    {
+                        text = Extract(a.Name, a.Size, a.Data, maxBytes);
+                        batchShas.Add(a.Sha);
+                        batchChars += text.Text.Length;
+                    }
+                    scanned.Add(new ScannedPart(a.Ordinal, a.Name, a.Type, a.Size, a.Sha, text));
                 }
-            using var c = repo.Db.Open();
-            using var tx = c.BeginTransaction();
-            c.Execute("DELETE FROM attachments WHERE email_id = @emailId", new { emailId }, tx);
-            foreach (var (ordinal, name, type, size, sha, extracted, data) in prepared)
-            {
-                var textId = c.QuerySingleOrDefault<long?>(FindText, new { sha, v = AttachmentTextExtractor.Version }, tx);
-                if (textId is null)
-                {
-                    var x = extracted ?? Extract(name, size, data, maxBytes);   // removed meanwhile (purge): extract now
-                    textId = c.ExecuteScalar<long>("""
-                        INSERT INTO attachment_texts(sha256, status, error, text, chars, extractor, extracted_utc)
-                        VALUES(@sha, @Status, @Error, @Text, @chars, @v, @now)
-                        ON CONFLICT(sha256) DO UPDATE SET status=excluded.status, error=excluded.error, text=excluded.text,
-                          chars=excluded.chars, extractor=excluded.extractor, extracted_utc=excluded.extracted_utc
-                        RETURNING id
-                        """, new { sha, x.Status, x.Error, x.Text, chars = x.Text.Length, v = AttachmentTextExtractor.Version, now = DateTime.UtcNow }, tx);
-                    fresh++;
-                }
-                else reused++;
-                c.Execute("""
-                    INSERT INTO attachments(email_id, ordinal, file_name, content_type, size, text_id) VALUES(@emailId, @ordinal, @name, @type, @size, @textId)
-                    """, new { emailId, ordinal, name, type, size, textId }, tx);
-                attachments++;
-            }
-            c.Execute("""
-                INSERT INTO attachment_scans(email_id, version, scanned_utc, attachments, error) VALUES(@emailId, @v, @now, @n, @error)
-                ON CONFLICT(email_id) DO UPDATE SET version=excluded.version, scanned_utc=excluded.scanned_utc, attachments=excluded.attachments, error=excluded.error
-                """, new { emailId, v = AttachmentTextExtractor.Version, now = DateTime.UtcNow, n = parts.Count, error }, tx);
-            tx.Commit();
-            emails++;
+            batch.Add(new ScannedEmail(emailId, rel, scanned, error));
+            if (batch.Count >= BatchEmails || batchChars >= BatchChars || batchClock.Elapsed >= BatchTime || i == pending.Count - 1) Flush();
         }
         // Each committed batch adds small FTS segments (29 on a real archive); merge them once at the end of a run.
         if (fresh > 0 && !ct.IsCancellationRequested)
@@ -113,6 +127,61 @@ public sealed class AttachmentService(Repository repo, Workspace workspace)
         if (emails > 0)
             repo.RecordAudit("attachments.extract", "store", "", $"{emails} email(s), {attachments} attachment(s), {fresh} new text(s), {errors} error(s)");
         return new AttachmentRunResult(emails, attachments, fresh, reused, errors, Progress().Pending);
+    }
+
+    private const string FindText = "SELECT id FROM attachment_texts WHERE sha256 = @sha AND extractor = @v";
+
+    /// <summary>
+    /// Writes one batch in one transaction. An email purged since it was read is left out: its text must not come back. An
+    /// email counting on a text that a purge has just removed is returned in <c>Again</c>, to be read once more.
+    /// </summary>
+    private (int Emails, int Attachments, int Fresh, int Reused, int Errors, List<(long Id, string Path)> Again) Save(IReadOnlyList<ScannedEmail> batch)
+    {
+        int emails = 0, attachments = 0, fresh = 0, reused = 0, errors = 0;
+        var again = new List<(long, string)>();
+        using var c = repo.Db.Open();
+        using var tx = c.BeginTransaction(deferred: false);
+        foreach (var email in batch)
+        {
+            if (c.ExecuteScalar<long?>("SELECT purged FROM emails WHERE id = @Id", new { email.Id }, tx) is not 0) continue;
+            var own = email.Parts.Where(p => p.Text is not null).Select(p => p.Sha).ToHashSet(StringComparer.Ordinal);
+            if (email.Parts.Any(p => !own.Contains(p.Sha)
+                                     && c.QuerySingleOrDefault<long?>(FindText, new { sha = p.Sha, v = AttachmentTextExtractor.Version }, tx) is null))
+            {
+                again.Add((email.Id, email.Path));
+                continue;
+            }
+            c.Execute("DELETE FROM attachments WHERE email_id = @Id", new { email.Id }, tx);
+            foreach (var p in email.Parts)
+            {
+                var textId = c.QuerySingleOrDefault<long?>(FindText, new { sha = p.Sha, v = AttachmentTextExtractor.Version }, tx);
+                if (textId is null)
+                {
+                    var x = p.Text!;                             // the first use of a text in the email carries it
+                    textId = c.ExecuteScalar<long>("""
+                        INSERT INTO attachment_texts(sha256, status, error, text, chars, extractor, extracted_utc)
+                        VALUES(@sha, @Status, @Error, @Text, @chars, @v, @now)
+                        ON CONFLICT(sha256) DO UPDATE SET status=excluded.status, error=excluded.error, text=excluded.text,
+                          chars=excluded.chars, extractor=excluded.extractor, extracted_utc=excluded.extracted_utc
+                        RETURNING id
+                        """, new { sha = p.Sha, x.Status, x.Error, x.Text, chars = x.Text.Length, v = AttachmentTextExtractor.Version, now = DateTime.UtcNow }, tx);
+                    fresh++;
+                }
+                else reused++;
+                c.Execute("""
+                    INSERT INTO attachments(email_id, ordinal, file_name, content_type, size, text_id) VALUES(@Id, @Ordinal, @Name, @Type, @Size, @textId)
+                    """, new { email.Id, p.Ordinal, p.Name, p.Type, p.Size, textId }, tx);
+                attachments++;
+            }
+            c.Execute("""
+                INSERT INTO attachment_scans(email_id, version, scanned_utc, attachments, error) VALUES(@Id, @v, @now, @n, @Error)
+                ON CONFLICT(email_id) DO UPDATE SET version=excluded.version, scanned_utc=excluded.scanned_utc, attachments=excluded.attachments, error=excluded.error
+                """, new { email.Id, v = AttachmentTextExtractor.Version, now = DateTime.UtcNow, n = email.Parts.Count, email.Error }, tx);
+            emails++;
+            if (email.Error is not null) errors++;
+        }
+        tx.Commit();
+        return (emails, attachments, fresh, reused, errors, again);
     }
 
     /// <summary>Data is null when the attachment is over the limit (too_large, whatever its type) or of a type no extractor reads.</summary>

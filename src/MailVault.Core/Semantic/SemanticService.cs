@@ -97,12 +97,13 @@ public sealed class SemanticService(Repository repo, IEmbeddingProvider? provide
     // Threads with at least one email not purged.
     private const string Live = "EXISTS (SELECT 1 FROM emails e INDEXED BY ix_emails_stats WHERE e.purged = 0 AND e.thread_id = t.id)";
 
-    // Live threads that are not entirely in the cold tier (every assessed email DELETE).
-    private const string Eligible = Live + $"""
-
-        AND NOT (EXISTS (SELECT 1 FROM assessments x WHERE x.thread_id = t.id)
-                 AND NOT EXISTS (SELECT 1 FROM assessments x WHERE x.thread_id = t.id AND {SqlText.FinalX} = 0))
+    // Threads entirely in the cold tier: every assessed email DELETE.
+    private const string Cold = $"""
+        (EXISTS (SELECT 1 FROM assessments x WHERE x.thread_id = t.id)
+         AND NOT EXISTS (SELECT 1 FROM assessments x WHERE x.thread_id = t.id AND {SqlText.FinalX} = 0))
         """;
+
+    private const string Eligible = Live + " AND NOT " + Cold;
 
     public SemanticProgress Progress()
     {
@@ -112,17 +113,17 @@ public sealed class SemanticService(Repository repo, IEmbeddingProvider? provide
 
     private static SemanticProgress Count(Repository repo, string? model, string? problem)
     {
+        // One pass: each thread gets one state (0 = no live email, 1/2 = cold, 3/4 = eligible; the even ones have a vector).
+        // LIMIT -1 keeps the inner query whole: merged into the outer one, SQLite works the state out again for every total.
+        var vector = model is null ? "0" : "EXISTS (SELECT 1 FROM embeddings m WHERE m.kind = @Kind AND m.ref_id = t.id AND m.model = @model)";
         using var c = repo.Db.Open();
-        var eligible = c.ExecuteScalar<int>($"SELECT COUNT(*) FROM threads t WHERE {Eligible}");
-        var total = c.ExecuteScalar<int>("SELECT COUNT(*) FROM threads");
-        if (model is null) return new SemanticProgress(false, null, problem, eligible, 0, eligible, total);
-        var embedded = c.ExecuteScalar<int>($"SELECT COUNT(*) FROM threads t JOIN embeddings m ON m.kind = @Kind AND m.ref_id = t.id AND m.model = @model WHERE {Eligible}",
-            new { Kind, model });
-        var coldPending = c.ExecuteScalar<int>($"""
-            SELECT COUNT(*) FROM threads t WHERE {Live} AND NOT ({Eligible})
-              AND NOT EXISTS (SELECT 1 FROM embeddings m WHERE m.kind = @Kind AND m.ref_id = t.id AND m.model = @model)
+        var n = c.QuerySingle<(int Total, int Cold, int Waiting, int Embedded)>($"""
+            SELECT COUNT(*), COALESCE(SUM(state = 1), 0), COALESCE(SUM(state = 3), 0), COALESCE(SUM(state = 4), 0) FROM
+              (SELECT CASE WHEN NOT {Live} THEN 0 ELSE CASE WHEN {Cold} THEN 1 ELSE 3 END + {vector} END AS state FROM threads t LIMIT -1)
             """, new { Kind, model });
-        return new SemanticProgress(true, model, null, eligible, embedded, eligible - embedded, total, coldPending);
+        return model is null
+            ? new SemanticProgress(false, null, problem, n.Waiting, 0, n.Waiting, n.Total)
+            : new SemanticProgress(true, model, null, n.Waiting + n.Embedded, n.Embedded, n.Waiting, n.Total, n.Cold);
     }
 
     /// <summary>
@@ -168,12 +169,13 @@ public sealed class SemanticService(Repository repo, IEmbeddingProvider? provide
             embedded += batch.Count;
             batch.Clear();
         }
+        IReadOnlyDictionary<long, string> documents = new Dictionary<long, string>();
         for (int i = 0; i < candidates.Count && (max is null || embedded + batch.Count < max); i++)
         {
             ct.ThrowIfCancellationRequested();
+            if (i % Window == 0) documents = Documents(candidates.Skip(i).Take(Window).Select(x => x.Id).ToList());
             var (id, oldHash) = candidates[i];
-            var text = Document(id);
-            if (text is null) continue;
+            if (!documents.TryGetValue(id, out var text)) continue;
             var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..16];
             if (hash == oldHash) { unchanged++; continue; }
             batch.Add((id, text, hash));
@@ -193,41 +195,64 @@ public sealed class SemanticService(Repository repo, IEmbeddingProvider? provide
     }
 
     /// <summary>The text that represents a thread: what it is about, preferring the AI's reading of it.</summary>
-    internal string? Document(long threadId)
+    internal string? Document(long threadId) => Documents([threadId]).GetValueOrDefault(threadId);
+
+    private sealed class DocumentRow
     {
-        var t = repo.GetThread(threadId);
-        if (t is null) return null;
-        var sb = new StringBuilder();
-        sb.AppendLine(t.Subject);
-        if (t.ClientName is not null || t.ProjectName is not null) sb.AppendLine(string.Join(" · ", new[] { t.ClientName, t.ProjectName }.Where(x => x is not null)));
-        using (var c = repo.Db.Open())
+        public long Id { get; set; }
+        public string Subject { get; set; } = "";
+        public string? ClientName { get; set; }
+        public string? ProjectName { get; set; }
+        public string? ProblemContext { get; set; }
+        public string? ProfessionalExchangeJson { get; set; }
+        public string? Issue { get; set; }
+        public string? Approach { get; set; }
+        public string? Outcome { get; set; }
+        public string? Topics { get; set; }
+    }
+
+    /// <summary>
+    /// The texts of several threads in two queries (a thread that is gone is absent). Any change to a text changes its hash
+    /// and so computes the vector again.
+    /// </summary>
+    internal IReadOnlyDictionary<long, string> Documents(IReadOnlyList<long> threadIds)
+    {
+        using var c = repo.Db.Open();
+        var rows = c.Query<DocumentRow>("""
+            SELECT t.id, t.subject, t.client_name, t.project_name, t.problem_context, t.professional_exchange_json,
+                   i.issue, i.approach, i.outcome, i.topics
+            FROM threads t LEFT JOIN thread_insights i ON i.thread_id = t.id WHERE t.id IN @threadIds
+            """, new { threadIds }).ToList();
+        // The first three emails of the threads the AI has not read. One character more than is used, so a cut text ends the
+        // same way as before and keeps its hash.
+        var unread = rows.Where(t => t.Issue is null && t.ProblemContext is null).Select(t => t.Id).ToList();
+        var bodies = unread.Count == 0 ? null : c.Query<(long ThreadId, string? Body)>("""
+            SELECT thread_id, substr(body_delta, 1, 601) FROM emails WHERE id IN
+              (SELECT id FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY thread_id ORDER BY sent_utc, id) AS n
+                               FROM emails INDEXED BY ix_emails_people WHERE purged=0 AND thread_id IN @unread) WHERE n <= 3)
+            ORDER BY thread_id, sent_utc, id
+            """, new { unread }).ToLookup(x => x.ThreadId, x => x.Body);
+        return rows.ToDictionary(t => t.Id, t =>
         {
-            var ins = c.QuerySingleOrDefault<(string Issue, string? Approach, string? Outcome, string Topics)?>(
-                "SELECT issue, approach, outcome, topics FROM thread_insights WHERE thread_id=@threadId", new { threadId });
-            if (ins is { } i)
+            var sb = new StringBuilder();
+            sb.AppendLine(t.Subject);
+            if (t.ClientName is not null || t.ProjectName is not null) sb.AppendLine(string.Join(" · ", new[] { t.ClientName, t.ProjectName }.Where(x => x is not null)));
+            if (t.Issue is not null)
             {
-                sb.AppendLine(i.Issue);
-                if (i.Approach is not null) sb.AppendLine(i.Approach);
-                if (i.Outcome is not null) sb.AppendLine(i.Outcome);
-                if (i.Topics.Length > 0) sb.AppendLine(i.Topics);
-                return TextNormalizer.Truncate(sb.ToString(), DocumentChars);
+                sb.AppendLine(t.Issue);
+                if (t.Approach is not null) sb.AppendLine(t.Approach);
+                if (t.Outcome is not null) sb.AppendLine(t.Outcome);
+                if (t.Topics is { Length: > 0 }) sb.AppendLine(t.Topics);
             }
-        }
-        if (t.ProblemContext is not null)
-        {
-            sb.AppendLine(t.ProblemContext);
-            foreach (var b in AnalysisValidator.ParseExchange(t.ProfessionalExchangeJson)) sb.AppendLine(b);
+            else if (t.ProblemContext is not null)
+            {
+                sb.AppendLine(t.ProblemContext);
+                foreach (var b in AnalysisValidator.ParseExchange(t.ProfessionalExchangeJson)) sb.AppendLine(b);
+            }
+            else
+                foreach (var body in bodies![t.Id]) sb.AppendLine(TextNormalizer.Truncate(body, 600));
             return TextNormalizer.Truncate(sb.ToString(), DocumentChars);
-        }
-        // one character more than is used, so a cut text ends the same way as before and keeps its hash (no new vector)
-        using (var c = repo.Db.Open())
-            foreach (var body in c.Query<string?>("""
-                         SELECT substr(body_delta, 1, 601) FROM emails WHERE id IN
-                           (SELECT id FROM emails INDEXED BY ix_emails_people WHERE purged=0 AND thread_id=@threadId ORDER BY sent_utc, id LIMIT 3)
-                         ORDER BY sent_utc, id
-                         """, new { threadId }))
-                sb.AppendLine(TextNormalizer.Truncate(body, 600));
-        return TextNormalizer.Truncate(sb.ToString(), DocumentChars);
+        });
     }
 
     /// <summary>Threads closest in meaning to <paramref name="question"/> (best first).</summary>

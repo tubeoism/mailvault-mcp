@@ -178,6 +178,77 @@ public class AttachmentTests
         Assert.Throws<ArgumentException>(() => env.Svc.GetText(env.Id("Hợp đồng dịch vụ và báo giá"), 9));
     }
 
+    /// <summary>Emails in the seed, each with one .txt attachment holding <paramref name="text"/>(i).</summary>
+    private static void AddEmails(Env env, int count, Func<int, string> text)
+    {
+        using var c = env.Ws.Repo.Db.Open();
+        for (var i = 0; i < count; i++)
+        {
+            var rel = $"store/batch{i}.eml";
+            Directory.CreateDirectory(Path.GetDirectoryName(env.Ws.Workspace.Resolve(rel))!);
+            WriteEml(env.Ws.Workspace.Resolve(rel), ("ghi-chu.txt", "text/plain", System.Text.Encoding.UTF8.GetBytes(text(i))));
+            c.Execute("""
+                INSERT INTO emails(content_hash, subject, normalized_subject, to_list, cc_list, bcc_list, folder_path, body_text, body_delta, sent_utc, attachment_count, eml_path)
+                VALUES('batch' || @i, 'Batch ' || @i, 'batch', '', '', '', '', '', '', '2024-01-01 00:00:00', 1, @rel)
+                """, new { i, rel });
+        }
+    }
+
+    [Fact]
+    public async Task Batches_keep_every_email_share_texts_and_record_unreadable_ones()
+    {
+        using var env = await SeedAsync();
+        var n = AttachmentService.BatchEmails * 2 + 3;
+        AddEmails(env, n, i => "Noi dung " + i / 2);                                       // every text is used twice, also inside one batch
+        File.Delete(env.EmlPath(env.Id("Batch 7")));
+        var r = env.Svc.Run();
+        Assert.Equal((n + 2, 0, 1), (r.Emails, r.Remaining, r.Errors));
+        Assert.Equal(6 + n - 1, r.Attachments);
+        Assert.Equal(5 + (n + 1) / 2, r.NewTexts);
+        Assert.Equal(r.Attachments, r.NewTexts + r.ReusedTexts);
+        Assert.Equal("Noi dung 13", env.Svc.GetText(env.Id("Batch 26"), 0).Text.Trim());
+        Assert.NotNull(env.Scalar<string>("SELECT error FROM attachment_scans WHERE email_id=@id", new { id = env.Id("Batch 7") }));
+    }
+
+    private sealed class OnReport(Action<PipelineProgress> report) : IProgress<PipelineProgress>
+    {
+        public void Report(PipelineProgress value) => report(value);
+    }
+
+    [Fact]
+    public async Task Cancelling_keeps_what_was_read_and_the_next_run_goes_on()
+    {
+        using var env = await SeedAsync();
+        AddEmails(env, 60, i => "Noi dung " + i);
+        using var cts = new CancellationTokenSource();
+        Assert.ThrowsAny<OperationCanceledException>(() => env.Svc.Run(progress: new OnReport(p => { if (p.Done >= 25) cts.Cancel(); }), ct: cts.Token));
+        var done = env.Svc.Progress().Scanned;
+        Assert.InRange(done, 26, 61);                                                      // the full batch and the email read after it
+        Assert.Equal(62 - done, env.Svc.Run().Emails);
+        Assert.Equal(0, env.Svc.Progress().Pending);
+    }
+
+    [Fact]
+    public async Task An_email_purged_while_its_batch_is_read_gets_no_text_and_one_sharing_its_text_is_read_again()
+    {
+        using var env = await SeedAsync();
+        AddEmails(env, 27, i => i is 0 or 1 ? "Chung mot tep" : "Noi dung " + i);
+        long a = env.Id("Batch 0"), b = env.Id("Batch 1");
+        using (var c = env.Ws.Repo.Db.Open())                                             // a first, then b, then the rest
+            c.Execute("UPDATE emails SET sent_utc = CASE id WHEN @a THEN '2030-01-02 00:00:00' ELSE '2030-01-01 00:00:00' END WHERE id IN (@a, @b)", new { a, b });
+        // The first batch is being read when the purge happens: the reader has the text of a, and b only refers to it.
+        var purged = false;
+        var r = new AttachmentService(env.Ws.Repo, env.Ws.Workspace)
+        {
+            Reading = id => { if (id != b || purged) return; purged = true; env.Ws.Repo.MarkPurged([a]); },
+        }.Run();
+        Assert.True(purged);
+        Assert.Equal((28, 0), (r.Emails, r.Remaining));
+        Assert.Empty(env.Svc.ForEmail(a));
+        Assert.Equal("Chung mot tep", env.Svc.GetText(b, 0).Text.Trim());
+        Assert.Equal(0, env.Scalar<int>("SELECT COUNT(*) FROM attachment_scans WHERE email_id=@a", new { a }));
+    }
+
     [Fact]
     public async Task Large_files_are_recorded_not_read_and_purge_drops_unshared_text()
     {
