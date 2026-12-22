@@ -148,6 +148,49 @@ public class StatisticsIndexTests
         Assert.DoesNotContain(plan, p => p is "SCAN emails" or "SCAN e");
     }
 
+    // Insight progress is counted by the overview, the setup status and every claim (v21).
+    [Theory]
+    [InlineData(MailVault.Core.Knowledge.InsightService.Eligible)]
+    [InlineData(MailVault.Core.Knowledge.InsightService.NeedsInsight)]
+    public void Insight_progress_reads_only_covering_indexes(string condition)
+    {
+        using var ws = new TempWorkspace();
+        var plan = Plan(ws, $"SELECT COUNT(*), SUM(t.insight_status = 1 AND t.insight_lease_until > @now) FROM {MailVault.Core.Knowledge.InsightService.ThreadsFast} WHERE {condition}",
+            new { version = "1", now = T });
+        var reads = plan.Where(p => p.StartsWith("SEARCH ", StringComparison.Ordinal) || p.StartsWith("SCAN ", StringComparison.Ordinal)).ToList();
+        Assert.True(reads.Count >= 2);
+        Assert.All(reads, p => Assert.Contains("COVERING INDEX", p, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_pooled_connection_keeps_its_settings_and_follows_the_wait_limit()
+    {
+        using var ws = new TempWorkspace();
+        for (var i = 0; i < 3; i++)
+        {
+            using var c = ws.Repo.Db.Open();
+            Assert.Equal(1, c.ExecuteScalar<int>("PRAGMA foreign_keys"));
+            Assert.Equal("wal", c.ExecuteScalar<string>("PRAGMA journal_mode"));
+            Assert.True(c.ExecuteScalar<long>("PRAGMA journal_size_limit") > 0);
+            Assert.Equal(2, c.ExecuteScalar<int>("PRAGMA temp_store"));
+        }
+        int normal;
+        using (var c = ws.Repo.Db.Open()) normal = c.ExecuteScalar<int>("PRAGMA busy_timeout");
+        using (SqliteBusy.Limit(TimeSpan.FromMilliseconds(1200)))
+        using (var c = ws.Repo.Db.Open()) Assert.True(c.ExecuteScalar<int>("PRAGMA busy_timeout") <= 1200);
+        using (var c = ws.Repo.Db.Open()) Assert.Equal(normal, c.ExecuteScalar<int>("PRAGMA busy_timeout"));
+    }
+
+    [Fact]
+    public void Time_spent_waiting_on_purpose_is_not_reported_as_slow()
+    {
+        using var scope = Perf.Measure("perftest-wait");
+        Thread.Sleep(30);
+        Assert.Same(scope, Perf.Active);
+        scope.Exclude(TimeSpan.FromMinutes(1));
+        Assert.True(scope.Elapsed < TimeSpan.Zero);
+    }
+
     [Fact]
     public void Progress_queries_never_scan_whole_rows_of_large_tables()
     {

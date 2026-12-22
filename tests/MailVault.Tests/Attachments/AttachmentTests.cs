@@ -188,6 +188,13 @@ public class AttachmentTests
         env.Svc.Run();
         Assert.Equal("too_large", Assert.Single(env.Svc.ForEmail(big)).Status);
 
+        // over the limit is reported before "no extractor for this type", whose bytes are never kept
+        var parts = Path.Combine(env.Ws.Root, "parts.eml");
+        WriteEml(parts, ("Anh.zip", "application/zip", new byte[1_200_000]), ("Nho.zip", "application/zip", new byte[10]), ("a.txt", "text/plain", new byte[10]));
+        var read = AttachmentService.ReadAttachments(parts, 1024 * 1024);
+        Assert.Equal([false, false, true], read.Select(a => a.Data is not null));
+        Assert.Equal(["too_large", "unsupported"], read.Take(2).Select(a => AttachmentService.Extract(a.Name, a.Size, a.Data, 1024 * 1024).Status));
+
         var before = env.Scalar<int>("SELECT COUNT(*) FROM attachment_texts");
         env.Ws.Repo.MarkPurged([big]);
         Assert.Empty(env.Svc.ForEmail(big));

@@ -40,6 +40,9 @@ public static class Perf
 
     public static PerfScope Measure(string name) => new(name);
 
+    /// <summary>The innermost scope of the current flow, if any.</summary>
+    public static PerfScope? Active => Current.Value;
+
     /// <summary>Writes a line regardless of the threshold (e.g. a UI stall measured by the monitor).</summary>
     public static void Write(string message)
     {
@@ -71,6 +74,7 @@ public static class Perf
         private readonly PerfScope? _uiParent;
         private readonly bool _ui;
         private string? _note;
+        private TimeSpan _waited;
         private bool _disposed;
 
         internal PerfScope(string name)
@@ -88,7 +92,10 @@ public static class Perf
 
         public string Name { get; }
         public string Path => _parent is null ? Name : _parent.Path + " > " + Name;
-        public TimeSpan Elapsed => Stopwatch.GetElapsedTime(_start);
+        public TimeSpan Elapsed => Stopwatch.GetElapsedTime(_start) - _waited;
+
+        /// <summary>Leaves out time spent waiting on purpose (get_job waitSeconds): it is not slowness.</summary>
+        public void Exclude(TimeSpan waited) => _waited += waited;
 
         /// <summary>Extra detail written with the line when the scope turns out slow (e.g. retry count).</summary>
         public void Note(string note) => _note = _note is null ? note : _note + "; " + note;

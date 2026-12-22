@@ -59,14 +59,23 @@ public sealed class StateDatabase
             // Microsoft.Data.Sqlite also retries a busy statement until the command timeout: cap that too.
             c.DefaultTimeout = Math.Max(1, (int)Math.Ceiling(limit.TotalSeconds));
         }
+        c.Execute($"PRAGMA busy_timeout={busy};");
+        // The rest is set once per physical connection: a pooled one keeps it, and a tool call opens dozens. Keyed by the
+        // native handle, so a connection the pool replaces is set up again.
+        // foreign_keys, journal_size_limit, cache_size and temp_store belong to the connection, not to the database file.
         // journal_size_limit: after a checkpoint SQLite truncates the -wal file to at most 64 MB instead of keeping it at
         // its high-water mark (a one-off bulk update otherwise left a ~1 GB WAL that every later open had to scan).
         // cache_size: the 2 MB default made every statistics query re-read the same index pages from disk.
+        if (c.Handle is { } handle && Prepared.TryGetValue(handle, out _)) return c;
         c.Execute(_readOnly
-            ? $"PRAGMA busy_timeout={busy}; PRAGMA cache_size=-{CacheKiB}; PRAGMA temp_store=MEMORY;"
-            : $"PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout={busy}; PRAGMA journal_size_limit=67108864; PRAGMA cache_size=-{CacheKiB}; PRAGMA temp_store=MEMORY;");
+            ? $"PRAGMA cache_size=-{CacheKiB}; PRAGMA temp_store=MEMORY;"
+            : $"PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON; PRAGMA journal_size_limit=67108864; PRAGMA cache_size=-{CacheKiB}; PRAGMA temp_store=MEMORY;");
+        if (c.Handle is { } ready) Prepared.AddOrUpdate(ready, true);
         return c;
     }
+
+    // Weak keys: a closed connection's entry goes away with its handle.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, object> Prepared = new();
 
     public void Migrate() => Migrate(Migrations.Length);
 
@@ -781,6 +790,21 @@ public sealed class StateDatabase
         UPDATE threads SET analysis_status = CASE WHEN problem_context IS NOT NULL THEN 5 ELSE 0 END, analysis_error = NULL
           WHERE analysis_status = 3;
         UPDATE threads SET insight_status = 0 WHERE insight_status = 3;
+        """,
+        // v21: insight progress (overview, setup status, every claim) read each analysed thread's row and each insight's row
+        // to learn a status, a version and a date that come after the long texts: covering indexes hold just those. A thread
+        // handed back by release_insights waits like one handed back by release_threads (v19). The attachment index is
+        // rewritten only when the text changes (as for emails, threads and insights).
+        """
+        CREATE INDEX ix_threads_insight ON threads(analysis_status, analyzed_utc, insight_status, insight_lease_until);
+        CREATE INDEX ix_insights_version ON thread_insights(thread_id, version, insight_utc);
+        ALTER TABLE threads ADD COLUMN insight_deferred_until_utc TEXT;
+        ALTER TABLE threads ADD COLUMN insight_releases INTEGER NOT NULL DEFAULT 0;
+        DROP TRIGGER attachment_fts_au;
+        CREATE TRIGGER attachment_fts_au AFTER UPDATE OF text ON attachment_texts WHEN old.text IS NOT new.text BEGIN
+            INSERT INTO attachment_fts(attachment_fts, rowid, text) VALUES ('delete', old.id, old.text);
+            INSERT INTO attachment_fts(rowid, text) VALUES (new.id, new.text);
+        END;
         """,
     ];
 }

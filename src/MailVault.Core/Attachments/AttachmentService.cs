@@ -67,12 +67,12 @@ public sealed class AttachmentService(Repository repo, Workspace workspace)
             // Text extraction (PDF/Office parsing) runs before the write transaction, so the database write lock is held
             // only for the inserts and other sessions (the desktop app, the AI assistant) are not kept waiting.
             const string FindText = "SELECT id FROM attachment_texts WHERE sha256 = @sha AND extractor = @v";
-            var prepared = new List<(int Ordinal, string Name, string? Type, long Size, string Sha, ExtractedText? Text, byte[]? Data)>();
+            var prepared = new List<(int Ordinal, string Name, string? Type, long Size, string Sha, ExtractedText? Text, ReadOnlyMemory<byte>? Data)>();
             using (var rc = repo.Db.Open())
                 foreach (var a in parts)
                 {
                     var known = rc.QuerySingleOrDefault<long?>(FindText, new { sha = a.Sha, v = AttachmentTextExtractor.Version });
-                    prepared.Add((a.Ordinal, a.Name, a.Type, a.Size, a.Sha, known is null ? Extract(a.Name, a.Data) : null, a.Data));
+                    prepared.Add((a.Ordinal, a.Name, a.Type, a.Size, a.Sha, known is null ? Extract(a.Name, a.Size, a.Data, maxBytes) : null, a.Data));
                 }
             using var c = repo.Db.Open();
             using var tx = c.BeginTransaction();
@@ -82,7 +82,7 @@ public sealed class AttachmentService(Repository repo, Workspace workspace)
                 var textId = c.QuerySingleOrDefault<long?>(FindText, new { sha, v = AttachmentTextExtractor.Version }, tx);
                 if (textId is null)
                 {
-                    var x = extracted ?? Extract(name, data);   // removed meanwhile (purge): extract now
+                    var x = extracted ?? Extract(name, size, data, maxBytes);   // removed meanwhile (purge): extract now
                     textId = c.ExecuteScalar<long>("""
                         INSERT INTO attachment_texts(sha256, status, error, text, chars, extractor, extracted_utc)
                         VALUES(@sha, @Status, @Error, @Text, @chars, @v, @now)
@@ -115,19 +115,19 @@ public sealed class AttachmentService(Repository repo, Workspace workspace)
         return new AttachmentRunResult(emails, attachments, fresh, reused, errors, Progress().Pending);
     }
 
-    /// <summary>Data is null when the attachment is larger than the extraction limit (status too_large, never held in memory).</summary>
-    private static ExtractedText Extract(string name, byte[]? data) =>
-        data is null ? new ExtractedText("too_large", "")
-        : AttachmentTextExtractor.IsSupported(name) ? AttachmentTextExtractor.Extract(name, data)
+    /// <summary>Data is null when the attachment is over the limit (too_large, whatever its type) or of a type no extractor reads.</summary>
+    internal static ExtractedText Extract(string name, long size, ReadOnlyMemory<byte>? data, long maxBytes) =>
+        size > maxBytes ? new ExtractedText("too_large", "")
+        : data is { } bytes && AttachmentTextExtractor.IsSupported(name) ? AttachmentTextExtractor.Extract(name, bytes)
         : new ExtractedText("unsupported", "");
 
-    /// <summary>An attachment of a stored .eml: its decoded size and SHA-256, and its bytes only when within the limit.</summary>
-    internal sealed record StoredAttachment(int Ordinal, string Name, string? Type, long Size, string Sha, byte[]? Data);
+    /// <summary>An attachment of a stored .eml: its decoded size and SHA-256, and its bytes only when within the limit and of a type whose text is read.</summary>
+    internal sealed record StoredAttachment(int Ordinal, string Name, string? Type, long Size, string Sha, ReadOnlyMemory<byte>? Data);
 
     /// <summary>
     /// The attachments of a stored .eml in order: files (not inline images of the body) and attached emails. The message is
     /// parsed with persistent (file-backed) content and every part is decoded through a hashing stream that keeps the bytes
-    /// only up to <paramref name="maxBytes"/>, so a 1 GB attachment costs a hash, not gigabytes of memory.
+    /// only up to <paramref name="maxBytes"/> (none for a type without an extractor: pictures, archives), so a 1 GB attachment costs a hash, not gigabytes of memory.
     /// </summary>
     internal static List<StoredAttachment> ReadAttachments(string emlPath, long maxBytes)
     {
@@ -150,7 +150,7 @@ public sealed class AttachmentService(Repository repo, Workspace workspace)
                 }
                 case MimePart p when p.FileName is { Length: > 0 } && (p.IsAttachment || !p.ContentType.MediaType.Equals("image", StringComparison.OrdinalIgnoreCase)):
                 {
-                    using var capture = new BoundedCapture(maxBytes);
+                    using var capture = new BoundedCapture(maxBytes, keep: AttachmentTextExtractor.IsSupported(p.FileName));
                     p.Content?.DecodeTo(capture);
                     list.Add(new StoredAttachment(ordinal++, p.FileName, p.ContentType.MimeType, capture.Length, capture.Sha256(), capture.Bytes()));
                     break;

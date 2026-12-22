@@ -112,6 +112,14 @@ public sealed class Repository
         return c.ExecuteScalar<string?>("SELECT value FROM settings WHERE key=@key", new { key });
     }
 
+    /// <summary>Several settings in one read; a key without a value is absent.</summary>
+    public IReadOnlyDictionary<string, string> GetSettings(IReadOnlyCollection<string> keys)
+    {
+        using var c = Db.Open();
+        return c.Query<(string Key, string? Value)>("SELECT key, value FROM settings WHERE key IN @keys", new { keys })
+            .Where(x => x.Value is not null).ToDictionary(x => x.Key, x => x.Value!);
+    }
+
     public void SetSetting(string key, string? value)
     {
         using var c = Db.Open();
@@ -785,6 +793,48 @@ public sealed class Repository
         finally { if (conn is null) c.Dispose(); }
     }
 
+    /// <summary>
+    /// The emails of a thread with what a prompt shows. The full text (with every quoted message, most of the table) is read
+    /// for the first email only, and only when its own text is short: the one case a prompt needs it
+    /// (<see cref="Analysis.AnalysisPrompt.BodyFor"/>). BodyText is empty otherwise.
+    /// </summary>
+    public IReadOnlyList<EmailRecord> GetThreadEmailsForPrompt(long threadId, IDbConnection c)
+    {
+        var emails = c.Query<EmailRecord>("""
+            SELECT id, thread_id, sent_utc, sender_name, sender_address, to_list, cc_list, subject, attachment_names, body_delta
+            FROM emails WHERE thread_id=@threadId AND purged=0 ORDER BY sent_utc, id
+            """, new { threadId }).ToList();
+        if (emails.Count > 0 && (emails[0].BodyDelta ?? "").Length < Analysis.AnalysisPrompt.ShortBodyChars)
+            emails[0].BodyText = c.ExecuteScalar<string?>("SELECT body_text FROM emails WHERE id=@Id", new { emails[0].Id }) ?? "";
+        return emails;
+    }
+
+    /// <summary>
+    /// The participants of a whole thread, but only the emails of one page (bodies cut to <paramref name="bodyChars"/> + 1
+    /// characters, so the caller sees whether there is more), in thread order: reading page 1 of a thread of 900 emails
+    /// must not read 900 bodies.
+    /// </summary>
+    public (IReadOnlyList<string> Participants, IReadOnlyList<EmailWithAssessment> Page) GetThreadPage(long threadId, int offset, int limit, int bodyChars)
+    {
+        using var perfScope = Diagnostics.Perf.Measure("Repository.GetThreadPage");
+        using var c = Db.Open();
+        var all = c.Query<EmailRecord>("""
+            SELECT id, sender_address, to_list, cc_list, bcc_list FROM emails INDEXED BY ix_emails_people
+            WHERE purged=0 AND thread_id=@threadId ORDER BY sent_utc, id
+            """, new { threadId }).ToList();
+        var participants = all.SelectMany(e => e.ParticipantAddresses()).Select(a => a.ToLowerInvariant())
+            .Distinct().Order(StringComparer.Ordinal).ToList();
+        var ids = all.Skip(offset).Take(limit).Select(e => e.Id).ToList();
+        if (ids.Count == 0) return (participants, []);
+        var emails = c.Query<EmailRecord>("""
+            SELECT id, thread_id, sent_utc, sender_name, sender_address, to_list, cc_list, subject, attachment_names,
+                   substr(body_delta, 1, @chars) AS body_delta
+            FROM emails WHERE id IN @ids
+            """, new { ids, chars = bodyChars + 1 }).ToDictionary(e => e.Id);
+        var assess = c.Query<EmailAssessment>("SELECT * FROM assessments WHERE email_id IN @ids", new { ids }).ToDictionary(a => a.EmailId);
+        return (participants, ids.Where(emails.ContainsKey).Select(id => new EmailWithAssessment(emails[id], assess.GetValueOrDefault(id))).ToList());
+    }
+
     /// <summary>True when at least one email of the thread is decided KEEP (manual > rule > AI).</summary>
     public bool ThreadHasKeep(long threadId)
     {
@@ -1056,6 +1106,10 @@ public sealed class Repository
     /// <summary>First wait of a thread an agent hands back; it doubles with each further release (up to a day).</summary>
     public static readonly TimeSpan DeferBase = TimeSpan.FromHours(2);
 
+    /// <summary>How long a thread handed back after <paramref name="releases"/> earlier releases waits (scoring and insights).</summary>
+    internal static TimeSpan DeferWait(int releases) =>
+        TimeSpan.FromTicks(Math.Min(TimeSpan.FromHours(24).Ticks, DeferBase.Ticks << Math.Clamp(releases, 0, 4)));
+
     /// <summary>
     /// Returns threads an agent could not finish to the queue and lets them wait (2 h, 4 h, … up to 24 h) before a claim offers
     /// them ahead of other threads again, so the next claim does not get the same thread straight back. Returns how many.
@@ -1071,7 +1125,7 @@ public sealed class Repository
         {
             var releases = c.ExecuteScalar<int?>("SELECT claim_releases FROM threads WHERE id=@id AND analysis_status=1", new { id }, tx);
             if (releases is null) continue;
-            var wait = TimeSpan.FromTicks(Math.Min(TimeSpan.FromHours(24).Ticks, DeferBase.Ticks << Math.Min(releases.Value, 4)));
+            var wait = DeferWait(releases.Value);
             n += c.Execute($"""
                 UPDATE threads SET analysis_status={IdleStatusSql}, lease_until_utc=NULL, lease_owner=NULL,
                   claim_releases=claim_releases+1, claim_deferred_until_utc=@until WHERE id=@id
@@ -1314,30 +1368,38 @@ public sealed class Repository
         GetPendingVolume(new Analysis.ClaimFilter(group));
 
     /// <inheritdoc cref="GetPendingVolume(ThreadGroup?)"/>
-    public (long Threads, long Emails, long Chars) GetPendingVolume(Analysis.ClaimFilter filter)
+    public (long Threads, long Emails, long Chars) GetPendingVolume(Analysis.ClaimFilter filter) =>
+        GetPendingVolumeByGroup(filter).Values.Aggregate((Threads: 0L, Emails: 0L, Chars: 0L),
+            (s, g) => (s.Threads + g.Threads, s.Emails + g.Emails, s.Chars + g.Chars));
+
+    /// <summary><see cref="GetPendingVolume(ThreadGroup?)"/> of each group in one pass (a group with nothing left is absent).</summary>
+    public IReadOnlyDictionary<ThreadGroup, (long Threads, long Emails, long Chars)> GetPendingVolumeByGroup(Analysis.ClaimFilter filter)
     {
         using var perfScope = Diagnostics.Perf.Measure("Repository.GetPendingVolume");
         using var c = Db.Open();
         var (where, p) = ClaimFilterSql(filter);
         // retention_score 0 = decided by a rule (score is in the covering index, source is not)
-        using var r = c.ExecuteReader($"""
-            SELECT COUNT(DISTINCT t.id),
+        var volume = c.Query<(int Group, long Threads, long Emails, long Chars)>($"""
+            SELECT t."group", COUNT(DISTINCT t.id),
                    COALESCE(SUM(CASE WHEN (t.problem_context IS NULL AND COALESCE(a.retention_score,1)<>0) OR a.email_id IS NULL THEN 1 ELSE 0 END),0),
                    COALESCE(SUM(CASE WHEN (t.problem_context IS NULL AND COALESCE(a.retention_score,1)<>0) OR a.email_id IS NULL THEN e.text_len + 80 ELSE 0 END),0)
             FROM threads t JOIN emails e ON e.thread_id=t.id AND e.purged=0
-            LEFT JOIN assessments a ON a.email_id=e.id
+            LEFT JOIN assessments a INDEXED BY ix_assess_search_cols ON a.email_id=e.id
             WHERE t.analysis_status IN (0,1,3,5) AND t."group"<>0 {where}
-            """, p);
-        r.Read();
-        var (threads, emails, chars) = (r.GetInt64(0), r.GetInt64(1), r.GetInt64(2));
-        r.Close();
+            GROUP BY t."group"
+            """, p).ToDictionary(x => (ThreadGroup)x.Group, x => (x.Threads, x.Emails, x.Chars));
         // Emails scored again although their thread keeps its summary (RetentionRules.Apply): not visible in the index above.
-        var again = c.QuerySingle<(long Emails, long Chars)>($"""
-            SELECT COUNT(*), COALESCE(SUM(e.text_len + 80),0)
+        foreach (var (g, emails, chars) in c.Query<(int Group, long Emails, long Chars)>($"""
+            SELECT t."group", COUNT(*), COALESCE(SUM(e.text_len + 80),0)
             FROM threads t JOIN assessments a ON a.thread_id=t.id JOIN emails e ON e.id=a.email_id
             WHERE t.analysis_status=5 AND t.problem_context IS NOT NULL AND t."group"<>0 AND e.purged=0 AND a.source='stale' {where}
-            """, p);
-        return (threads, emails + again.Emails, chars + again.Chars);
+            GROUP BY t."group"
+            """, p))
+        {
+            var v = volume.GetValueOrDefault((ThreadGroup)g);
+            volume[(ThreadGroup)g] = (v.Threads, v.Emails + emails, v.Chars + chars);
+        }
+        return volume;
     }
 
     /// <summary>Emails decided by an "always delete" retention rule without being sent to the AI.</summary>

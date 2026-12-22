@@ -4,18 +4,18 @@ namespace MailVault.Core.Attachments;
 
 /// <summary>
 /// Write-only stream that hashes (SHA-256) and counts everything written to it, but keeps the bytes only while the total
-/// stays within a limit. Lets an attachment of any size be fingerprinted with bounded memory.
+/// stays within a limit (and only when <paramref name="keep"/> is set). Lets an attachment of any size be fingerprinted with bounded memory.
 /// </summary>
-internal sealed class BoundedCapture(long maxBytes) : Stream
+internal sealed class BoundedCapture(long maxBytes, bool keep = true) : Stream
 {
     private readonly IncrementalHash _hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-    private MemoryStream? _buffer = new();
+    private MemoryStream? _buffer = keep ? new() : null;
     private long _length;
 
     public override long Length => _length;
 
-    /// <summary>The bytes written, or null when they exceeded the limit.</summary>
-    public byte[]? Bytes() => _buffer?.ToArray();
+    /// <summary>The bytes written (a view of the internal buffer, no copy), or null when they exceeded the limit or are not kept.</summary>
+    public ReadOnlyMemory<byte>? Bytes() => _buffer is null ? (ReadOnlyMemory<byte>?)null : _buffer.GetBuffer().AsMemory(0, (int)_buffer.Length);
 
     public string Sha256() => Convert.ToHexStringLower(_hash.GetCurrentHash());
 

@@ -43,7 +43,9 @@ public static partial class AttachmentTextExtractor
 
     public static bool IsSupported(string fileName) => Supported.Contains(Path.GetExtension(fileName ?? "").ToLowerInvariant());
 
-    public static ExtractedText Extract(string fileName, byte[] data)
+    public static ExtractedText Extract(string fileName, byte[] data) => Extract(fileName, data.AsMemory());
+
+    public static ExtractedText Extract(string fileName, ReadOnlyMemory<byte> data)
     {
         var ext = Path.GetExtension(fileName ?? "").ToLowerInvariant();
         try
@@ -54,8 +56,8 @@ public static partial class AttachmentTextExtractor
                 ".docx" or ".docm" => Docx(data),
                 ".xlsx" or ".xlsm" => Xlsx(data),
                 ".pptx" => Pptx(data),
-                ".txt" or ".csv" or ".md" or ".log" or ".json" or ".xml" => ExtractedText.Of(Decode(data)),
-                ".htm" or ".html" => ExtractedText.Of(HtmlToText(Decode(data))),
+                ".txt" or ".csv" or ".md" or ".log" or ".json" or ".xml" => ExtractedText.Of(Decode(data.Span)),
+                ".htm" or ".html" => ExtractedText.Of(HtmlToText(Decode(data.Span))),
                 ".eml" => Eml(data),
                 _ => new ExtractedText("unsupported", ""),
             };
@@ -66,7 +68,12 @@ public static partial class AttachmentTextExtractor
         }
     }
 
-    private static ExtractedText Pdf(byte[] data)
+    /// <summary>A read-only stream over the same bytes, without copying them.</summary>
+    private static MemoryStream Stream(ReadOnlyMemory<byte> data) =>
+        System.Runtime.InteropServices.MemoryMarshal.TryGetArray(data, out var a) && a.Array is not null
+            ? new MemoryStream(a.Array, a.Offset, a.Count, writable: false) : new MemoryStream(data.ToArray(), writable: false);
+
+    private static ExtractedText Pdf(ReadOnlyMemory<byte> data)
     {
         using var doc = PdfDocument.Open(data);
         var sb = new StringBuilder();
@@ -81,9 +88,9 @@ public static partial class AttachmentTextExtractor
         return ExtractedText.Of(sb.ToString());
     }
 
-    private static ExtractedText Docx(byte[] data)
+    private static ExtractedText Docx(ReadOnlyMemory<byte> data)
     {
-        using var ms = new MemoryStream(data, writable: false);
+        using var ms = Stream(data);
         using var doc = WordprocessingDocument.Open(ms, false, OfficeLimits);
         var sb = new StringBuilder();
         var body = doc.MainDocumentPart?.Document?.Body;
@@ -96,9 +103,9 @@ public static partial class AttachmentTextExtractor
         return ExtractedText.Of(sb.ToString());
     }
 
-    private static ExtractedText Xlsx(byte[] data)
+    private static ExtractedText Xlsx(ReadOnlyMemory<byte> data)
     {
-        using var ms = new MemoryStream(data, writable: false);
+        using var ms = Stream(data);
         using var doc = SpreadsheetDocument.Open(ms, false, OfficeLimits);
         var wb = doc.WorkbookPart;
         if (wb?.Workbook?.Sheets is null) return new ExtractedText("empty", "");
@@ -127,9 +134,9 @@ public static partial class AttachmentTextExtractor
         return ExtractedText.Of(sb.ToString());
     }
 
-    private static ExtractedText Pptx(byte[] data)
+    private static ExtractedText Pptx(ReadOnlyMemory<byte> data)
     {
-        using var ms = new MemoryStream(data, writable: false);
+        using var ms = Stream(data);
         using var doc = PresentationDocument.Open(ms, false, OfficeLimits);
         var sb = new StringBuilder();
         var n = 0;
@@ -142,18 +149,18 @@ public static partial class AttachmentTextExtractor
         return ExtractedText.Of(sb.ToString());
     }
 
-    private static ExtractedText Eml(byte[] data)
+    private static ExtractedText Eml(ReadOnlyMemory<byte> data)
     {
-        using var ms = new MemoryStream(data, writable: false);
+        using var ms = Stream(data);
         var m = MimeKit.MimeMessage.Load(ms);
         return ExtractedText.Of($"{m.Subject}\n{m.From}\n{m.Date:yyyy-MM-dd}\n\n" + (m.TextBody ?? HtmlToText(m.HtmlBody ?? "")));
     }
 
     /// <summary>UTF-8 (with or without BOM) or UTF-16 with BOM; otherwise Windows-1252/Latin-1.</summary>
-    internal static string Decode(byte[] data)
+    internal static string Decode(ReadOnlySpan<byte> data)
     {
         if (data.Length >= 2 && (data[0] == 0xFF && data[1] == 0xFE || data[0] == 0xFE && data[1] == 0xFF))
-            return (data[0] == 0xFF ? Encoding.Unicode : Encoding.BigEndianUnicode).GetString(data, 2, data.Length - 2);
+            return (data[0] == 0xFF ? Encoding.Unicode : Encoding.BigEndianUnicode).GetString(data[2..]);
         try { return new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(data).TrimStart('﻿'); }
         catch (DecoderFallbackException) { return Encoding.Latin1.GetString(data); }
     }

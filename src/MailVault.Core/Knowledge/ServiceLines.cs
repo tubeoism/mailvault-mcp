@@ -94,8 +94,8 @@ public sealed class ServiceLineService(Repository repo)
             foreach (var f in Split(s.FolderKeywords))
                 total += c.Execute("""
                     INSERT OR IGNORE INTO thread_service_lines(thread_id, service_line, source)
-                    SELECT DISTINCT thread_id, @name, 'rule' FROM emails WHERE purged = 0 AND thread_id IS NOT NULL AND folder_path LIKE @f
-                    """, new { name = s.Name, f = "%" + f + "%" }, tx);
+                    SELECT DISTINCT thread_id, @name, 'rule' FROM emails WHERE purged = 0 AND thread_id IS NOT NULL AND folder_path LIKE @f ESCAPE '!'
+                    """, new { name = s.Name, f = Data.SqlText.Contains(f) }, tx);
         }
         tx.Commit();
         return total;

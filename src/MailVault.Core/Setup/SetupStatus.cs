@@ -15,7 +15,13 @@ public enum SetupStepState { Pending, Done, Attention, Skipped }
 public sealed record SetupStep(string Id, string Title, SetupStepState State, string Detail, bool Required, bool CanAcknowledge,
     string Skill, IReadOnlyList<string> Tools);
 
-public sealed record SetupStatusReport(int Done, int Total, bool Complete, SetupStep? Next, IReadOnlyList<SetupStep> Steps);
+public sealed record SetupStatusReport(int Done, int Total, bool Complete, SetupStep? Next, IReadOnlyList<SetupStep> Steps)
+{
+    /// <summary>The queue counts the steps were worked out from, for a caller that shows them too (they are slow to count).</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public SetupQueues Queues { get; init; } = null!;
+}
+
+public sealed record SetupQueues(Knowledge.InsightProgress Insights, Attachments.AttachmentProgress Attachments, MailVault.Core.Semantic.SemanticProgress Semantic);
 
 /// <summary>
 /// Works out how far the workspace is set up. Most steps are read from the data itself (sources scanned, rules present,
@@ -48,7 +54,8 @@ public static class SetupStatus
         int openIssues;
         using (var c = repo.Db.Open())
             openIssues = c.ExecuteScalar<int>("SELECT COUNT(*) FROM ingest_issues WHERE resolved_utc IS NULL");
-        string? Ack(string step) => repo.GetSetting(AckKey(step))?.Split('|')[0];
+        var acks = repo.GetSettings(Acknowledgeable.Select(AckKey).ToList());
+        string? Ack(string step) => acks.GetValueOrDefault(AckKey(step))?.Split('|')[0];
 
         var steps = new List<SetupStep>();
         var firm = WorkspaceSettings.Get(repo, WorkspaceSettings.FirmName);
@@ -144,7 +151,7 @@ public static class SetupStatus
         var required = steps.Where(s => s.Required).ToList();
         var next = steps.FirstOrDefault(s => s.Required && !Finished(s)) ?? steps.FirstOrDefault(s => !Finished(s));
         var done = required.Count(Finished);
-        return new SetupStatusReport(done, required.Count, done == required.Count, next, steps);
+        return new SetupStatusReport(done, required.Count, done == required.Count, next, steps) { Queues = new SetupQueues(ip, ap, sp) };
     }
 
     /// <summary>Records the user's decision on an acknowledgeable step: done, skipped (optional steps only) or pending (undo).</summary>

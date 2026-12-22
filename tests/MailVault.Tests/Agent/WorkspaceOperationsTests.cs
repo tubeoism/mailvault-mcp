@@ -90,6 +90,22 @@ public class WorkspaceOperationsTests
         Assert.Single(v.Emails);
         Assert.Equal(1, v.EmailOffset);
         Assert.Contains("cfo@delta.vn", v.Participants);
+        // every page names the people of the whole thread, and all pages together are the thread in order
+        var whole = env.Ops.GetThread(id, emailLimit: 100);
+        for (var i = 0; i < whole.Emails.Count; i++)
+        {
+            var page = env.Ops.GetThread(id, emailOffset: i, emailLimit: 1);
+            Assert.Equal(whole.Participants, page.Participants);
+            Assert.Equal(whole.Emails[i], Assert.Single(page.Emails));
+        }
+        Assert.Empty(env.Ops.GetThread(id, emailOffset: 999).Emails);
+        using (var c = env.Repo.Db.Open())
+            Dapper.SqlMapper.Execute(c, "UPDATE emails SET body_delta=@b WHERE thread_id=@id", new { b = new string('x', 201), id });
+        foreach (var max in new[] { 200, 201 })
+        {
+            var e = env.Ops.GetThread(id, emailLimit: 1, maxChars: max).Emails[0];
+            Assert.Equal((new string('x', max), max < 201), (e.Body, e.BodyTruncated));
+        }
         var hits = env.Ops.SearchEmails(text: "pháp lý");
         Assert.Equal(1, hits.Total);
     }

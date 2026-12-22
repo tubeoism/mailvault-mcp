@@ -10,9 +10,10 @@ không cần quyết định của người khi có hạn mức dư.
 Tên trang trong app và cách gọi GIỮ/XÓA, các nhóm khi nói với người dùng: *references/app-pages.md*.
 
 ## 1. Hiện trạng
-1. `get_setup_status`. Nếu còn bước **bắt buộc** chưa xong (firm, internal_domains, scan, tag_domains, threshold…), nói ngắn
-   gọn và đề nghị chạy skill **mailvault-onboarding** trước — chưa thiết lập xong thì chạy tự động cũng không có giá trị.
-2. `get_overview` → trình bày **một bảng ngắn** (không dán JSON):
+1. `get_overview` (đã gồm tình trạng thiết lập trong `Setup`; chỉ gọi thêm `get_setup_status` khi cần chi tiết từng bước). Nếu
+   còn bước **bắt buộc** chưa xong (firm, internal_domains, scan, tag_domains, threshold…), nói ngắn gọn và đề nghị chạy skill
+   **mailvault-onboarding** trước — chưa thiết lập xong thì chạy tự động cũng không có giá trị.
+2. Từ kết quả đó trình bày **một bảng ngắn** (không dán JSON):
    - Kho: số email, luồng, file nguồn; Khách hàng / Dự án / Nội bộ; GIỮ / XÓA.
    - Hàng đợi: luồng chờ chấm điểm (theo nhóm, kèm ước tính token), cần cập nhật; insight còn thiếu; tệp đính kèm
      chưa đọc; chỉ mục tìm kiếm; vector ý nghĩa; hồ sơ thiếu/cũ; giữ pháp lý đang mở.

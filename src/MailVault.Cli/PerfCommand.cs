@@ -51,9 +51,12 @@ internal static class PerfCommand
         long version;
         using (var c = db.Open()) version = c.ExecuteScalar<long?>("SELECT MAX(version) FROM schema_version") ?? 0;
         Console.WriteLine($"Database: {dbPath} ({new FileInfo(dbPath).Length / 1024.0 / 1024:N0} MB, schema v{version}), repeat {repeat}");
-        Console.WriteLine("First run is cold for this process (the OS file cache may still be warm).");
+        Console.WriteLine("First run starts with an empty SQLite cache (the OS file cache may still be warm); read MB = what it read from the file.");
         Console.WriteLine();
-        Console.WriteLine($"{"Operation",-34} {"first ms",10} {"best ms",10} {"last ms",10}");
+        Console.WriteLine($"{"Operation",-34} {"first ms",10} {"best ms",10} {"last ms",10} {"read MB",10}");
+        // The thread with the most emails: reading one page of it must not read all of it.
+        long longest;
+        using (var c = db.Open()) longest = c.ExecuteScalar<long?>("SELECT id FROM threads ORDER BY email_count DESC, id LIMIT 1") ?? 0;
 
         var cases = new (string Name, Action Work)[]
         {
@@ -70,6 +73,8 @@ internal static class PerfCommand
             ("Repository.QueryThreads (5000)", () => repo.QueryThreads()),
             ("ProfileService.Candidates", () => new MailVault.Core.Knowledge.ProfileService(repo).Candidates()),
             ("HoldService.List", () => new MailVault.Core.Evidence.HoldService(repo).List()),
+            ("WorkspaceOperations.Overview", () => ops.Overview()),
+            ("GetThread (longest, 30 emails)", () => ops.GetThread(longest)),
         };
         // Search cases: --query "term1;term2" (default: one common and one rare generic word). Terms are not printed with results
         // beyond what the user typed.
@@ -92,17 +97,21 @@ internal static class PerfCommand
         foreach (var (name, work) in cases)
         {
             var times = new List<double>();
+            var read = 0.0;
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
             try
             {
                 for (var i = 0; i < repeat; i++)
                 {
                     var sw = Stopwatch.StartNew();
+                    var before = i == 0 ? BytesRead() : 0;
                     work();
+                    if (i == 0) read = (BytesRead() - before) / 1024.0 / 1024;
                     times.Add(sw.Elapsed.TotalMilliseconds);
                 }
                 var sorted = times.Order().ToList();
                 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                    $"{name,-34} {times[0],10:N0} {sorted[0],10:N0} {times[^1],10:N0}"));
+                    $"{name,-34} {times[0],10:N0} {sorted[0],10:N0} {times[^1],10:N0} {read,10:N1}"));
             }
             catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or InvalidOperationException)
             {
@@ -111,5 +120,21 @@ internal static class PerfCommand
             }
         }
         return failed == 0 ? 0 : 1;
+    }
+
+    /// <summary>Bytes this process has read from files so far (SQLite reads page by page: no memory mapping).</summary>
+    private static ulong BytesRead()
+    {
+        using var p = Process.GetCurrentProcess();
+        return GetProcessIoCounters(p.Handle, out var io) ? io.ReadBytes : 0;
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern bool GetProcessIoCounters(IntPtr process, out IoCounters counters);
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct IoCounters
+    {
+        public ulong ReadOperations, WriteOperations, OtherOperations, ReadBytes, WriteBytes, OtherBytes;
     }
 }

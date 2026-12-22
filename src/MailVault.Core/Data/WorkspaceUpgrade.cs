@@ -57,12 +57,12 @@ public sealed class WorkspaceUpgrade
     public Task Completion => _done.Task;
 
     /// <summary>
-    /// Returns when the database is ready; waits at most <paramref name="wait"/> for a running upgrade. Throws
+    /// Returns when the database is ready; waits at most <paramref name="wait"/> for a running upgrade. Stops waiting when <paramref name="ct"/> is cancelled. Throws
     /// <see cref="WorkspaceUpgradingException"/> while it still runs and <see cref="WorkspaceUpgradeFailedException"/> if it failed.
     /// </summary>
-    public void EnsureReady(TimeSpan wait)
+    public void EnsureReady(TimeSpan wait, CancellationToken ct = default)
     {
-        if (_state == UpgradeState.Running && wait > TimeSpan.Zero) _done.Task.Wait(wait);
+        if (_state == UpgradeState.Running && wait > TimeSpan.Zero) _done.Task.Wait((int)wait.TotalMilliseconds, ct);
         switch (_state)
         {
             case UpgradeState.Ready: return;

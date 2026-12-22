@@ -11,7 +11,12 @@ public class BoundedCaptureTests
         var data = RandomNumberGenerator.GetBytes(10_000);
         using var small = new BoundedCapture(10_000);
         small.Write(data, 0, data.Length);
-        Assert.Equal(data, small.Bytes());
+        Assert.Equal(data, small.Bytes()!.Value.ToArray());
+
+        using var hashOnly = new BoundedCapture(10_000, keep: false);   // a type whose text is never read
+        hashOnly.Write(data, 0, data.Length);
+        Assert.Null(hashOnly.Bytes());
+        Assert.Equal((10_000L, small.Sha256()), (hashOnly.Length, hashOnly.Sha256()));
 
         using var big = new BoundedCapture(9_999);
         foreach (var chunk in data.Chunk(4096)) big.Write(chunk);

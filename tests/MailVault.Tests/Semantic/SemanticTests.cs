@@ -5,6 +5,7 @@ using MailVault.Core.Ingestion;
 using MailVault.Core.Search;
 using MailVault.Core.Semantic;
 using MailVault.Core.Setup;
+using MailVault.Core.Text;
 using MailVault.Tests.Analysis;
 
 namespace MailVault.Tests.Semantic;
@@ -88,6 +89,41 @@ public class SemanticTests
         p.BuildThreads(null);
         p.Classify(null, CancellationToken.None);
         return new Env(ws, new ConceptEmbedder());
+    }
+
+    [Fact]
+    public async Task A_thread_document_quotes_the_first_three_emails_up_to_600_characters()
+    {
+        using var env = await SeedAsync();
+        var id = env.Thread("Lịch họp tuần");
+        env.Sql("UPDATE emails SET thread_id=@id", new { id });
+        env.Sql("INSERT INTO emails(content_hash, subject, normalized_subject, to_list, cc_list, bcc_list, folder_path, body_text, body_delta, sent_utc, thread_id) "
+            + "SELECT 'fourth', subject, normalized_subject, to_list, cc_list, bcc_list, folder_path, body_text, 'thư thứ tư', '2030-01-01 00:00:00', thread_id FROM emails LIMIT 1");
+        env.Sql("UPDATE emails SET body_delta=''");
+        var header = env.Svc.Document(id)![..^(3 * Environment.NewLine.Length)];
+        foreach (var length in new[] { 10, 599, 600, 601 })
+        {
+            env.Sql("UPDATE emails SET body_delta=@b WHERE content_hash<>'fourth'", new { b = new string('x', length) });
+            // the same text as built from the whole emails: any difference would compute every vector again
+            var bodies = env.Ws.Repo.GetThreadEmails(id).Take(3).Select(e => TextNormalizer.Truncate(e.BodyDelta, 600) + Environment.NewLine);
+            Assert.Equal(TextNormalizer.Truncate(header + string.Concat(bodies), SemanticService.DocumentChars), env.Svc.Document(id));
+        }
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(32)]
+    [InlineData(100)]
+    [InlineData(384)]
+    [InlineData(1027)]
+    public void The_dot_product_is_the_same_as_adding_one_by_one(int length)
+    {
+        var r = new Random(7);
+        var q = Enumerable.Range(0, length).Select(_ => (float)(r.NextDouble() * 2 - 1)).ToArray();
+        var v = Enumerable.Range(0, length).Select(_ => (sbyte)r.Next(-127, 128)).ToArray();
+        double expected = 0;
+        for (var i = 0; i < length; i++) expected += (double)q[i] * v[i];
+        Assert.Equal(expected * 0.01, VectorMath.Dot(q, v, 0.01f), 3);
     }
 
     [Fact]

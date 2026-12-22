@@ -92,13 +92,14 @@ public sealed partial class ProfileService(Repository repo)
                 list.Add(new ProfileCandidate(KindText(k), r.Name, r.Threads, r.WithInsight, r.Last, status, p.Generated is null ? null : p.Version, p.Generated));
             }
         }
+        const string insights = "thread_insights i INDEXED BY ix_insights_version";   // the date comes after the long texts of the row
         const string agg = "COUNT(*), COUNT(i.thread_id), MAX(t.last_sent_utc), MAX(i.insight_utc)";
-        Add(ProfileKind.Client, $"SELECT t.client_name, {agg} FROM threads t LEFT JOIN thread_insights i ON i.thread_id=t.id WHERE t.client_name IS NOT NULL AND t.client_name <> '' GROUP BY t.client_name COLLATE NOCASE ORDER BY 2 DESC");
-        Add(ProfileKind.Project, $"SELECT t.project_name, {agg} FROM threads t LEFT JOIN thread_insights i ON i.thread_id=t.id WHERE t.project_name IS NOT NULL AND t.project_name <> '' GROUP BY t.project_name COLLATE NOCASE ORDER BY 2 DESC");
+        Add(ProfileKind.Client, $"SELECT t.client_name, {agg} FROM threads t LEFT JOIN {insights} ON i.thread_id=t.id WHERE t.client_name IS NOT NULL AND t.client_name <> '' GROUP BY t.client_name COLLATE NOCASE ORDER BY 2 DESC");
+        Add(ProfileKind.Project, $"SELECT t.project_name, {agg} FROM threads t LEFT JOIN {insights} ON i.thread_id=t.id WHERE t.project_name IS NOT NULL AND t.project_name <> '' GROUP BY t.project_name COLLATE NOCASE ORDER BY 2 DESC");
         Add(ProfileKind.ServiceLine, $"""
             SELECT s.name, COUNT(t.id), COUNT(i.thread_id), MAX(t.last_sent_utc), MAX(i.insight_utc)
             FROM service_lines s LEFT JOIN (SELECT DISTINCT thread_id, service_line FROM thread_service_lines) x ON x.service_line = s.name COLLATE NOCASE
-            LEFT JOIN threads t ON t.id = x.thread_id LEFT JOIN thread_insights i ON i.thread_id = t.id
+            LEFT JOIN threads t ON t.id = x.thread_id LEFT JOIN {insights} ON i.thread_id = t.id
             GROUP BY s.name ORDER BY 2 DESC
             """);
         return list;
@@ -180,6 +181,10 @@ public sealed partial class ProfileService(Repository repo)
     [GeneratedRegex(@"\[(?:E(?<e>\d+)/)?T(?<t>\d+)\]|\[E(?<e2>\d+)\]")]
     private static partial Regex CitationRegex();
 
+    private static long? EmailOf(Match m) =>
+        m.Groups["e"].Success ? long.Parse(m.Groups["e"].Value, CultureInfo.InvariantCulture)
+        : m.Groups["e2"].Success ? long.Parse(m.Groups["e2"].Value, CultureInfo.InvariantCulture) : null;
+
     /// <summary>Saves a new version of a profile after checking its sections and that every citation is in scope.</summary>
     public Profile Submit(string kind, string name, IReadOnlyDictionary<string, string> sections, string? model = null)
     {
@@ -192,17 +197,16 @@ public sealed partial class ProfileService(Repository repo)
         var canonical = CanonicalName(c, k, name.Trim()) ?? throw new ProfileValidationException($"No {KindText(k)} named '{name}'.");
         var scope = ScopeSql(k);
         var threads = c.Query<long>($"SELECT t.id FROM threads t WHERE {scope}", new { name = canonical }).ToHashSet();
+        // the thread of every email cited, in one read
+        var cited = sections.Values.SelectMany(md => CitationRegex().Matches(md ?? "")).Select(EmailOf).OfType<long>().Distinct().ToList();
+        var threadOf = cited.Chunk(500).SelectMany(ids => c.Query<(long Id, long? Thread)>("SELECT id, thread_id FROM emails WHERE id IN @ids", new { ids }))
+            .ToDictionary(x => x.Id, x => x.Thread);
         var bad = new List<string>();
         foreach (var (key, md) in sections)
             foreach (Match m in CitationRegex().Matches(md ?? ""))
             {
-                var e = m.Groups["e"].Success ? m.Groups["e"].Value : m.Groups["e2"].Success ? m.Groups["e2"].Value : null;
                 if (m.Groups["t"].Success && !threads.Contains(long.Parse(m.Groups["t"].Value, CultureInfo.InvariantCulture))) bad.Add(m.Value);
-                else if (e is not null)
-                {
-                    var tid = c.QuerySingleOrDefault<long?>("SELECT thread_id FROM emails WHERE id=@id", new { id = long.Parse(e, CultureInfo.InvariantCulture) });
-                    if (tid is null || !threads.Contains(tid.Value)) bad.Add(m.Value);
-                }
+                else if (EmailOf(m) is { } e && (threadOf.GetValueOrDefault(e) is not { } tid || !threads.Contains(tid))) bad.Add(m.Value);
             }
         if (bad.Count > 0) throw new ProfileValidationException($"Citation(s) not in this {KindText(k).Replace('_', ' ')}'s scope: {string.Join(", ", bad.Distinct().Take(20))}.");
 
@@ -331,8 +335,8 @@ public sealed class KnowledgeQueries(Repository repo)
         if (!string.IsNullOrWhiteSpace(client)) { where += " AND t.client_name LIKE @client ESCAPE '!'"; p.Add("client", Data.SqlText.Contains(client)); }
         if (!string.IsNullOrWhiteSpace(serviceLine))
         {
-            where += " AND t.id IN (SELECT thread_id FROM thread_service_lines WHERE service_line LIKE @line)";
-            p.Add("line", "%" + serviceLine.Trim() + "%");
+            where += " AND t.id IN (SELECT thread_id FROM thread_service_lines WHERE service_line LIKE @line ESCAPE '!')";
+            p.Add("line", Data.SqlText.Contains(serviceLine));
         }
         using var c = repo.Db.Open();
         var keyword = q is null ? [] : c.Query<long>($"""

@@ -106,6 +106,25 @@ public class McpStabilityTests
     }
 
     [Fact]
+    public async Task A_prompt_reads_the_full_text_only_where_it_shows_it()
+    {
+        var (ws, _, _, _) = await SeedAsync();
+        using var _ws = ws;
+        var id = ws.Repo.QueryThreads().First().Id;
+        var t = ws.Repo.GetThread(id)!;
+        using var c = ws.Repo.Db.Open();
+        foreach (var first in new[] { "Xem bên dưới.", new string('x', 399), new string('x', 400) })
+        {
+            Dapper.SqlMapper.Execute(c, "UPDATE emails SET body_delta=@first, body_text=@full WHERE id=(SELECT id FROM emails WHERE thread_id=@id ORDER BY sent_utc, id LIMIT 1)",
+                new { id, first, full = first + "\n\nFrom: cfo@delta.vn\n" + new string('y', 900) });
+            var full = ws.Repo.GetThreadEmails(id, c);
+            var lean = ws.Repo.GetThreadEmailsForPrompt(id, c);
+            Assert.Equal(AnalysisPrompt.Build(t, full, null).Text, AnalysisPrompt.Build(t, lean, null).Text);
+            Assert.All(lean.Skip(1), e => Assert.Equal("", e.BodyText));
+        }
+    }
+
+    [Fact]
     public async Task Insight_claims_fit_their_budget()
     {
         var (ws, _, _, _) = await SeedAsync();

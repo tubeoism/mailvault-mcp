@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Collections.Concurrent;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
@@ -138,7 +139,23 @@ public static class VectorMath
     public static float Dot(float[] q, ReadOnlySpan<sbyte> v, float scale)
     {
         float s = 0;
-        for (int i = 0; i < q.Length; i++) s += q[i] * v[i];
+        var i = 0;
+        // one register of bytes at a time, widened to four of floats; the rest one by one
+        if (Vector.IsHardwareAccelerated && v.Length >= q.Length)
+        {
+            var sum = Vector<float>.Zero;
+            int step = Vector<sbyte>.Count, lane = Vector<float>.Count;
+            for (; i <= q.Length - step; i += step)
+            {
+                Vector.Widen(new Vector<sbyte>(v[i..]), out var lo, out var hi);
+                Vector.Widen(lo, out var a, out var b);
+                Vector.Widen(hi, out var c, out var d);
+                sum += new Vector<float>(q, i) * Vector.ConvertToSingle(a) + new Vector<float>(q, i + lane) * Vector.ConvertToSingle(b)
+                       + new Vector<float>(q, i + 2 * lane) * Vector.ConvertToSingle(c) + new Vector<float>(q, i + 3 * lane) * Vector.ConvertToSingle(d);
+            }
+            s = Vector.Sum(sum);
+        }
+        for (; i < q.Length; i++) s += q[i] * v[i];
         return s * scale;
     }
 }

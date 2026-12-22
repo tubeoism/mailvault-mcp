@@ -147,6 +147,41 @@ public class KnowledgeTests
     }
 
     [Fact]
+    public async Task Insight_claims_filter_by_project_defer_released_threads_and_free_them_after_an_error()
+    {
+        using var env = await SeedAsync();
+        var vat = env.Thread("Hoàn thuế GTGT dự án đầu tư");
+        var cit = env.Thread("Quyết toán thuế TNDN 2023");
+        env.Analyse(vat);
+        env.Analyse(cit);
+        env.Sql("UPDATE threads SET project_name='Dự án_A' WHERE id=@vat", new { vat });
+        var svc = new InsightService(env.Ws.Repo);
+
+        Assert.Empty(svc.Claim(5, null, null, "a", project: "DựXán").Threads);
+        Assert.Equal(vat, Assert.Single(svc.Claim(5, null, null, "a", project: "án_a").Threads).ThreadId);
+        Assert.Equal(1, svc.Defer([vat, vat, 999]));
+        Assert.Equal(0, svc.Defer([vat]));                                                  // no longer claimed
+        Assert.Equal(cit, Assert.Single(svc.Claim(1, null, null, "a").Threads).ThreadId);   // the released one waits its turn
+        svc.Release([cit]);                                                                 // internal: no wait
+        Assert.Equal(cit, Assert.Single(svc.Claim(1, null, null, "a").Threads).ThreadId);
+        Assert.Equal(vat, Assert.Single(svc.Claim(1, null, null, "a").Threads).ThreadId);   // still offered when nothing else is left
+        svc.Release([vat, cit]);
+
+        var text = env.Ops.ClaimInsights(1, null, "ABC", "a");
+        Assert.StartsWith("##### INSTRUCTIONS", text);
+        Assert.Contains($"##### THREAD {cit} ·", text);
+        Assert.Contains($"##### END THREAD {cit}", text);
+        Assert.Contains("1 more after this batch", text);
+        svc.Release([cit]);
+        Assert.StartsWith("Claimed: 1 thread(s)", env.Ops.ClaimInsights(1, null, "ABC", "a", withInstructions: false));
+        svc.Release([cit]);
+
+        env.Sql("UPDATE emails SET sent_utc='broken' WHERE thread_id=@cit", new { cit });
+        Assert.ThrowsAny<Exception>(() => svc.Claim(1, null, "ABC", "a"));
+        Assert.Equal(0, svc.Progress().Leased);                                             // not locked for 30 minutes
+    }
+
+    [Fact]
     public async Task Profiles_are_built_from_the_scope_checked_versioned_and_go_stale()
     {
         using var env = await SeedAsync();

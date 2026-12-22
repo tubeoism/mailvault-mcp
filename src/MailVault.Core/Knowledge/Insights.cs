@@ -52,27 +52,32 @@ public sealed class InsightService(Repository repo)
     public static readonly IReadOnlyList<string> FactKinds =
         ["decision", "commitment", "deadline", "fee", "position", "dispute_signal", "legal_ref", "deliverable"];
 
-    private const string NeedsInsight = $"""
+    internal const string NeedsInsight = $"""
         t.analysis_status = 2
         AND EXISTS (SELECT 1 FROM assessments a WHERE a.thread_id = t.id AND {SqlText.FinalA} = 0)
-        AND NOT EXISTS (SELECT 1 FROM thread_insights i WHERE i.thread_id = t.id AND i.version = @version AND i.insight_utc >= COALESCE(t.analyzed_utc, ''))
+        AND NOT EXISTS (SELECT 1 FROM thread_insights i INDEXED BY ix_insights_version
+                        WHERE i.thread_id = t.id AND i.version = @version AND i.insight_utc >= COALESCE(t.analyzed_utc, ''))
         """;
 
-    private const string Eligible = $"""
+    internal const string Eligible = $"""
         t.analysis_status = 2
         AND EXISTS (SELECT 1 FROM assessments a WHERE a.thread_id = t.id AND {SqlText.FinalA} = 0)
         """;
+
+    internal const string ThreadsFast = "threads t INDEXED BY ix_threads_insight";
 
     public InsightProgress Progress()
     {
         using var perfScope = Diagnostics.Perf.Measure("InsightService.Progress");
         using var c = repo.Db.Open();
+        // three counts over covering indexes only (v21): never the rows, whose long texts come first
         var p = new { version = Version, now = DateTime.UtcNow };
-        return new InsightProgress(
-            c.ExecuteScalar<int>($"SELECT COUNT(*) FROM threads t WHERE {Eligible}", p),
-            c.ExecuteScalar<int>($"SELECT COUNT(*) FROM threads t WHERE {Eligible} AND NOT ({NeedsInsight})", p),
-            c.ExecuteScalar<int>($"SELECT COUNT(*) FROM threads t WHERE {NeedsInsight}", p),
-            c.ExecuteScalar<int>($"SELECT COUNT(*) FROM threads t WHERE {NeedsInsight} AND t.insight_status = 1 AND t.insight_lease_until > @now", p));
+        const string from = $"FROM {ThreadsFast} WHERE";
+        var eligible = c.ExecuteScalar<int>($"SELECT COUNT(*) {from} {Eligible}", p);
+        var (pending, leased) = c.QuerySingle<(int, int)>($"""
+            SELECT COUNT(*), COALESCE(SUM(t.insight_status = 1 AND t.insight_lease_until > @now), 0) {from} {NeedsInsight}
+            """, p);
+        return new InsightProgress(eligible, eligible - pending, pending, leased);
     }
 
     public string Instructions(IReadOnlyList<string> serviceLines, string language) => $$"""
@@ -124,7 +129,8 @@ public sealed class InsightService(Repository repo)
     /// Leases up to <paramref name="count"/> threads whose prompts fit in <paramref name="maxChars"/> together with the
     /// instructions. The first thread is always returned (cut to fit); a later one that does not fit goes back at once.
     /// </summary>
-    public InsightClaim Claim(int count, string? group, string? client, string owner, int? maxChars = null)
+    public InsightClaim Claim(int count, string? group, string? client, string owner, int? maxChars = null, string? project = null,
+        bool withInstructions = true)
     {
         count = Math.Clamp(count, 1, 10);
         var now = DateTime.UtcNow;
@@ -132,22 +138,39 @@ public sealed class InsightService(Repository repo)
         var filter = "";
         if (AgentBridge.ParseGroup(group) is { } g) { filter += " AND t.\"group\" = @g"; p.Add("g", (int)g); }
         if (!string.IsNullOrWhiteSpace(client)) { filter += " AND t.client_name LIKE @client ESCAPE '!'"; p.Add("client", Data.SqlText.Contains(client)); }
-        List<long> ids;
-        using (var c = repo.Db.Open())
-        using (var tx = c.BeginTransaction())
+        if (!string.IsNullOrWhiteSpace(project)) { filter += " AND t.project_name LIKE @project ESCAPE '!'"; p.Add("project", Data.SqlText.Contains(project)); }
+        var ids = Data.SqliteBusy.Retry(() =>
         {
-            ids = c.Query<long>($"""
+            using var c = repo.Db.Open();
+            using var tx = c.BeginTransaction(deferred: false);
+            var leased = c.Query<long>($"""
                 SELECT t.id FROM threads t
                 WHERE {NeedsInsight} AND NOT (t.insight_status = 1 AND t.insight_lease_until > @now) {filter}
-                ORDER BY CASE t."group" WHEN 3 THEN 1 ELSE 0 END, t.last_sent_utc DESC LIMIT @count
+                ORDER BY CASE WHEN t.insight_deferred_until_utc > @now THEN 1 ELSE 0 END, CASE t."group" WHEN 3 THEN 1 ELSE 0 END, t.last_sent_utc DESC LIMIT @count
                 """, p, tx).ToList();
             c.Execute("UPDATE threads SET insight_status = 1, insight_lease_until = @until, insight_lease_owner = @owner WHERE id = @id",
-                ids.Select(id => new { id, until = now + Lease, owner }), tx);
+                leased.Select(id => new { id, until = now + Lease, owner }), tx);
             tx.Commit();
+            return leased;
+        });
+        try
+        {
+            return Prepare(ids, maxChars, withInstructions);
         }
-        var lines = new ServiceLineService(repo).Names();
-        var lang = Setup.WorkspaceSettings.Get(repo, Setup.WorkspaceSettings.Language);
-        var instructions = Instructions(lines, lang) + Environment.NewLine + UntrustedText.Notice;   // not a new Version: the insight asked for is the same
+        catch
+        {
+            // the agent never sees these threads: hand them back instead of locking them for 30 minutes
+            Release(ids);
+            throw;
+        }
+    }
+
+    private InsightClaim Prepare(IReadOnlyList<long> ids, int? maxChars, bool withInstructions)
+    {
+        // the notice is not a new Version: the insight asked for is the same
+        var instructions = !withInstructions ? ""
+            : Instructions(new ServiceLineService(repo).Names(), Setup.WorkspaceSettings.Get(repo, Setup.WorkspaceSettings.Language))
+              + Environment.NewLine + UntrustedText.Notice;
         var left = Math.Clamp(maxChars ?? DefaultClaimChars, 10_000, 20 * MaxPromptChars) - instructions.Length;
         var threads = new List<InsightClaimedThread>();
         var unused = new List<long>();
@@ -166,18 +189,15 @@ public sealed class InsightService(Repository repo)
 
     private InsightClaimedThread? BuildPrompt(long threadId, int maxChars = MaxPromptChars)
     {
-        var t = repo.GetThread(threadId);
+        using var c = repo.Db.Open();
+        var t = repo.GetThread(threadId, c);
         if (t is null) return null;
-        var emails = repo.GetThreadEmails(threadId);
+        var emails = repo.GetThreadEmailsForPrompt(threadId, c);
         if (emails.Count == 0) return null;
-        Dictionary<long, (int? Score, int? Disp)> scores;
-        using (var c = repo.Db.Open())
-            scores = c.Query<(long Id, int? Score, int? Disp)>(
+        var scores = c.Query<(long Id, int? Score, int? Disp)>(
                 $"SELECT email_id, retention_score, {SqlText.Final} FROM assessments WHERE thread_id=@threadId", new { threadId })
                 .ToDictionary(x => x.Id, x => (x.Score, x.Disp));
-        List<(long EmailId, string FileName, string Text)> excerpts;
-        using (var c = repo.Db.Open())
-            excerpts = c.Query<(long, string, string)>("""
+        var excerpts = c.Query<(long EmailId, string FileName, string Text)>("""
                 SELECT a.email_id, a.file_name, substr(x.text, 1, @chars) FROM attachments a JOIN attachment_texts x ON x.id = a.text_id
                 JOIN emails e ON e.id = a.email_id WHERE e.thread_id = @threadId AND x.status = 'ok' ORDER BY a.email_id, a.ordinal
                 """, new { threadId, chars = AttachmentExcerptChars + 1 }).ToList();
@@ -265,7 +285,10 @@ public sealed class InsightService(Repository repo)
             facts.Select(f => new { threadId, f.Kind, f.Text, f.Date, f.Actor, f.EmailId }), tx);
         c.Execute("INSERT OR IGNORE INTO thread_service_lines(thread_id, service_line, source) VALUES(@threadId, @line, 'ai')",
             lines.Distinct().Select(line => new { threadId, line }), tx);
-        c.Execute("UPDATE threads SET insight_status=0, insight_lease_until=NULL, insight_lease_owner=NULL WHERE id=@threadId", new { threadId }, tx);
+        c.Execute("""
+            UPDATE threads SET insight_status=0, insight_lease_until=NULL, insight_lease_owner=NULL, insight_deferred_until_utc=NULL, insight_releases=0
+            WHERE id=@threadId
+            """, new { threadId }, tx);
         tx.Commit();
         return warnings;
     }
@@ -284,11 +307,55 @@ public sealed class InsightService(Repository repo)
         catch (InsightValidationException ex) { return "ERROR: " + ex.Message; }
     }
 
+    /// <summary>
+    /// An agent gives threads back (release_insights): like <see cref="Repository.DeferThreads"/> they wait (2 h, doubling with
+    /// each release, at most 24 h) before a claim offers them ahead of others, so the next claim does not get them again.
+    /// </summary>
+    public int Defer(IEnumerable<long> threadIds) => Data.SqliteBusy.Retry(() =>
+    {
+        using var c = repo.Db.Open();
+        using var tx = c.BeginTransaction(deferred: false);
+        var now = DateTime.UtcNow;
+        var n = 0;
+        foreach (var id in threadIds.Distinct())
+            if (c.ExecuteScalar<int?>("SELECT insight_releases FROM threads WHERE id=@id AND insight_status=1", new { id }, tx) is { } releases)
+                n += c.Execute("""
+                    UPDATE threads SET insight_status=0, insight_lease_until=NULL, insight_lease_owner=NULL,
+                      insight_releases=insight_releases+1, insight_deferred_until_utc=@until WHERE id=@id
+                    """, new { id, until = now + Repository.DeferWait(releases) }, tx);
+        tx.Commit();
+        return n;
+    });
+
+    /// <summary>Gives leases back without a wait: threads that did not fit a claim's budget or that the agent never saw.</summary>
     public void Release(IEnumerable<long> threadIds)
     {
         using var c = repo.Db.Open();
         c.Execute("UPDATE threads SET insight_status=0, insight_lease_until=NULL, insight_lease_owner=NULL WHERE id=@id AND insight_status=1",
             threadIds.Select(id => new { id }));
+    }
+
+    /// <summary>
+    /// A claim as plain text with real line breaks, like <see cref="AgentBridge.FormatText"/>: readable as-is and in parts when
+    /// the client stores a large result in a file.
+    /// </summary>
+    public static string FormatText(InsightClaim r, string? note = null)
+    {
+        var sb = new StringBuilder();
+        if (r.Instructions.Length > 0) sb.AppendLine("##### INSTRUCTIONS").AppendLine(r.Instructions.TrimEnd()).AppendLine();
+        sb.Append("Claimed: ").Append(r.Threads.Count).Append(" thread(s) [").Append(string.Join(", ", r.Threads.Select(t => t.ThreadId)))
+          .Append("] · Remaining: ").Append(r.Remaining).AppendLine();
+        if (note is not null) sb.AppendLine(note);
+        foreach (var t in r.Threads)
+        {
+            sb.AppendLine();
+            sb.Append("##### THREAD ").Append(t.ThreadId).Append(" · ").Append(t.Group).Append(" / ").Append(UntrustedText.Line(t.Entity))
+              .Append(" · ").Append(t.EmailCount).AppendLine(" email(s)");
+            sb.Append("EmailIds facts may cite: ").AppendLine(string.Join(", ", t.EmailIds));
+            sb.AppendLine(t.Prompt.TrimEnd());
+            sb.Append("##### END THREAD ").Append(t.ThreadId).AppendLine();
+        }
+        return sb.ToString();
     }
 
     public InsightView? Get(long threadId)
