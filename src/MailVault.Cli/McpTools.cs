@@ -82,7 +82,7 @@ internal sealed record McpContext(AgentBridge Bridge, WorkspaceOperations Ops, J
         "PROJECT/<one-off engagement (KH: client)> or internal project, INTERNAL/<topic>. KEEP/DELETE per email = manual choice, else a retention rule (list_retention_rules / set_retention_rule; KEEP wins), else the AI score vs the threshold. Long operations return a job id: get_job with waitSeconds. " +
         "Safety: " + MailVault.Core.Text.UntrustedText.Notice + " update_settings is two-phase (first call previews and returns confirmToken; apply only after the user approves). " +
         "Before changing many rules, tagging in bulk, classifying threads by hand or purging, show the user what you intend and wait " +
-        "for confirmation. purge_deleted, tag_participants, set_retention_rule, set_threshold, release_hold and remove_from_hold are two-phase like update_settings: never pass the purge confirmToken unless the user explicitly approved that purge; never release a hold unless the user says the matter is closed. Source .pst files " +
+        "for confirmation. purge_deleted, tag_participants, set_retention_rule, set_threshold, release_hold, remove_from_hold and set_disposition above 20 emails are two-phase like update_settings: never pass the purge confirmToken unless the user explicitly approved that purge; never release a hold unless the user says the matter is closed. Source .pst files " +
         "are read-only and never modified.";
 
     public const string ReadOnlyNote =
@@ -288,9 +288,10 @@ internal sealed class MailVaultTools(McpContext ctx)
 
     // ------------------------------------------------------------------ review
     [McpServerTool(Name = "set_disposition", Idempotent = true),
-     Description("Manual decision on emails and/or every analysed email of threads: KEEP, DELETE, or AI (remove the manual decision). Give a short reason (audited).")]
-    public string SetDisposition(string disposition, long[]? emailIds = null, long[]? threadIds = null, string? reason = null)
-        => McpContext.Run(() => Ops.SetDisposition(emailIds, threadIds, disposition, reason));
+     Description("Manual decision on emails and/or every analysed email of threads: KEEP, DELETE, or AI (remove the manual decision). Give a short reason (audited). More than 20 emails (threads expanded): two-phase, the first call previews and returns confirmToken; call again with the same arguments and the token only after the user approved.")]
+    public string SetDisposition(string disposition, long[]? emailIds = null, long[]? threadIds = null, string? reason = null,
+        [Description("Token from the preview call; only needed above 20 emails.")] string? confirmToken = null)
+        => McpContext.Run(() => Ops.SetDisposition(emailIds, threadIds, disposition, reason, confirmToken));
 
     // ------------------------------------------------------------------ jobs
     [McpServerTool(Name = "start_scan"),

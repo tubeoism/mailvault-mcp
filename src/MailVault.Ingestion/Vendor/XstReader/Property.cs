@@ -189,42 +189,6 @@ namespace XstReader
             }
         }
 
-        public string CsvId
-        {
-            get
-            {
-                if (IsNamed)
-                    // Prefix with 80 In order to ensure they collate last
-                    return String.Format("80{0}{1:x8}", Guid, Lid);
-                else
-                    return String.Format("{0:x4}", (UInt16)Tag);
-            }
-        }
-
-
-        public string CsvDescription
-        {
-            get
-            {
-                string description;
-                if (IsNamed)
-                {
-                    return String.Format("{0}: {1}",
-                        GuidName != null ? GuidName : Guid,
-                        Name != null ? Name : String.Format("0x{0:x8}", Lid));
-                }
-                else if (StandardProperties.TagToDescription.TryGetValue(Tag, out description))
-                {
-                    if (description.StartsWith("undocumented"))
-                        return "undocumented " + DisplayId;
-                    else
-                        return description;
-                }
-                else
-                    return DisplayId;
-            }
-        }
-
         public string DisplayValue
         {
             get

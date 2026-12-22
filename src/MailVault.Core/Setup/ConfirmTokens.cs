@@ -14,10 +14,14 @@ public sealed class ConfirmTokens(TimeProvider? time = null)
 {
     public static readonly TimeSpan DefaultLifetime = TimeSpan.FromMinutes(15);
 
-    private sealed record Entry(string Operation, string Fingerprint, DateTimeOffset Expires, object? State);
+    /// <summary>Previews kept waiting; the oldest goes first (a purge preview keeps its list of emails in memory).</summary>
+    internal const int MaxPending = 256;
+
+    private sealed record Entry(string Operation, string Fingerprint, DateTimeOffset Expires, object? State, long Order);
 
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly ConcurrentDictionary<string, Entry> _tokens = new(StringComparer.Ordinal);
+    private long _order;
 
     /// <param name="state">Kept with the token and handed back by <see cref="Redeem"/>: what exactly was previewed (e.g. the
     /// email ids a purge showed), so the confirmed write acts on that and not on whatever matches by then.</param>
@@ -26,8 +30,9 @@ public sealed class ConfirmTokens(TimeProvider? time = null)
         var now = _time.GetUtcNow();
         foreach (var (k, e) in _tokens)
             if (e.Expires <= now) _tokens.TryRemove(k, out _);
-        var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(6)).ToLowerInvariant();
-        _tokens[token] = new Entry(operation, Fingerprint(payload), now + (lifetime ?? DefaultLifetime), state);
+        var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
+        _tokens[token] = new Entry(operation, Fingerprint(payload), now + (lifetime ?? DefaultLifetime), state, Interlocked.Increment(ref _order));
+        foreach (var (k, _) in _tokens.OrderByDescending(t => t.Value.Order).Skip(MaxPending)) _tokens.TryRemove(k, out _);
         return token;
     }
 

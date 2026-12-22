@@ -104,6 +104,16 @@ public class SetupTests
     }
 
     [Fact]
+    public void Only_the_latest_previews_are_kept()
+    {
+        var tokens = new ConfirmTokens();
+        var issued = Enumerable.Range(0, ConfirmTokens.MaxPending + 1).Select(i => tokens.Issue("purge_deleted", new { i })).ToList();
+        Assert.All(issued, t => Assert.Equal(32, t.Length));
+        Assert.Throws<ArgumentException>(() => tokens.Redeem(issued[0], "purge_deleted", new { i = 0 }));
+        for (var i = 1; i < issued.Count; i++) tokens.Redeem(issued[i], "purge_deleted", new { i });
+    }
+
+    [Fact]
     public void A_cold_tier_policy_blocks_the_purge()
     {
         using var ws = new TempWorkspace();

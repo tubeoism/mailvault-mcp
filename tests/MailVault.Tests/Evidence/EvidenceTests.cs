@@ -125,6 +125,7 @@ public class EvidenceTests
         var fee = env.Id("Phí dịch vụ quý 1");
         var thread = env.Scalar<long>("SELECT thread_id FROM emails WHERE id=@fee", new { fee });
         env.Holds.Add(hold.Id, null, [thread], null);
+        env.Sql("UPDATE emails SET subject=@s WHERE id=@fee", new { s = " \u00A0=HYPERLINK(1)", fee });
 
         var r = new EvidencePackService(env.Ws.Repo, env.Ws.Workspace).Export(env.Output, "", hold.Id, null);
         Assert.Equal(2, r.Emails);
@@ -141,6 +142,7 @@ public class EvidenceTests
         Assert.Equal("Delta fee dispute", manifest.GetProperty("HoldName").GetString());
 
         Assert.True(EvidencePackService.Verify(r.Folder).Ok);
+        Assert.Contains("\"' \u00A0=HYPERLINK(1)\"", File.ReadAllText(Path.Combine(r.Folder, "manifest.csv")));   // no formula, blanks or not
 
         var eml = Directory.GetFiles(Path.Combine(r.Folder, "emails"))[0];
         var bytes = File.ReadAllBytes(eml);

@@ -27,6 +27,10 @@ public sealed partial class WorkspaceOperations
     /// </summary>
     public ToolResult UpdateSettings(IReadOnlyDictionary<string, string?> changes, string? confirmToken)
     {
+        // a folder is looked at while the change is validated, so already for the preview: check where it points first
+        foreach (var (key, value) in changes)
+            if (!string.IsNullOrWhiteSpace(value) && WorkspaceSettings.Find(key) is { Kind: "path" } def && value.Trim() != WorkspaceSettings.Get(repo, def.Key))
+                AgentPath(value, output: false);
         var diff = WorkspaceSettings.Diff(repo, changes);
         if (diff.Count == 0) return new ToolResult(new { Changed = 0 }, NextSteps: ["Nothing to change: every value is already set."]);
         var payload = diff.Select(d => new { d.Key, d.To }).ToList();

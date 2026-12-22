@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using Dapper;
 using MailVault.Core.Data;
 using MailVault.Core.Search;
+using MailVault.Core.Text;
 
 namespace MailVault.Core.Knowledge;
 
@@ -151,7 +152,7 @@ public sealed partial class ProfileService(Repository repo)
         if (timeline.Count >= MaxTimeline) warnings.Add($"Timeline limited to the {MaxTimeline} most recent threads.");
         var lang = Setup.WorkspaceSettings.Get(repo, Setup.WorkspaceSettings.Language);
         return new ProfileBrief(KindText(k), CanonicalName(c, k, name) ?? name, stats, contacts, lines, topics, timeline, facts,
-            Get(KindText(k), name), Instructions(k, lang), warnings);
+            Get(KindText(k), name), Instructions(k, lang) + Environment.NewLine + UntrustedText.Notice, warnings);
     }
 
     private static string? CanonicalName(System.Data.IDbConnection c, ProfileKind k, string name) => k switch
@@ -273,21 +274,35 @@ public sealed partial class ProfileService(Repository repo)
         return sb.ToString();
     }
 
-    /// <summary>Writes the profile as Markdown under <paramref name="folder"/>; returns the file path.</summary>
-    /// <summary>Writes the saved profile as Markdown (<paramref name="format"/> md, default) or as a formatted PDF (pdf).</summary>
+    private static bool IsPdf(string? format) => format?.Trim().ToLowerInvariant() switch
+    {
+        null or "" or "md" or "markdown" => false,
+        "pdf" => true,
+        _ => throw new ArgumentException("format must be md or pdf."),
+    };
+
+    private Profile Saved(string kind, string name) => Get(kind, name) ?? throw new ArgumentException($"No profile for {kind} '{name}' yet.");
+
+    /// <summary>The file <see cref="Export"/> writes in <paramref name="folder"/>; nothing is written here.</summary>
+    public string ExportPath(string kind, string name, string folder, string? format = null) => ExportPath(Saved(kind, name), folder, IsPdf(format));
+
+    private static string ExportPath(Profile p, string folder, bool pdf)
+    {
+        var safe = new string(p.Name.Select(ch => char.IsLetterOrDigit(ch) || ch is '-' or '_' ? ch : '_').ToArray()).Trim('_');
+        return Path.Combine(folder, $"{p.Kind}_{(safe.Length == 0 ? "profile" : safe)}_v{p.Version}.{(pdf ? "pdf" : "md")}");
+    }
+
+    /// <summary>
+    /// Writes the saved profile under <paramref name="folder"/> as Markdown (<paramref name="format"/> md, default) or as a
+    /// formatted PDF (pdf); returns the file path.
+    /// </summary>
     public string Export(string kind, string name, string folder, string? format = null)
     {
-        var pdf = format?.Trim().ToLowerInvariant() switch
-        {
-            null or "" or "md" or "markdown" => false,
-            "pdf" => true,
-            _ => throw new ArgumentException("format must be md or pdf."),
-        };
-        var p = Get(kind, name) ?? throw new ArgumentException($"No profile for {kind} '{name}' yet.");
+        var pdf = IsPdf(format);
+        var p = Saved(kind, name);
         WorkspaceGuard.EnsureOutsideSources(folder, Sources.SourceList.ProtectedRoots(repo));
         Directory.CreateDirectory(folder);
-        var safe = new string(p.Name.Select(ch => char.IsLetterOrDigit(ch) || ch is '-' or '_' ? ch : '_').ToArray()).Trim('_');
-        var path = Path.Combine(folder, $"{p.Kind}_{(safe.Length == 0 ? "profile" : safe)}_v{p.Version}.{(pdf ? "pdf" : "md")}");
+        var path = ExportPath(p, folder, pdf);
         var markdown = ToMarkdown(p, Setup.WorkspaceSettings.Get(repo, Setup.WorkspaceSettings.FirmName));
         if (pdf) MarkdownPdf.Write(markdown, path, p.Name);
         else File.WriteAllText(path, markdown, new UTF8Encoding(false));

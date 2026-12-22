@@ -65,6 +65,7 @@ Lượt này rút ra từ mỗi luồng còn email GIỮ: vấn đề, cách x�
   `set_thread_classification` kèm `note`. Luôn trình bày đề xuất và chờ xác nhận trước khi ghi.
 - **KEEP/DELETE**: lấy mẫu ngẫu nhiên vài luồng XÓA (`search_threads` với `disposition: DELETE`, `sample: true`, rồi `get_thread`) cho người dùng kiểm tra.
   Người dùng không đồng ý → `set_disposition` (`KEEP`|`DELETE`|`AI` để bỏ quyết định tay) kèm `reason`.
+  Trên 20 email (tính cả email của các luồng) thì hai pha: trình số lượng cho người dùng, họ đồng ý mới gọi lại với `confirmToken`.
 - Ngưỡng có vẻ quá chặt/lỏng → đề nghị đổi `ai.threshold` qua `update_settings` (hai pha, áp dụng lại cho mọi email).
 - **Mảng dịch vụ** của luồng sai → `set_thread_service_lines` (`mode` add/remove/replace) sau khi người dùng đồng ý.
 - Người dùng đổi tiêu chí chấm (`ai.rubric.*`) hoặc thấy một số luồng chấm kém → `reanalyze_threads` cho các luồng đó

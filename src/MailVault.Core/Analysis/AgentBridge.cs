@@ -127,7 +127,7 @@ public sealed class AgentBridge(Repository repo, Func<string>? channel = null)
         foreach (var t in r.Threads)
         {
             sb.AppendLine();
-            sb.Append("##### THREAD ").Append(t.ThreadId).Append(" · ").Append(t.Group).Append(" / ").Append(t.Entity)
+            sb.Append("##### THREAD ").Append(t.ThreadId).Append(" · ").Append(t.Group).Append(" / ").Append(Text.UntrustedText.Line(t.Entity))
               .Append(" · ").Append(t.EmailCount).Append(" email(s)").AppendLine(t.Truncated ? " · TRUNCATED to fit" : "");
             sb.Append("EmailIds to assess (exactly one entry each): ").AppendLine(string.Join(", ", t.EmailIds));
             sb.AppendLine(t.Prompt.TrimEnd());

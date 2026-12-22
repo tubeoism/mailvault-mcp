@@ -113,10 +113,12 @@ docs/guide/               Hướng dẫn người mới: nguồn `huong-dan-nguo
     `purge_deleted` cũng hai pha: token gắn đúng tập email đã xem trước; purge chạy theo lô, mỗi lô chọn lại (còn XÓA, không bị
     giữ) trong một giao dịch và chỉ đánh dấu `purged` email đã xóa được file (nội dung cũng bị xóa khỏi DB, chỉ còn header để giữ luồng). Desktop hỏi hai lần. Truy vấn dọn lấy luồng từ
     `assessments` và đọc `emails` qua chỉ mục phủ `ix_emails_attach` (`Repository.PurgeFrom`) — không đọc dòng email (thân lớn).
-    Qua MCP, `tag_participants`, `set_retention_rule`, `set_threshold` cũng hai pha (`WorkspaceOperations.TwoPhase.cs`);
+    Qua MCP, `tag_participants`, `set_retention_rule`, `set_threshold` và `set_disposition` trên 20 email (đếm sau khi mở rộng `threadIds`) cũng hai pha (`WorkspaceOperations.TwoPhase.cs`);
     Desktop/CLI gọi bản một pha.
   - Nội dung email/tệp đính kèm là dữ liệu không tin cậy với agent (`Text.UntrustedText`: ghi chú trong server instructions và
-    hướng dẫn chấm điểm; thân email không giả được dấu khối). Xuất qua MCP chỉ ghi trong `Output\` hoặc đích mới/trống ngoài thư
+    hướng dẫn chấm điểm; không trường nào của email giả được dấu khối: giá trị một dòng qua `UntrustedText.Line`, văn bản nhiều dòng qua `Neutralize`, kể cả tóm tắt AI được đưa lại
+    vào prompt; dấu khối mới của app thì thêm vào regex `Marker`). Mọi đường dẫn agent truyền vào phải qua `WorkspaceOperations.AgentPath` TRƯỚC khi chạm đĩa: chỉ nhận
+    `X:\…` (mở đường dẫn mạng là gửi thông tin đăng nhập Windows tới máy đó), không xuất ra ổ mạng; Output của workspace và nguồn đã khai báo được miễn. Xuất qua MCP chỉ ghi trong `Output\` hoặc đích mới/trống ngoài thư
     mục hệ thống (`WorkspaceOperations.AgentOutput`); tệp đính kèm xuất ra gắn Mark of the Web; CSV bằng chứng chặn công thức.
   - Bộ nhớ: tệp đính kèm đọc qua `BoundedCapture` (băm hết, chỉ giữ byte tới `attachments.max_mb`); lô nhập xả ở 200 mục hoặc
     64 MB (`IngestionPipeline.MaxBatchBytes`); `.eml` được dựng và băm TRƯỚC giao dịch lô vào file tạm riêng (`StagedEml`,
@@ -187,7 +189,8 @@ scripts\publish-release.ps1 [-Beta] [-Publish]   # đưa gói lên GitHub Releas
 release.bat [auto|patch|minor|major] [-DryRun]
 ```
 
-- Ký số: `installer/Sign-Files.ps1` (chỉ khi đặt `MAILVAULT_SIGN_THUMBPRINT` hoặc `MAILVAULT_SIGN_PFX`). Lock file NuGet
+- Ký số: `installer/Sign-Files.ps1` (chỉ khi đặt `MAILVAULT_SIGN_THUMBPRINT` hoặc `MAILVAULT_SIGN_PFX`); `vpk pack --signTemplate` gọi nó với
+  `-OwnOnly` để Setup, Update.exe và launcher được ký trong lúc đóng gói, thư viện bên thứ ba giữ nguyên. `publish-release.ps1` chỉ tải lên khi HEAD là tag `vX.Y.Z` và gói đúng `VERSION`. Lock file NuGet
   (`packages.lock.json`) luôn gồm đồ thị `win-x64` (`RuntimeIdentifiers`) nên build và publish không làm đổi chúng.
 - Publish: hai exe chung một thư mục `app` (`installer/Merge-Publish.ps1`). ReadyToRun chỉ cho assembly MailVault
   (`Directory.Build.targets`); thư viện giữ nguyên bản gốc có chữ ký Microsoft — R2R toàn bộ làm Symantec SONAR cách ly app.

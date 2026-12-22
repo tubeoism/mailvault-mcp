@@ -19,8 +19,8 @@ lưu trước khi dọn). Mục tiêu là chỉ xóa những gì người dùng 
 - `purge_deleted` không kèm token → xem trước: số email và dung lượng sẽ xóa, số được giữ vì legal hold (`KeptByLegalHold`),
   số chưa xóa được vì luồng chưa phân tích xong, và `ConfirmToken` cho đúng tập email này.
 - Lấy mẫu ngẫu nhiên 5–10 luồng toàn email XÓA (`search_threads` với `disposition: ALL_DELETE`, `sample: true`, rồi `get_thread`),
-  cho người dùng xem tiêu đề/tóm tắt/lý do. Email nào cần giữ → `set_disposition` (`KEEP`, kèm `reason`), rồi xem trước lại (token
-  cũ không còn đúng). Nếu cả một nhóm bị chấm thấp sai, đề nghị chỉnh ngưỡng hoặc phân tích lại.
+  cho người dùng xem tiêu đề/tóm tắt/lý do. Email nào cần giữ → `set_disposition` (`KEEP`, kèm `reason`; trên 20 email thì hai pha,
+  gọi lại với `confirmToken` sau khi họ đồng ý), rồi xem trước lại (token cũ không còn đúng). Nếu cả một nhóm bị chấm thấp sai, đề nghị chỉnh ngưỡng hoặc phân tích lại.
 - Khuyên xuất báo cáo trước (`start_export` tạo `Disposition_Audit_Log.xlsx`) để có hồ sơ những gì đã xóa; nếu người dùng
   muốn mở lại email GIỮ trong Outlook, `start_export_pst` đóng gói chúng thành file `.pst` mới; dùng Thunderbird/Apple
   Mail thì `start_export_mbox` ghi chúng thành các file `.mbox` (mỗi khách hàng/dự án một file). Chờ job bằng `get_job`

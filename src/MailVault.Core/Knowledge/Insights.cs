@@ -147,7 +147,7 @@ public sealed class InsightService(Repository repo)
         }
         var lines = new ServiceLineService(repo).Names();
         var lang = Setup.WorkspaceSettings.Get(repo, Setup.WorkspaceSettings.Language);
-        var instructions = Instructions(lines, lang);
+        var instructions = Instructions(lines, lang) + Environment.NewLine + UntrustedText.Notice;   // not a new Version: the insight asked for is the same
         var left = Math.Clamp(maxChars ?? DefaultClaimChars, 10_000, 20 * MaxPromptChars) - instructions.Length;
         var threads = new List<InsightClaimedThread>();
         var unused = new List<long>();
@@ -182,9 +182,9 @@ public sealed class InsightService(Repository repo)
                 JOIN emails e ON e.id = a.email_id WHERE e.thread_id = @threadId AND x.status = 'ok' ORDER BY a.email_id, a.ordinal
                 """, new { threadId, chars = AttachmentExcerptChars + 1 }).ToList();
         var sb = new StringBuilder();
-        sb.Append("Thread subject: ").AppendLine(t.Subject);
-        sb.Append("Classification: ").Append(t.Group.ToString().ToUpperInvariant()).Append(" / ").AppendLine(t.EntityName);
-        if (t.ProblemContext is not null) sb.Append("Earlier AI summary: ").AppendLine(t.ProblemContext);
+        sb.Append("Thread subject: ").AppendLine(UntrustedText.Line(t.Subject));
+        sb.Append("Classification: ").Append(t.Group.ToString().ToUpperInvariant()).Append(" / ").AppendLine(UntrustedText.Line(t.EntityName));
+        if (t.ProblemContext is not null) sb.Append("Earlier AI summary: ").AppendLine(UntrustedText.Neutralize(t.ProblemContext));
         sb.AppendLine();
         // Below the full limit (a small claim budget) every email still keeps a short share instead of 1,500 characters.
         var perEmail = Math.Max(maxChars < MaxPromptChars ? 300 : 1_500, (maxChars - 2_000) / emails.Count);
@@ -196,13 +196,14 @@ public sealed class InsightService(Repository repo)
             // Emails judged DELETE are shown short: they rarely carry the substance.
             var cap = s.Disp == 1 ? Math.Min(400, perEmail) : perEmail;
             sb.Append("=== EmailId: ").Append(e.Id).Append(" · ").Append(e.SentUtc?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "?")
-              .Append(" · ").Append(string.IsNullOrWhiteSpace(e.SenderName) ? e.SenderAddress : $"{e.SenderName} <{e.SenderAddress}>")
+              .Append(" · ").Append(AnalysisPrompt.FormatSender(e))
               .Append(s.Score is { } sc ? $" · score {sc}" : "").AppendLine(" ===");
-            if (e.AttachmentNames.Length > 0) sb.Append("Attachments: ").AppendLine(e.AttachmentNames);
+            if (e.AttachmentNames.Length > 0) sb.Append("Attachments: ").AppendLine(UntrustedText.Line(e.AttachmentNames));
             sb.AppendLine(TextNormalizer.Truncate(body, cap));
             if (s.Disp != 1)
                 foreach (var a in excerpts.Where(x => x.EmailId == e.Id).Take(MaxAttachmentsPerEmail))
-                    sb.Append("[Attachment: ").Append(a.FileName).AppendLine("]").AppendLine(TextNormalizer.Truncate(a.Text, Math.Min(AttachmentExcerptChars, perEmail)));
+                    sb.Append("[Attachment: ").Append(UntrustedText.Line(a.FileName)).AppendLine("]")
+                      .AppendLine(UntrustedText.Neutralize(TextNormalizer.Truncate(a.Text, Math.Min(AttachmentExcerptChars, perEmail))));
             sb.AppendLine();
         }
         return new InsightClaimedThread(threadId, t.Group.ToString().ToUpperInvariant(), t.EntityName, emails.Count,

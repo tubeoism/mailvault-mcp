@@ -117,8 +117,8 @@ public static class AnalysisPrompt
         bool truncated = compact;
 
         var sb = new StringBuilder();
-        sb.Append("Thread subject: ").AppendLine(thread.Subject);
-        sb.Append("Classification: ").Append(thread.Group.ToString().ToUpperInvariant()).Append(" / ").AppendLine(thread.EntityName);
+        sb.Append("Thread subject: ").AppendLine(UntrustedText.Line(thread.Subject));
+        sb.Append("Classification: ").Append(thread.Group.ToString().ToUpperInvariant()).Append(" / ").AppendLine(UntrustedText.Line(thread.EntityName));
         sb.Append("Email count: ").AppendLine(emails.Count.ToString(CultureInfo.InvariantCulture));
         sb.AppendLine();
 
@@ -130,12 +130,12 @@ public static class AnalysisPrompt
             sb.AppendLine("Then return ProblemContext and ProfessionalExchange updated to cover the WHOLE thread (previous summary + new emails).");
             sb.AppendLine();
             sb.AppendLine("--- Previous ProblemContext ---");
-            sb.AppendLine(thread.ProblemContext);
+            sb.AppendLine(UntrustedText.Neutralize(thread.ProblemContext ?? ""));   // written by an AI that had read the emails
             var bullets = AnalysisValidator.ParseExchange(thread.ProfessionalExchangeJson);
             if (bullets.Count > 0)
             {
                 sb.AppendLine("--- Previous ProfessionalExchange ---");
-                foreach (var b in bullets) sb.Append("- ").AppendLine(b);
+                foreach (var b in bullets) sb.Append("- ").AppendLine(UntrustedText.Neutralize(b));
             }
             sb.AppendLine();
             var firstNew = emails.ToList().FindIndex(e => targets!.Contains(e.Id));
@@ -147,7 +147,7 @@ public static class AnalysisPrompt
                 {
                     sb.Append("[context] ").Append(e.SentUtc?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "unknown")
                       .Append(" — ").AppendLine(FormatSender(e));
-                    sb.AppendLine(TextNormalizer.Truncate(e.BodyDelta ?? "", ContextBodyChars));
+                    sb.AppendLine(UntrustedText.Neutralize(TextNormalizer.Truncate(e.BodyDelta ?? "", ContextBodyChars)));
                     sb.AppendLine();
                 }
             }
@@ -186,11 +186,14 @@ public static class AnalysisPrompt
             sb.Append("=== EmailId: ").Append(e.Id).AppendLine(" ===");
             sb.Append("Date (UTC): ").AppendLine(e.SentUtc?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "unknown");
             sb.Append("From: ").AppendLine(FormatSender(e));
-            if (e.ToList.Length > 0) sb.Append("To: ").AppendLine(TextNormalizer.Truncate(e.ToList, compact ? CompactToChars : ListChars));
-            if (e.CcList.Length > 0 && !compact) sb.Append("Cc: ").AppendLine(TextNormalizer.Truncate(e.CcList, ListChars));
-            if (!compact || showSubject[i]) sb.Append("Subject: ").AppendLine(e.Subject);
+            if (e.ToList.Length > 0) sb.Append("To: ").AppendLine(TextNormalizer.Truncate(UntrustedText.Line(e.ToList), compact ? CompactToChars : ListChars));
+            if (e.CcList.Length > 0 && !compact) sb.Append("Cc: ").AppendLine(TextNormalizer.Truncate(UntrustedText.Line(e.CcList), ListChars));
+            if (!compact || showSubject[i]) sb.Append("Subject: ").AppendLine(UntrustedText.Line(e.Subject));
             if (e.AttachmentNames.Length > 0)
-                sb.Append("Attachments: ").AppendLine(compact ? TextNormalizer.Truncate(e.AttachmentNames, CompactAttachmentChars) : e.AttachmentNames);
+            {
+                var names = UntrustedText.Line(e.AttachmentNames);
+                sb.Append("Attachments: ").AppendLine(compact ? TextNormalizer.Truncate(names, CompactAttachmentChars) : names);
+            }
             sb.AppendLine("Body:");
             sb.AppendLine(body.Length == 0 ? "(no new content)" : body);
             sb.AppendLine();
@@ -204,19 +207,19 @@ public static class AnalysisPrompt
     /// </summary>
     internal static string BodyFor(EmailRecord e, bool isFirst)
     {
-        var delta = e.BodyDelta ?? "";
+        var delta = UntrustedText.Neutralize(e.BodyDelta ?? "");
         if (isFirst && delta.Length < 400 && SubjectNormalizer.IsReplyOrForward(e.Subject))
         {
             var tail = QuoteStripper.Strip(e.BodyText).QuotedTail;
             if (tail.Length > 0)
-                delta = (delta + "\n\n[Forwarded/quoted content]\n" + TextNormalizer.Truncate(tail, 6_000)).Trim();
+                delta = (delta + "\n\n[Forwarded/quoted content]\n" + UntrustedText.Neutralize(TextNormalizer.Truncate(tail, 6_000))).Trim();
         }
-        return UntrustedText.Neutralize(delta);
+        return delta;
     }
 
-    private static string FormatSender(EmailRecord e) =>
+    internal static string FormatSender(EmailRecord e) => UntrustedText.Line(
         string.IsNullOrWhiteSpace(e.SenderAddress) ? e.SenderName ?? "unknown"
-        : string.IsNullOrWhiteSpace(e.SenderName) ? e.SenderAddress! : $"{e.SenderName} <{e.SenderAddress}>";
+        : string.IsNullOrWhiteSpace(e.SenderName) ? e.SenderAddress! : $"{e.SenderName} <{e.SenderAddress}>");
 
     /// <summary>Rough token estimate (≈ 4 chars/token for mixed Vietnamese/English text).</summary>
     public static long EstimateTokens(long chars) => (long)Math.Ceiling(chars / 3.5);

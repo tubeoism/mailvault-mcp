@@ -2,6 +2,7 @@ using System.Globalization;
 using Dapper;
 using MailVault.Core.Analysis;
 using MailVault.Core.Classification;
+using MailVault.Core.Data;
 using MailVault.Core.Domain;
 using MailVault.Core.Setup;
 
@@ -89,6 +90,39 @@ public sealed partial class WorkspaceOperations
                 new { From = WorkspaceSettings.Get(repo, WorkspaceSettings.Threshold), To = threshold.ToString(CultureInfo.InvariantCulture), DeleteToKeep = toKeep, KeepToDelete = toDelete },
                 token, TokenMinutes), null,
             ["Show the counts to the user; only after explicit approval call set_threshold again with the same threshold and confirmToken."]);
+    }
+
+    /// <summary>Largest number of emails set_disposition changes without a preview.</summary>
+    public const int MaxUnconfirmedDispositions = 20;
+
+    /// <summary>
+    /// <see cref="SetDisposition(IReadOnlyCollection{long}?, IReadOnlyCollection{long}?, string, string?)"/> for agents: a few
+    /// emails at once, more (counted after the threads are expanded) only after a preview. The confirmed call changes exactly
+    /// the previewed emails, not those that joined the threads since.
+    /// </summary>
+    public object SetDisposition(IReadOnlyCollection<long>? emailIds, IReadOnlyCollection<long>? threadIds, string disposition, string? reason, string? confirmToken)
+    {
+        var d = ParseDisposition(disposition);
+        var payload = new { e = (emailIds ?? []).Order().ToList(), t = (threadIds ?? []).Order().ToList(), d, reason };
+        if (!string.IsNullOrWhiteSpace(confirmToken))
+            return SetDisposition((IReadOnlyCollection<long>)Confirmations.Redeem(confirmToken, "set_disposition", payload)!, d, reason);
+        var ids = DispositionTargets(emailIds, threadIds);
+        if (ids.Count <= MaxUnconfirmedDispositions) return SetDisposition(ids, d, reason);
+        int keep = 0, delete = 0, manual = 0;
+        using (var c = repo.Db.Open())
+            foreach (var part in ids.Chunk(500))
+            {
+                var n = c.QuerySingle<(int Keep, int Delete, int Manual)>($"""
+                    SELECT COALESCE(SUM({SqlText.Final}=0),0), COALESCE(SUM({SqlText.Final}=1),0), COUNT(override_disposition)
+                    FROM assessments WHERE email_id IN @part
+                    """, new { part });
+                (keep, delete, manual) = (keep + n.Keep, delete + n.Delete, manual + n.Manual);
+            }
+        var token = Confirmations.Issue("set_disposition", payload, state: ids.ToArray());
+        return new ToolResult(new WritePreview("set_disposition",
+                new { To = d?.ToString().ToUpperInvariant() ?? "AI", Emails = ids.Count, NowKeep = keep, NowDelete = delete, NowDecidedByHand = manual, Reason = reason },
+                token, TokenMinutes), null,
+            ["Show the counts to the user; only after explicit approval call set_disposition again with the same arguments and confirmToken. Do not split the request into smaller ones."]);
     }
 
     private static Disposition ParseRuleAction(string? action) => (action ?? "").Trim().ToUpperInvariant() switch

@@ -117,6 +117,35 @@ public class WorkspaceOperationsTests
     }
 
     [Fact]
+    public async Task Many_dispositions_at_once_need_a_confirmed_preview()
+    {
+        using var env = await SeedAsync();
+        env.Factory.Sources[env.Path] = new FakeMailSource(env.Path, new()
+        {
+            ["Bulk"] = Enumerable.Range(0, WorkspaceOperations.MaxUnconfirmedDispositions + 1).Select(i =>
+                Mail.Msg($"b{i}", "Bản tin tuần", "news@delta.vn", "an@acmefirm.com", T.AddHours(i), $"Số {i}.", $"<b{i}@d>", i == 0 ? null : "<b0@d>")).ToList(),
+        });
+        File.WriteAllText(env.Path, "xx");
+        await env.Pipeline.IngestAsync([env.Path], null, null, CancellationToken.None);
+        env.Reclassify();
+        var id = env.Ops.SearchThreads(text: "Bản tin tuần").Items.Single().Id;
+        var ids = env.Repo.GetThreadEmails(id).Select(e => e.Id).ToArray();
+        Assert.Equal(WorkspaceOperations.MaxUnconfirmedDispositions + 1, ids.Length);
+        env.Repo.SaveAnalysis(id, "Bản tin", "[]", "fake", ids.Select(e => new EmailAssessment { EmailId = e, RetentionScore = 4, AiDisposition = Disposition.Keep, Rationale = "r" }).ToList());
+
+        // counted after the thread is expanded: one id, more than 20 emails
+        var preview = Assert.IsType<WritePreview>(Assert.IsType<ToolResult>(env.Ops.SetDisposition(null, [id], "DELETE", "bản tin", null)).Data);
+        Assert.Empty(env.Repo.GetDeletedEmails());
+        Assert.Throws<ArgumentException>(() => env.Ops.SetDisposition(null, [id], "KEEP", "bản tin", preview.ConfirmToken));   // another request
+        preview = Assert.IsType<WritePreview>(Assert.IsType<ToolResult>(env.Ops.SetDisposition(null, [id], "DELETE", "bản tin", null)).Data);
+        env.Ops.SetDisposition(null, [id], "DELETE", "bản tin", preview.ConfirmToken);
+        Assert.Equal(ids.Length, env.Repo.GetDeletedEmails().Count);
+
+        env.Ops.SetDisposition(ids[..WorkspaceOperations.MaxUnconfirmedDispositions], null, "KEEP", "xem lại", null);           // a few: at once
+        Assert.Single(env.Repo.GetDeletedEmails());
+    }
+
+    [Fact]
     public async Task Filters_read_periods_and_names_the_same_way_everywhere()
     {
         using var env = await SeedAsync();
@@ -186,6 +215,22 @@ public class WorkspaceOperationsTests
         Assert.Throws<ArgumentException>(() => env.Ops.AgentOutput(Path.Combine(busy, "mine.docx"), "", folder: false));
         var startup = Environment.GetFolderPath(Environment.SpecialFolder.Startup);
         Assert.Throws<ArgumentException>(() => env.Ops.AgentOutput(Path.Combine(startup, "MailVault"), "", folder: true));
+        // network places: refused before anything contacts the host; a mapped drive can be read but gets no export
+        foreach (var unc in new[] { @"\\host.invalid\share", "//host.invalid/share", @"\\?\UNC\host.invalid\share", @"\??\UNC\host.invalid\share", @"\\.\UNC\host.invalid\share", @"\\?\C:\x", @"C:\x\a.txt:hidden" })
+        {
+            Assert.Contains("not a plain path", Assert.Throws<ArgumentException>(() => env.Ops.AgentOutput(unc, "", folder: true)).Message);
+            Assert.Contains("not a plain path", Assert.Throws<ArgumentException>(() => env.Ops.VerifyEvidence(unc)).Message);
+            Assert.Contains("not a plain path", Assert.Throws<ArgumentException>(() => env.Ops.UpdateSettings(new Dictionary<string, string?> { ["semantic.model_dir"] = unc }, null)).Message);
+            Assert.Contains("not a plain path", Assert.Throws<ArgumentException>(() => env.Ops.ExportProfile("client", "Delta", unc)).Message);
+            var jobs = new JobManager(env.Ws.Workspace);
+            Assert.Contains("not a plain path", Assert.Throws<ArgumentException>(() => env.Ops.StartScan(jobs, env.Factory, null, [unc], null)).Message);
+        }
+        var mapped = Path.Combine(env.Ws.Root, "mapped");
+        Assert.Equal(mapped, env.Ops.AgentOutput(mapped, "", folder: true));
+        env.Ops.DriveTypeOf = _ => DriveType.Network;
+        Assert.Contains("network drive", Assert.Throws<ArgumentException>(() => env.Ops.AgentOutput(mapped, "", folder: true)).Message);
+        Assert.Equal(mapped, env.Ops.AgentPath(mapped, output: false));
+        Assert.Equal(inOutput, env.Ops.AgentOutput(inOutput, "", folder: true));      // the user's own workspace, wherever it is
         Assert.Equal("_CON.txt", MailVault.Core.Export.ExportService.Sanitize("CON.txt", 80, keepExtension: true));
     }
 

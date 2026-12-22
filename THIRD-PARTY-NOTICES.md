@@ -15,7 +15,7 @@ Modifications made for Mail Vault MCP, formerly Mail Vault CLI (each marked with
   code ignored partial reads, which `DeflateStream` can return; fixed an off-by-one buffer size in `RtfDecompressor`.
 - `Message`: added `MessageClass` and `NodeId`; `XstFile` reads `PidTagMessageClass` from the contents table.
 - Removed every API that writes files (`XstFile.SaveAttachment(string …)`, `SaveAttachmentToFolder`, `SaveAttachmentsToFolder`,
-  `SaveVisibleAttachmentsToAssociatedFolder`, `Message.ExportToFile`): the reader can only read source files.
+  `SaveVisibleAttachmentsToAssociatedFolder`, `ExportMessageProperties` with its CSV helpers, `Message.ExportToFile`): the reader can only read source files.
 
 ## multilingual-e5-small (MIT)
 
