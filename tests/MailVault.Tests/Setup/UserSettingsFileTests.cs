@@ -54,8 +54,29 @@ public sealed class UserSettingsFileTests : IDisposable
         var file = new UserSettingsFile(NewFolder, OldFolder);
         Assert.Null(file.ReadWorkspaceFolder());
         Directory.CreateDirectory(NewFolder);
+        Assert.Null(file.Problem());
         File.WriteAllText(file.Path, "{ not json");
         Assert.Null(file.ReadWorkspaceFolder());
+    }
+
+    [Theory]
+    [InlineData("{ not json")]
+    [InlineData("")]
+    [InlineData("[]")]
+    [InlineData("{ \"WorkspaceFolder\": 5 }")]
+    [InlineData("{ \"WorkspaceFolder\": \"\" }")]
+    public void Unreadable_settings_never_mean_the_default_workspace(string json)
+    {
+        if (Environment.GetEnvironmentVariable("MAILVAULT_WORKSPACE") is not null) return;
+        Directory.CreateDirectory(NewFolder);
+        var file = new UserSettingsFile(NewFolder);
+        File.WriteAllText(file.Path, json);
+        Assert.Contains(file.Path, Assert.Throws<InvalidOperationException>(() => Workspace.ResolveDefault(file)).Message);
+
+        WriteSettings(NewFolder, @"E:\Saved");
+        using (File.Open(file.Path, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.Throws<InvalidOperationException>(() => Workspace.ResolveDefault(file));   // locked by another program
+        Assert.Equal(@"E:\Saved", Workspace.ResolveDefault(file));
     }
 
     [Fact]

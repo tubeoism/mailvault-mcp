@@ -76,7 +76,13 @@ if (args.Length > 0 && args[0] is "--help" or "-h" or "/?" or "help")
 }
 var opts = Cli.Parse(args);
 var command = opts.Command;
-var workspacePath = opts.Get("workspace") ?? Workspace.ResolveDefault();
+string workspacePath;
+try { workspacePath = opts.Get("workspace") ?? Workspace.ResolveDefault(); }
+catch (InvalidOperationException ex)
+{
+    Console.Error.WriteLine(ex.Message);
+    return 2;
+}
 // Read-only measurement: must not create, migrate or checkpoint the workspace database.
 if (command == "perf") return PerfCommand.Run(opts, workspacePath);
 // Optional extra source folder (read-only): scanned when the workspace has no source list yet, always protected.

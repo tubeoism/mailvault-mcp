@@ -89,8 +89,44 @@ public class AppSettingsTests
         again = AppSettings.Load();
         Assert.True(UpdateRules.IsFromChannel("1.2.0", again.DownloadedUpdateVersion, again.DownloadedUpdateChannel, again.UpdateChannel));
 
+
+        // Damaged: the user is asked for the folder again, and the damaged file is kept when the settings are saved.
         System.IO.File.WriteAllText(File, "{ broken");
-        Assert.False(AppSettings.Load().IsFirstRun);                            // unreadable is not a first start: no welcome question
+        var damaged = AppSettings.Load();
+        Assert.Equal((false, true, true, null), (damaged.IsFirstRun, damaged.WorkspaceLost, damaged.WasDamaged, damaged.CannotOpen));
+        damaged.WorkspaceFolder = @"D:\Vault";
+        damaged.Save();
+        Assert.Equal("{ broken", System.IO.File.ReadAllText(Assert.Single(Directory.GetFiles(TestSettings.Folder, "settings.damaged-*.json"))));
+        Assert.Equal((@"D:\Vault", false, false), (AppSettings.Load().WorkspaceFolder, damaged.WorkspaceLost, damaged.WasDamaged));
+
+        // One bad value costs only itself.
+        System.IO.File.WriteAllText(File, """{ "WorkspaceFolder": "D:\\Vault", "Theme": "Dark", "Language": "en", "MinimizeToTray": true }""");
+        var partly = AppSettings.Load();
+        Assert.Equal((false, true), (partly.WorkspaceLost, partly.WasDamaged));
+        Assert.Equal((@"D:\Vault", ThemeMode.System, "en", true), (partly.WorkspaceFolder, partly.Theme, partly.Language, partly.MinimizeToTray));
+
+        System.IO.File.WriteAllText(File, """{ "WorkspaceFolder": null, "Language": "en" }""");
+        Assert.True(AppSettings.Load().WorkspaceLost);
+
+        // Held by another program: not damaged, so nothing may be written over it.
+        using (System.IO.File.Open(File, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.NotNull(AppSettings.Load().CannotOpen);
+        Assert.Null(AppSettings.Load().CannotOpen);
+    }
+
+    [Fact]
+    public void The_last_workspace_is_suggested_only_while_it_holds_a_database()
+    {
+        var folder = Directory.CreateTempSubdirectory("mv-last").FullName;
+        try
+        {
+            Assert.Null(OverviewSnapshot.LastWorkspace(folder));
+            new OverviewSnapshot(folder, new Core.Data.PipelineStats(), [], null, false).Write(folder);
+            Assert.Null(OverviewSnapshot.LastWorkspace(folder));
+            System.IO.File.WriteAllText(Path.Combine(folder, Core.Data.StateDatabase.FileName), "");
+            Assert.Equal(folder, OverviewSnapshot.LastWorkspace(folder));
+        }
+        finally { Directory.Delete(folder, true); }
     }
 }
 

@@ -45,19 +45,61 @@ public sealed class AppSettings
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsFirstRun { get; private set; }
 
+    /// <summary>Set when the file exists but cannot be opened (locked, no access): the app says so and stops, changing nothing.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? CannotOpen { get; private set; }
+
+    /// <summary>The file was damaged and did not give the workspace folder: the user must choose it again, never a silent default.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool WorkspaceLost { get; private set; }
+
+    /// <summary>Something in the file could not be read and went back to its default. The file is kept when it is next written.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool WasDamaged { get; private set; }
+
     private static UserSettingsFile File => UserSettingsFile.Current();
 
     public static AppSettings Load()
     {
         var file = File;
         file.MigrateLegacy();
+        if (!file.Exists) return new AppSettings { IsFirstRun = true };
+        string text;
+        for (var attempt = 1; ; attempt++)
+        {
+            try { text = System.IO.File.ReadAllText(file.Path); break; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (attempt == 5) return new AppSettings { CannotOpen = ex.Message };
+                Thread.Sleep(100);   // a virus scanner or a backup may hold it for a moment
+            }
+        }
         try
         {
-            if (file.Exists)
-                return JsonSerializer.Deserialize<AppSettings>(System.IO.File.ReadAllText(file.Path)) ?? new AppSettings();
+            if (JsonSerializer.Deserialize<AppSettings>(text) is { } settings && !string.IsNullOrWhiteSpace(settings.WorkspaceFolder)) return settings;
         }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { return new AppSettings(); }
-        return new AppSettings { IsFirstRun = true };
+        catch (JsonException) { }
+        return Salvage(text);
+    }
+
+    /// <summary>One bad value (or a hand edit) must not cost the others: every setting that can be read is kept.</summary>
+    private static AppSettings Salvage(string text)
+    {
+        var settings = new AppSettings { WasDamaged = true, WorkspaceLost = true };
+        try
+        {
+            using var doc = JsonDocument.Parse(text);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return settings;
+            foreach (var p in typeof(AppSettings).GetProperties().Where(p => p.SetMethod is { IsPublic: true }))
+            {
+                if (!doc.RootElement.TryGetProperty(p.Name, out var value) || value.ValueKind == JsonValueKind.Null) continue;
+                try { p.SetValue(settings, value.Deserialize(p.PropertyType)); }
+                catch (JsonException) { continue; }
+                if (p.Name == nameof(WorkspaceFolder)) settings.WorkspaceLost = string.IsNullOrWhiteSpace(settings.WorkspaceFolder);
+            }
+        }
+        catch (JsonException) { }
+        return settings;
     }
 
     /// <summary>Writes the settings (older files with API keys or a threshold are rewritten without them).</summary>
@@ -65,9 +107,11 @@ public sealed class AppSettings
     {
         var file = File;
         Directory.CreateDirectory(file.Folder);
+        if (WasDamaged && file.Exists)
+            System.IO.File.Copy(file.Path, Path.Combine(file.Folder, $"settings.damaged-{DateTime.Now:yyyyMMdd-HHmmss}.json"), overwrite: true);
         var tmp = file.Path + ".tmp";
         System.IO.File.WriteAllText(tmp, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
         System.IO.File.Move(tmp, file.Path, overwrite: true);
-        IsFirstRun = false;
+        IsFirstRun = WorkspaceLost = WasDamaged = false;
     }
 }

@@ -59,6 +59,23 @@ public sealed class UserSettingsFile(string folder, string? legacyFolder = null)
     public string? ReadWorkspaceFolder() =>
         ReadWorkspaceFolder(Path) ?? (Exists || LegacyPath is null ? null : ReadWorkspaceFolder(LegacyPath));
 
+    /// <summary>
+    /// Why the workspace folder cannot be read from an existing file (null = nothing wrong, or no file yet). Callers must not
+    /// fall back to the default workspace then: they would open an empty archive beside the real one.
+    /// </summary>
+    public string? Problem()
+    {
+        var file = Exists || LegacyPath is null ? Path : LegacyPath;
+        try
+        {
+            if (!File.Exists(file)) return null;
+            using var doc = JsonDocument.Parse(File.ReadAllText(file));
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return "not a JSON object";
+            return doc.RootElement.TryGetProperty("WorkspaceFolder", out _) && ReadWorkspaceFolder(file) is null ? "WorkspaceFolder is not a folder path" : null;
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { return ex.Message; }
+    }
+
     private static string? ReadWorkspaceFolder(string file)
     {
         try

@@ -8,15 +8,21 @@ namespace MailVault.Desktop.Views;
 
 /// <summary>
 /// First start on this computer: asks where the workspace (extracted emails, database, exports) should live. Closing the
-/// window keeps the default <c>Documents\mailvault-mcp</c>.
+/// window keeps the default <c>Documents\mailvault-mcp</c>. Also asks again when settings.json is damaged
+/// (<see cref="AskAgain"/>): closing the window then means "not now" and nothing is opened.
 /// </summary>
 public partial class WelcomeWindow : Window
 {
     public string Folder { get; private set; }
 
-    public WelcomeWindow(string initial)
+    public WelcomeWindow(string initial, bool again = false)
     {
         InitializeComponent();
+        if (again)
+        {
+            Heading.SetResourceReference(System.Windows.Controls.TextBlock.TextProperty, "Welcome.AgainTitle");
+            Body.SetResourceReference(System.Windows.Controls.TextBlock.TextProperty, "Welcome.AgainBody");
+        }
         Folder = initial;
         Show(initial);
     }
@@ -47,5 +53,12 @@ public partial class WelcomeWindow : Window
         var w = new WelcomeWindow(Workspace.DefaultRoot);
         w.ShowDialog();
         return w.Folder;
+    }
+
+    /// <summary>settings.json is damaged: the folder the user confirms, or null when the window is closed.</summary>
+    public static string? AskAgain(string? suggested)
+    {
+        var w = new WelcomeWindow(suggested ?? Workspace.DefaultRoot, again: true);
+        return w.ShowDialog() == true ? w.Folder : null;
     }
 }
