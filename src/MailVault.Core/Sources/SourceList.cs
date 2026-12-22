@@ -107,7 +107,8 @@ public static class SourceList
     {
         var roots = new List<string>();
         foreach (var e in Load(repo))
-            roots.Add(Directory.Exists(e.Path) ? e.Path : System.IO.Path.GetDirectoryName(e.Path) ?? e.Path);
+            // a folder that is not reachable now (drive unplugged) is still that folder, not the one above it
+            roots.Add(Directory.Exists(e.Path) || !IsMailFile(e.Path) ? e.Path : System.IO.Path.GetDirectoryName(e.Path) ?? e.Path);
         foreach (var s in repo.GetSources())
             if (System.IO.Path.GetDirectoryName(s.Path) is { Length: > 0 } dir) roots.Add(dir);
         roots.AddRange(extra ?? []);

@@ -109,12 +109,30 @@ public sealed class HoldService(Repository repo)
         return new HoldChange(holdId, emails, threads, already, notFound);
     }
 
+    /// <summary>
+    /// Throws when an email is to leave the hold alone while its whole thread is held: the thread entry would go on holding it.
+    /// </summary>
+    public void CheckRemovable(long holdId, IReadOnlyCollection<long>? emailIds, IReadOnlyCollection<long>? threadIds)
+    {
+        if (emailIds is not { Count: > 0 }) return;
+        using var c = repo.Db.Open();
+        var threads = c.Query<long>("""
+            SELECT DISTINCT i.thread_id FROM hold_items i JOIN emails e ON e.thread_id=i.thread_id
+            WHERE i.hold_id=@holdId AND i.kind='thread' AND e.id IN @emailIds
+            """, new { holdId, emailIds }).Except(threadIds ?? []).Order().ToList();
+        if (threads.Count > 0)
+            throw new InvalidOperationException(
+                $"The whole thread {string.Join(", ", threads.Select(t => "T" + t))} is held, so its emails stay held one by one. "
+                + "Take the thread out (threadIds), then add the emails to keep.");
+    }
+
     /// <summary>Takes items out of an open hold (an email added by mistake). Whole-thread entries are removed with their emails.</summary>
     public int Remove(long holdId, IReadOnlyCollection<long>? emailIds, IReadOnlyCollection<long>? threadIds, string reason)
     {
         var hold = Require(holdId);
         if (!hold.IsOpen) throw new InvalidOperationException($"Hold '{hold.Name}' was released.");
         if (string.IsNullOrWhiteSpace(reason)) throw new ArgumentException("Give a reason for taking items out of a hold (audited).");
+        CheckRemovable(holdId, emailIds, threadIds);
         using var c = repo.Db.Open();
         using var tx = c.BeginTransaction();
         var n = 0;

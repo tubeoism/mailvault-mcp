@@ -38,6 +38,10 @@ public sealed class FakeMailSource(string path, Dictionary<string, List<SourceMe
     public Func<SourceMessage, bool>? ErrorWhen { get; set; }
     /// <summary>Folders that cannot be listed at all.</summary>
     public HashSet<string> BrokenFolders { get; } = [];
+    /// <summary>Extra text in the .eml of a message: two sources rarely hold byte-identical copies of the same email.</summary>
+    public Func<SourceMessage, string>? EmlExtra { get; set; }
+    /// <summary>Runs just before the .eml of a message is built (another scan storing the same email meanwhile).</summary>
+    public Action<SourceMessage>? BeforeEml { get; set; }
     public Dictionary<string, List<SourceMessage>> Folders => folders;
 
     public IReadOnlyList<SourceFolder> GetFolders() =>
@@ -67,8 +71,9 @@ public sealed class FakeMailSource(string path, Dictionary<string, List<SourceMe
             }
             yield return new SourceReadResult(new SourceEnvelope(m, s =>
             {
+                BeforeEml?.Invoke(m);
                 using var w = new StreamWriter(s, leaveOpen: true);
-                w.Write($"Subject: {m.Subject}\r\n\r\n{m.BodyText}");
+                w.Write($"Subject: {m.Subject}\r\n{EmlExtra?.Invoke(m)}\r\n{m.BodyText}");
             }), false, null, m.SourceKey);
         }
     }

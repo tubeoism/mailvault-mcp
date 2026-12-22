@@ -171,4 +171,47 @@ public class RetentionRulesTests
         ws.Repo.SaveAnalysis(id, "ctx", "[]", [], new MailVault.Core.Data.Repository.AnalysisMeta("claude-code", "new", false, Incremental: false));
         Assert.Equal("new", Version());                                    // a full analysis scores everything again
     }
+
+    [Fact]
+    public async Task Removing_an_always_delete_rule_keeps_the_manual_choice_and_asks_the_ai_again()
+    {
+        using var ws = new TempWorkspace();
+        ws.Repo.SaveRules(new RuleSet { InternalDomains = [new() { Domain = "acmefirm.com" }] });
+        var rule = RetentionRules.Add(ws.Repo, Disposition.Delete, "sender", "delta.vn", null);
+        var f = new FakeMailSourceFactory();
+        var path = Path.Combine(ws.Root, "a.pst");
+        File.WriteAllText(path, "x");
+        f.Sources[path] = new FakeMailSource(path, new()
+        {
+            ["Inbox"] =
+            [
+                Mail.Msg("1", "Bản tin 1", "news@delta.vn", "an@acmefirm.com", T, "Tin 1.", "<n1@delta>"),
+                Mail.Msg("2", "Bản tin 2", "news@delta.vn", "an@acmefirm.com", T.AddDays(1), "Tin 2.", "<n2@delta>"),
+            ],
+        });
+        var p = new IngestionPipeline(ws.Repo, ws.Workspace, f);
+        await p.IngestAsync([path], null, null, CancellationToken.None);
+        p.BuildThreads(null);
+        p.Classify(null, CancellationToken.None);
+        Assert.Equal(2, ws.Repo.CountRuleDecided());
+        Assert.Equal(0, ws.Repo.GetPendingVolume().Emails);
+
+        var kept = ws.Repo.QueryThreads().Single(t => t.Subject == "Bản tin 1");
+        var email = ws.Repo.GetThreadEmailsWithAssessments(kept.Id).Single().Email.Id;
+        ws.Repo.SetOverride(email, Disposition.Keep);
+        RetentionRules.Remove(ws.Repo, rule.Id);
+
+        var after = ws.Repo.GetThreadEmailsWithAssessments(kept.Id).Single().Assessment;
+        Assert.NotNull(after);
+        Assert.Equal(Disposition.Keep, after.OverrideDisposition);
+        Assert.Null(after.RuleDisposition);
+        Assert.Equal(2, ws.Repo.GetPendingVolume().Emails);                 // both go to the AI now
+        Assert.Equal(2, ws.Repo.GetPendingVolume().Threads);
+
+        FakeAgent.AnalyseAll(ws.Repo, _ => 1);
+        after = ws.Repo.GetThreadEmailsWithAssessments(kept.Id).Single().Assessment!;
+        Assert.Equal("ai", after.Source);
+        Assert.Equal(Disposition.Keep, after.EffectiveDisposition);          // the hand-made choice still wins
+        Assert.DoesNotContain(ws.Repo.GetDeletedEmails(), x => x.Id == email);
+    }
 }

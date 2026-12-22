@@ -37,6 +37,7 @@ public sealed class IngestionPipeline(Repository repo, Workspace workspace, IMai
         PauseToken? pause, CancellationToken ct)
     {
         workspace.EnsureCreated();
+        StagedEml.CleanUp(workspace);
         repo.ResetInterruptedSources();   // callers hold the WorkspaceLock, so nothing else is ingesting
         long total = 0, done = 0;
         var paths = sourcePaths.Where(factory.CanOpen).ToList();
@@ -77,6 +78,9 @@ public sealed class IngestionPipeline(Repository repo, Workspace workspace, IMai
             report(folders.Where(f => doneFolders.Contains(f.Path)).Sum(f => (long)f.ItemCount), sourceTotal, name);
 
             bool complete = true;
+            // Folders of one source can share a path: they are recorded as one, closed after the last with their total.
+            var open = folders.GroupBy(f => f.Path, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+            var folderErrors = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var folder in folders)
             {
                 if (doneFolders.Contains(folder.Path)) continue;
@@ -86,7 +90,6 @@ public sealed class IngestionPipeline(Repository repo, Workspace workspace, IMai
                 var batch = new List<Repository.IngestItem>(BatchSize);
                 var skipped = new List<Repository.SkippedItem>();
                 var errors = new List<Repository.FailedItem>();
-                string? folderError = null;
                 long heldBytes = 0;
 
                 void Flush()
@@ -105,7 +108,8 @@ public sealed class IngestionPipeline(Repository repo, Workspace workspace, IMai
                     if (r.FolderError)
                     {
                         // The folder could not be listed: nothing in it was seen. Never mark it done.
-                        folderError = r.Error ?? "folder could not be read";
+                        var folderError = r.Error ?? "folder could not be read";
+                        folderErrors[folder.Path] = folderError;
                         workspace.Log("ingest", $"[{name}] FOLDER {folder.Path}: {folderError}");
                         continue;
                     }
@@ -120,13 +124,14 @@ public sealed class IngestionPipeline(Repository repo, Workspace workspace, IMai
                     {
                         var env = r.Envelope;
                         var email = EmailFactory.Create(env.Message);
-                        batch.Add(new Repository.IngestItem(email, r.SourceKey, folder.Path, rel => WriteEml(env, rel, name)));
+                        batch.Add(new Repository.IngestItem(email, r.SourceKey, folder.Path, () => StageEml(env, name)));
                         heldBytes += env.HeldBytes;
                     }
                     if (batch.Count + skipped.Count + errors.Count >= BatchSize || heldBytes >= MaxBatchBytes) Flush();
                 }
                 Flush();
-                if (repo.FinishFolder(sourceId, folder.Path, folder.ItemCount, folderError) != "done") complete = false;
+                if (--open[folder.Path] > 0) continue;
+                if (repo.FinishFolder(sourceId, folder.Path, counts[folder.Path], folderErrors.GetValueOrDefault(folder.Path)) != "done") complete = false;
             }
             repo.RefreshSourceCounters(sourceId);
             repo.SetSourceStatus(sourceId, complete ? "done" : "partial",
@@ -155,20 +160,17 @@ public sealed class IngestionPipeline(Repository repo, Workspace workspace, IMai
     // ERROR_SHARING_VIOLATION (32) / ERROR_LOCK_VIOLATION (33)
     internal static bool IsLockViolation(IOException ex) => (ex.HResult & 0xFFFF) is 32 or 33;
 
-    /// <summary>Writes the .eml atomically (tmp + move) and returns its byte fingerprint; null (and a log line) when it could not be written.</summary>
-    private Evidence.EmlFingerprint? WriteEml(SourceEnvelope env, string relativePath, string sourceName)
+    /// <summary>Writes the .eml to a temporary file with its byte fingerprint; null (and a log line) when it could not be written.</summary>
+    private StagedEml? StageEml(SourceEnvelope env, string sourceName)
     {
-        var full = workspace.Resolve(relativePath);
-        // unique per write: two sources read in parallel can store the same (content-addressed) email at the same time
-        var tmp = $"{full}.{Guid.NewGuid():N}.tmp";
+        // unique per write: two sources read in parallel can hold the same email at the same time
+        var tmp = Path.Combine(StagedEml.Folder(workspace), $"{Guid.NewGuid():N}.tmp");
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            Directory.CreateDirectory(Path.GetDirectoryName(tmp)!);
             using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
                 env.WriteEml(fs);
-            var fp = Evidence.EmlFingerprint.Of(tmp);
-            File.Move(tmp, full, overwrite: true);
-            return fp;
+            return new StagedEml(tmp, Evidence.EmlFingerprint.Of(tmp), workspace);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or FormatException
                                    or NotSupportedException or ArgumentException)

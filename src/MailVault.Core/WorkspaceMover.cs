@@ -15,8 +15,9 @@ public enum WorkspaceMoveMode
 }
 
 /// <summary>SourcesInside: a source .pst (or source folder) lies inside the workspace, so the old folder may not be deleted.
-/// InUse: another program (an AI tool running the MCP server, another app window) still has the database open.</summary>
-public enum WorkspaceMoveError { SameFolder, Nested, NotEmpty, SourcesInside, InUse }
+/// InUse: another program (an AI tool running the MCP server, another app window) still has the database open.
+/// Links: the workspace holds a junction or symbolic link; what it points to is not part of the workspace.</summary>
+public enum WorkspaceMoveError { SameFolder, Nested, NotEmpty, SourcesInside, InUse, Links }
 
 /// <summary>The chosen folder cannot receive the workspace (see <see cref="Reason"/>).</summary>
 public sealed class WorkspaceMoveException(WorkspaceMoveError reason, string message) : InvalidOperationException(message)
@@ -56,7 +57,8 @@ public static class WorkspaceMover
             throw new WorkspaceMoveException(WorkspaceMoveError.Nested, "The new folder must not be inside the current workspace (or contain it).");
         if (Directory.Exists(dst) && Directory.EnumerateFileSystemEntries(dst).Any())
             throw new WorkspaceMoveException(WorkspaceMoveError.NotEmpty, "The new folder must be empty.");
-        if (mode == WorkspaceMoveMode.Move && (sourcePaths ?? []).FirstOrDefault(p => !string.IsNullOrWhiteSpace(p) && WorkspaceGuard.IsInside(p, src)) is { } inside)
+        if (mode == WorkspaceMoveMode.Move && (sourcePaths ?? []).FirstOrDefault(p => !string.IsNullOrWhiteSpace(p)
+                && (WorkspaceGuard.IsInside(p, src) || WorkspaceGuard.IsInside(WorkspaceGuard.RealPath(p), WorkspaceGuard.RealPath(src)))) is { } inside)
             throw new WorkspaceMoveException(WorkspaceMoveError.SourcesInside,
                 $"The source '{inside}' is inside the current workspace; moving would delete it. Copy instead, or move the source out first.");
     }
@@ -78,7 +80,8 @@ public static class WorkspaceMover
         if (File.Exists(db)) Checkpoint(db);
         SqliteConnection.ClearAllPools();
 
-        var files = Directory.EnumerateFiles(src, "*", SearchOption.AllDirectories)
+        var (allFiles, folders) = Tree(src);
+        var files = allFiles
             .Where(f => !string.Equals(Path.GetFileName(f), WorkspaceLock.FileName, StringComparison.OrdinalIgnoreCase))
             .Select(f => new FileInfo(f))
             .ToList();
@@ -102,7 +105,7 @@ public static class WorkspaceMover
                 progress?.Report(new WorkspaceMoveProgress(i + 1, files.Count, done, total));
             }
             // Empty folders (store/, logs/) are part of the layout too.
-            foreach (var d in Directory.EnumerateDirectories(src, "*", SearchOption.AllDirectories))
+            foreach (var d in folders)
                 Directory.CreateDirectory(Path.Combine(dst, Path.GetRelativePath(src, d)));
         }
         catch
@@ -118,17 +121,41 @@ public static class WorkspaceMover
         try
         {
             // The caller still holds the workspace lock: delete everything else; RemoveLeftover clears the lock file later.
-            foreach (var f in Directory.EnumerateFiles(src, "*", SearchOption.AllDirectories).ToList())
+            var (left, leftFolders) = Tree(src);
+            foreach (var f in left)
                 if (!IsLockFile(src, f)) File.Delete(f);
-            foreach (var d in Directory.EnumerateDirectories(src, "*", SearchOption.AllDirectories).OrderByDescending(d => d.Length).ToList())
+            foreach (var d in leftFolders.OrderByDescending(d => d.Length))
                 Directory.Delete(d);
             RemoveLeftover(src);
             return new WorkspaceMoveResult(files.Count, total, false);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or WorkspaceMoveException)
         {
             return new WorkspaceMoveResult(files.Count, total, true, ex.Message);
         }
+    }
+
+    /// <summary>
+    /// Every file and folder below <paramref name="root"/>. Throws when one is a junction or symbolic link: following it would
+    /// copy, and for a move delete, files outside the workspace (possibly the source .pst files). Folders that cannot be read
+    /// throw too, so nothing is left out silently.
+    /// </summary>
+    private static (List<string> Files, List<string> Folders) Tree(string root)
+    {
+        var files = new List<string>();
+        var folders = new List<string>();
+        var todo = new Stack<string>([root]);
+        var options = new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = false };
+        while (todo.TryPop(out var folder))
+            foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos("*", options))
+            {
+                if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint) && entry.LinkTarget is { } target)
+                    throw new WorkspaceMoveException(WorkspaceMoveError.Links,
+                        $"'{entry.FullName}' is a link to '{target}', outside the workspace. Remove the link first.");
+                if (entry is DirectoryInfo) { folders.Add(entry.FullName); todo.Push(entry.FullName); }
+                else files.Add(entry.FullName);
+            }
+        return (files, folders);
     }
 
     /// <summary>Deletes an emptied old workspace folder (only its lock file may be left). Call once the lock is released.</summary>

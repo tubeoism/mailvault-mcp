@@ -249,4 +249,72 @@ public class EvidenceTests
         Assert.Contains("Vụ đã xong", audit);
         Assert.Contains("Không cần lưu nữa", audit);
     }
+
+    [Fact]
+    public async Task Merging_two_threads_of_the_same_hold_keeps_one_entry_and_the_protection()
+    {
+        using var env = await SeedAsync();
+        var fee = env.Id("Phí dịch vụ quý 1");
+        var reply = env.Id("RE: Phí dịch vụ quý 1");
+        var meeting = env.Id("Thư mời họp");
+        var a = env.Scalar<long>("SELECT thread_id FROM emails WHERE id=@fee", new { fee });
+        var b = env.Scalar<long>("SELECT thread_id FROM emails WHERE id=@meeting", new { meeting });
+        var hold = env.Holds.Create("Vụ Delta", null, null);
+        env.Holds.Add(hold.Id, null, [a, b], null);
+
+        env.Ws.Repo.ApplyThreads(new Dictionary<long, long> { [fee] = fee, [reply] = fee, [meeting] = fee });
+
+        Assert.Equal([a], ThreadItems(env, hold.Id));
+        env.MarkDelete(meeting);
+        Assert.Empty(env.Ws.Repo.GetDeletedEmails());
+    }
+
+    private static List<long> ThreadItems(Env env, long holdId)
+    {
+        using var c = env.Ws.Repo.Db.Open();
+        return c.Query<long>("SELECT thread_id FROM hold_items WHERE hold_id=@holdId AND kind='thread'", new { holdId }).ToList();
+    }
+
+    [Fact]
+    public async Task One_email_cannot_be_taken_out_while_its_whole_thread_is_held()
+    {
+        using var env = await SeedAsync();
+        var fee = env.Id("Phí dịch vụ quý 1");
+        var thread = env.Scalar<long>("SELECT thread_id FROM emails WHERE id=@fee", new { fee });
+        var hold = env.Holds.Create("Vụ Delta", null, null);
+        env.Holds.Add(hold.Id, null, [thread], null);
+
+        var ex = Assert.Throws<InvalidOperationException>(() => env.Holds.Remove(hold.Id, [fee], null, "nhầm"));
+        Assert.Contains($"T{thread}", ex.Message);
+        Assert.Throws<InvalidOperationException>(() => env.Ops.RemoveFromHold(hold.Id, [fee], null, "nhầm", null));   // told at the preview
+        Assert.Equal(2, env.Holds.Require(hold.Id).Emails);
+        Assert.True(env.Holds.Remove(hold.Id, [fee], [thread], "nhầm") > 0);
+        Assert.Equal(0, env.Holds.Require(hold.Id).Emails);
+    }
+
+    [Fact]
+    public async Task Orphaned_items_are_reported_for_open_holds_only()
+    {
+        using var env = await SeedAsync();
+        var hold = env.Holds.Create("Vụ Delta", null, null);
+        env.Sql("INSERT INTO hold_items(hold_id, kind, thread_id, added_by, added_utc) VALUES(@Id, 'thread', 999999, 'x', '2024-01-01')", new { hold.Id });
+        long Orphans() => new MailVault.Core.Integrity.IntegrityService(env.Ws.Repo, env.Ws.Workspace).Run(new())
+            .Checks.Single(c => c.Code == "thread_data_orphan").Count;
+        Assert.Equal(1, Orphans());
+        env.Holds.Release(hold.Id, "xong");
+        Assert.Equal(0, Orphans());
+    }
+
+    [Fact]
+    public async Task A_purge_removes_the_text_of_the_email_from_the_database_and_the_search_index()
+    {
+        using var env = await SeedAsync();
+        var fee = env.Id("Phí dịch vụ quý 1");
+        env.MarkDelete(fee);
+        var r = new MailVault.Core.Export.ExportService(env.Ws.Repo, env.Ws.Workspace).PurgeDeleted();
+        Assert.Equal(1, r.Purged);
+        Assert.Equal("", env.Scalar<string>("SELECT body_text || body_delta FROM emails WHERE id=@fee", new { fee }));
+        Assert.Equal("Phí dịch vụ quý 1", env.Scalar<string>("SELECT subject FROM emails WHERE id=@fee", new { fee }));   // threading still needs it
+        Assert.Equal(0, env.Scalar<int>("SELECT COUNT(*) FROM email_fts WHERE email_fts MATCH '\"đồng ý\"'"));
+    }
 }

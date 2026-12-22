@@ -386,7 +386,7 @@ public sealed class Repository
             """, new { sourceId }).ToList();
     }
 
-    private static void UpsertIssue(IDbConnection c, IDbTransaction tx, long sourceId, string folderPath, string sourceKey,
+    internal static void UpsertIssue(IDbConnection c, IDbTransaction tx, long sourceId, string folderPath, string sourceKey,
         string kind, string message, DateTime now) =>
         c.Execute("""
             INSERT INTO ingest_issues(source_id,folder_path,source_key,kind,message,first_utc,last_utc)
@@ -396,9 +396,8 @@ public sealed class Repository
             """, new { sourceId, folderPath, sourceKey, kind, message, now }, tx);
 
     // ------------------------------------------------------------------ ingestion batch
-    /// <summary>An email to store. <see cref="WriteEml"/> writes the .eml to the given relative path and returns its
-    /// byte fingerprint; null = the write failed.</summary>
-    public sealed record IngestItem(EmailRecord Email, string SourceKey, string FolderPath, Func<string, Evidence.EmlFingerprint?>? WriteEml);
+    /// <summary>An email to store. <see cref="StageEml"/> writes the .eml to a temporary file; null = the write failed.</summary>
+    public sealed record IngestItem(EmailRecord Email, string SourceKey, string FolderPath, Func<Ingestion.StagedEml?>? StageEml);
     public sealed record SkippedItem(string SourceKey, string? MessageClass);
     public sealed record FailedItem(string SourceKey, string Error);
     public sealed record BatchResult(int New, int Duplicates);
@@ -410,28 +409,31 @@ public sealed class Repository
     public BatchResult IngestBatch(long sourceId, string folderPath, IReadOnlyList<IngestItem> items,
         IReadOnlyList<SkippedItem>? skipped = null, IReadOnlyList<FailedItem>? errors = null)
     {
-        var written = WriteEmlsAhead(items);
-        return SqliteBusy.Retry(() => IngestBatchCore(sourceId, folderPath, items, skipped ?? [], errors ?? [], written));
+        var staged = new Dictionary<IngestItem, Ingestion.StagedEml?>(ReferenceEqualityComparer.Instance);
+        try
+        {
+            StageEmls(items, staged);
+            return SqliteBusy.Retry(() => IngestBatchCore(sourceId, folderPath, items, skipped ?? [], errors ?? [], staged));
+        }
+        finally { foreach (var s in staged.Values) s?.Discard(); }   // copies that were not needed after all
     }
 
     /// <summary>
-    /// Writes the .eml of every item that will need one (new email, or a stored email whose .eml is missing) BEFORE the
-    /// write transaction: building the MIME, reading PST attachments and flushing files no longer happens while the database
-    /// write lock is held, so the desktop app and the AI assistant are not kept waiting. Files are content-addressed
-    /// (path from the hash), so writing one that another process stores meanwhile, or a batch that is retried, is harmless.
+    /// Writes the .eml of every item that will probably need one (new email, or a stored email whose .eml is missing) BEFORE
+    /// the write transaction: building the MIME, reading PST attachments and flushing files does not happen while the
+    /// database write lock is held, so the desktop app and the AI assistant are not kept waiting. Each goes to a temporary
+    /// file of its own: only the transaction knows whether an item is new, a duplicate or a variant (other items of the
+    /// batch, or another source, may store the same email first), so only it gives the file its final name.
     /// </summary>
-    private Dictionary<IngestItem, Evidence.EmlFingerprint?> WriteEmlsAhead(IReadOnlyList<IngestItem> items)
+    private void StageEmls(IReadOnlyList<IngestItem> items, Dictionary<IngestItem, Ingestion.StagedEml?> staged)
     {
-        var written = new Dictionary<IngestItem, Evidence.EmlFingerprint?>(ReferenceEqualityComparer.Instance);
         using var c = Db.Open();
         foreach (var it in items)
         {
-            if (it.WriteEml is null) continue;
+            if (it.StageEml is null) continue;
             var existing = FindDuplicate(c, null, it.Email);
-            var needed = existing is null || (existing.Purged == 0 && existing.EmlPath is null);
-            if (needed && it.Email.EmlPath is { } path) written[it] = it.WriteEml(path);
+            if (existing is null || (existing.Purged == 0 && existing.EmlPath is null)) staged[it] = it.StageEml();
         }
-        return written;
     }
 
     private sealed class ExistingEmail
@@ -458,12 +460,16 @@ public sealed class Repository
     }
 
     private BatchResult IngestBatchCore(long sourceId, string folderPath, IReadOnlyList<IngestItem> items,
-        IReadOnlyList<SkippedItem> skipped, IReadOnlyList<FailedItem> errors, Dictionary<IngestItem, Evidence.EmlFingerprint?> written)
+        IReadOnlyList<SkippedItem> skipped, IReadOnlyList<FailedItem> errors, Dictionary<IngestItem, Ingestion.StagedEml?> staged)
     {
-        // written ahead; only an item whose state changed since (another process stored it) is written here
-        Evidence.EmlFingerprint? Eml(IngestItem it, string path) => written.TryGetValue(it, out var fp) ? fp : it.WriteEml!(path);
+        // staged ahead; only an item whose state changed since is written here
+        Evidence.EmlFingerprint? Eml(IngestItem it, string path)
+        {
+            if (!staged.TryGetValue(it, out var s)) staged[it] = s = it.StageEml!();
+            return s is not null && s.Place(path) ? s.Fingerprint : null;
+        }
         using var c = Db.Open();
-        using var tx = c.BeginTransaction();
+        using var tx = c.BeginTransaction(deferred: false);   // the write lock: no other scan decides about the same email now
         var now = DateTime.UtcNow;
         int added = 0, dups = 0;
         foreach (var it in items)
@@ -476,7 +482,7 @@ public sealed class Repository
             {
                 id = existing.Id; dups++;
                 // Heal a missing .eml (an earlier write failed) from this copy. Purged emails stay purged.
-                if (existing.Purged == 0 && existing.EmlPath is null && it.WriteEml is not null && e.EmlPath is not null)
+                if (existing.Purged == 0 && existing.EmlPath is null && it.StageEml is not null && e.EmlPath is not null)
                 {
                     var fp = Eml(it, e.EmlPath);
                     emlOk = fp is not null;
@@ -497,7 +503,7 @@ public sealed class Repository
                     RETURNING id
                     """, e, tx);
                 added++;
-                if (it.WriteEml is not null && e.EmlPath is not null)
+                if (it.StageEml is not null && e.EmlPath is not null)
                 {
                     var fp = Eml(it, e.EmlPath);
                     emlOk = fp is not null;
@@ -729,7 +735,11 @@ public sealed class Repository
     private static void MoveThreadKeyedData(IDbConnection c, IDbTransaction tx, IReadOnlyList<(long OldId, long NewId)> moves)
     {
         var merges = moves.Select(m => new { m.OldId, m.NewId }).ToList();
-        c.Execute("UPDATE hold_items SET thread_id=@NewId WHERE kind='thread' AND thread_id=@OldId", merges, tx);
+        // both threads in the same hold: the entry of the thread that stays is enough (unique per hold and thread)
+        c.Execute("""
+            UPDATE OR IGNORE hold_items SET thread_id=@NewId WHERE kind='thread' AND thread_id=@OldId;
+            DELETE FROM hold_items WHERE kind='thread' AND thread_id=@OldId;
+            """, merges, tx);
         c.Execute("""
             INSERT OR IGNORE INTO thread_service_lines(thread_id, service_line, source)
             SELECT @NewId, service_line, source FROM thread_service_lines WHERE thread_id=@OldId AND source='manual'
@@ -1319,7 +1329,15 @@ public sealed class Repository
             WHERE t.analysis_status IN (0,1,3,5) AND t."group"<>0 {where}
             """, p);
         r.Read();
-        return (r.GetInt64(0), r.GetInt64(1), r.GetInt64(2));
+        var (threads, emails, chars) = (r.GetInt64(0), r.GetInt64(1), r.GetInt64(2));
+        r.Close();
+        // Emails scored again although their thread keeps its summary (RetentionRules.Apply): not visible in the index above.
+        var again = c.QuerySingle<(long Emails, long Chars)>($"""
+            SELECT COUNT(*), COALESCE(SUM(e.text_len + 80),0)
+            FROM threads t JOIN assessments a ON a.thread_id=t.id JOIN emails e ON e.id=a.email_id
+            WHERE t.analysis_status=5 AND t.problem_context IS NOT NULL AND t."group"<>0 AND e.purged=0 AND a.source='stale' {where}
+            """, p);
+        return (threads, emails + again.Emails, chars + again.Chars);
     }
 
     /// <summary>Emails decided by an "always delete" retention rule without being sent to the AI.</summary>
@@ -1362,7 +1380,8 @@ public sealed class Repository
         SqliteBusy.Retry(() =>
         {
             using var c = Db.Open();
-            using var tx = c.BeginTransaction();
+            // the write lock before the check: a hold or a manual KEEP cannot be added between the check and the deletion
+            using var tx = c.BeginTransaction(deferred: false);
             var rows = c.Query<EmailRecord>($"""
                 SELECT e.id, e.eml_path FROM assessments a JOIN emails e ON e.id=a.email_id JOIN threads t ON t.id=a.thread_id
                 WHERE e.id IN @emailIds AND {PurgeableSql} AND NOT {HeldByAssessmentSql}
@@ -1412,15 +1431,29 @@ public sealed class Repository
             using var c = Db.Open();
             using var tx = c.BeginTransaction();
             MarkPurgedCore(c, tx, emailIds.ToList());
+            DeleteUnusedAttachmentTexts(c, tx);
             tx.Commit();
         });
+
+    /// <summary>
+    /// Removes extracted attachment text no email uses any more. Reads the whole table, so a purge calls it once after its
+    /// last batch, not in every batch.
+    /// </summary>
+    public void DeleteUnusedAttachmentTexts() => SqliteBusy.Retry(() =>
+    {
+        using var c = Db.Open();
+        DeleteUnusedAttachmentTexts(c, null);
+    });
+
+    private static void DeleteUnusedAttachmentTexts(IDbConnection c, IDbTransaction? tx) =>
+        c.Execute("DELETE FROM attachment_texts WHERE id NOT IN (SELECT text_id FROM attachments WHERE text_id IS NOT NULL)", transaction: tx);
 
     private void MarkPurgedCore(IDbConnection c, IDbTransaction tx, IReadOnlyList<long> ids)
     {
         if (ids.Count == 0) return;
-        c.Execute("UPDATE emails SET purged=1, body_text='', eml_path=NULL WHERE id=@id", ids.Select(id => new { id }), tx);
+        // The headers stay (they hold the thread together); the text goes, from the search index too (trigger email_fts_au).
+        c.Execute("UPDATE emails SET purged=1, body_text='', body_delta='', eml_path=NULL WHERE id=@id", ids.Select(id => new { id }), tx);
         c.Execute("DELETE FROM attachments WHERE email_id=@id; DELETE FROM attachment_scans WHERE email_id=@id;", ids.Select(id => new { id }), tx);
-        c.Execute("DELETE FROM attachment_texts WHERE id NOT IN (SELECT text_id FROM attachments WHERE text_id IS NOT NULL)", transaction: tx);
         Audit(c, tx, "purge", "emails", $"{ids.Min()}..{ids.Max()}", $"{ids.Count} email(s): .eml removed from the workspace store");
     }
 
