@@ -173,7 +173,13 @@ public static class RetentionRules
             {
                 using var tx = c.BeginTransaction();
                 c.Execute("UPDATE assessments SET rule_disposition=@disp, rule_id=@rid WHERE email_id=@id", changes, tx);
-                c.Execute("DELETE FROM assessments WHERE email_id=@EmailId AND source='rule'", undecided, tx);
+                // A manual KEEP/DELETE is never lost: that row stays (score 1 instead of the rule's 0, which means "not sent to
+                // the AI") and, being stale, is scored again like the others.
+                c.Execute("""
+                    DELETE FROM assessments WHERE email_id=@EmailId AND source='rule' AND override_disposition IS NULL;
+                    UPDATE assessments SET source='stale', retention_score=1, rule_disposition=NULL, rule_id=NULL
+                    WHERE email_id=@EmailId AND source='rule';
+                    """, undecided, tx);
                 // a thread that was complete is open again for those emails (NeedsUpdate when it has a summary, else Pending)
                 c.Execute("""
                     UPDATE threads SET analysis_status = CASE WHEN problem_context IS NOT NULL THEN 5 ELSE 0 END

@@ -8,7 +8,7 @@ namespace MailVault.Core.Data;
 /// Retries a whole unit of work when SQLite reports SQLITE_BUSY (5) or SQLITE_LOCKED (6) after its own busy timeout —
 /// e.g. while the MCP server or a short review write holds the write lock. Units passed here run in their own
 /// transaction, so a retry repeats them from scratch (ingest batches are idempotent: duplicates only add occurrences,
-/// .eml files are rewritten in place).
+/// a staged .eml that is already in place is checked, not written again).
 /// </summary>
 public static class SqliteBusy
 {

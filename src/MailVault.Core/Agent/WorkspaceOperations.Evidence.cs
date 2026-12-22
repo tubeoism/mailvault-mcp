@@ -41,6 +41,7 @@ public sealed partial class WorkspaceOperations
         if (string.IsNullOrWhiteSpace(confirmToken))
         {
             if (string.IsNullOrWhiteSpace(reason)) throw new ArgumentException("Give a reason (audited).");
+            Holds.CheckRemovable(holdId, emailIds, threadIds);
             var token = Confirmations.Issue("remove_from_hold", payload);
             return new ToolResult(new WritePreview("remove_from_hold", new { Hold = h.Name, EmailIds = payload.e, ThreadIds = payload.t, Reason = reason },
                 token, (int)Setup.ConfirmTokens.DefaultLifetime.TotalMinutes),

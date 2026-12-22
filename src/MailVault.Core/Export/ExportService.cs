@@ -307,16 +307,21 @@ public sealed partial class ExportService(Repository repo, Workspace workspace)
         repo.Db.Backup("before-purge");          // the decisions behind a purge can always be restored
         var store = workspace.StoreRoot;
         int purged = 0, failed = 0;
-        foreach (var batch in todo.Chunk(PurgeBatchSize))
+        try
         {
-            var (p, f) = repo.PurgeBatch(batch, path => DeleteStoreFile(path, store));
-            purged += p;
-            failed += f;
+            foreach (var batch in todo.Chunk(PurgeBatchSize))
+            {
+                var (p, f) = repo.PurgeBatch(batch, path => DeleteStoreFile(path, store));
+                purged += p;
+                failed += f;
+            }
         }
+        finally { repo.DeleteUnusedAttachmentTexts(); }   // also for the batches done before a failure
         return new PurgeResult(purged, failed);
     }
 
-    internal const int PurgeBatchSize = 500;
+    /// <summary>Emails per write transaction: files are deleted inside it, so a batch must not keep other writers waiting.</summary>
+    internal const int PurgeBatchSize = 100;
 
     /// <summary>True when the .eml is gone afterwards (deleted now or already missing). Never deletes outside the store.</summary>
     private bool DeleteStoreFile(string? path, string store)

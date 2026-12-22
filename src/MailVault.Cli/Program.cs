@@ -47,6 +47,8 @@ using MailVault.Ingestion;
 //   mailvault-mcp extract-attachments [--max N]   → read the text of attachments not read yet (PDF, Office, text; no OCR)
 //   mailvault-mcp embed [--max N] [--include-deleted] → meaning vectors for search by meaning (model shipped with the app)
 //   mailvault-mcp fingerprint [--verify]          → record missing .eml SHA-256 fingerprints (--verify: re-check all)
+//   mailvault-mcp repair-store [--apply]          → stored .eml files that are missing or not the recorded ones; --apply has
+//                                               the next scan read them again from the source (emails under legal hold: report only)
 //   mailvault-mcp perf [--repeat N] [--db file.db] [--copy-to snapshot.db]
 //                                             → time the queries behind the desktop pages (database opened read-only, never
 //                                               migrated); --copy-to writes a consistent snapshot to measure an upgrade on a copy
@@ -69,7 +71,7 @@ if (args.Length > 0 && args[0] is "--help" or "-h" or "/?" or "help")
 {
     Console.WriteLine($"Mail Vault MCP {appVersion}");
     Console.WriteLine("Usage: mailvault-mcp <command> [--workspace <folder>] [options]   (no command = MCP server over stdio)");
-    Console.WriteLine("Commands: mcp, mcp-install, skills-install, skills-plugin, setup-status, reindex, extract-attachments, embed, fingerprint, verify-evidence, progress, claim, submit, release, ingest, classify, domains, tag, set-group, export, export-pst, export-mbox, verify, perf, restore");
+    Console.WriteLine("Commands: mcp, mcp-install, skills-install, skills-plugin, setup-status, reindex, extract-attachments, embed, fingerprint, repair-store, verify-evidence, progress, claim, submit, release, ingest, classify, domains, tag, set-group, export, export-pst, export-mbox, verify, perf, restore");
     return 0;
 }
 var opts = Cli.Parse(args);
@@ -133,7 +135,7 @@ string Channel() => command == "mcp"
 var bridge = new AgentBridge(repo, Channel);
 
 WorkspaceLock? jobLock = null;
-if (command is "ingest" or "classify" or "export" or "export-pst" or "export-mbox" or "reindex" or "fingerprint" or "extract-attachments" or "embed")
+if (command is "ingest" or "classify" or "export" or "export-pst" or "export-mbox" or "reindex" or "fingerprint" or "repair-store" or "extract-attachments" or "embed")
 {
     try { jobLock = WorkspaceLock.Acquire(workspace, "cli: " + command); }
     catch (WorkspaceBusyException ex)
@@ -391,6 +393,22 @@ switch (command)
         foreach (var id in r.Changed) Console.WriteLine($"  changed: E{id}");
         return r.Changed.Count == 0 ? 0 : 4;
     }
+    case "repair-store":
+    {
+        var apply = opts.Get("apply") == "true";
+        var progress = new Progress<PipelineProgress>(p => Console.Error.Write($"\r{p.Stage}: {p.Done:N0}/{p.Total:N0}   "));
+        var r = new MailVault.Core.Evidence.StoreRepairService(repo, workspace).Run(apply, progress);
+        Console.Error.WriteLine();
+        Console.WriteLine($"Checked {r.Checked:N0} email(s): {r.Findings.Count:N0} with a missing or changed .eml.");
+        foreach (var f in r.Findings.Take(200))
+            Console.WriteLine($"  E{f.EmailId}: {f.Problem.ToString().ToLowerInvariant()}{(f.Held ? " — under legal hold, not touched" : f.Source is null ? " — source file not reachable" : "")}");
+        if (r.Findings.Count > 200) Console.WriteLine($"  … {r.Findings.Count - 200:N0} more");
+        if (r.Findings.Count == 0) return 0;
+        Console.WriteLine(apply
+            ? $"{r.Requeued:N0} email(s) will be read again: run the scan (ingest) now."
+            : $"Nothing was changed. Run again with --apply to have the next scan read {r.Findings.Count(f => f.Repairable):N0} of them again from the source.");
+        return 4;
+    }
     case "verify-evidence":
     {
         var folder = args.Length > 1 && !args[1].StartsWith("--", StringComparison.Ordinal) ? args[1] : opts.Get("folder");
@@ -422,7 +440,7 @@ switch (command)
         return report.IsClean ? 0 : 4;
     }
     default:
-        Console.Error.WriteLine($"Unknown command '{command}'. Commands: mcp, mcp-install, skills-install, skills-plugin, setup-status, reindex, extract-attachments, embed, fingerprint, verify-evidence, progress, claim, submit, release, ingest, classify, domains, tag, set-group, export, export-pst, export-mbox, verify");
+        Console.Error.WriteLine($"Unknown command '{command}'. Commands: mcp, mcp-install, skills-install, skills-plugin, setup-status, reindex, extract-attachments, embed, fingerprint, repair-store, verify-evidence, progress, claim, submit, release, ingest, classify, domains, tag, set-group, export, export-pst, export-mbox, verify, perf, restore");
         return 2;
 }
 

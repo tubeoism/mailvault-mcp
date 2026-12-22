@@ -139,4 +139,50 @@ public sealed class WorkspaceMoverTests : IDisposable
         Assert.False(Directory.Exists(_ws.Root));
         Assert.False(File.Exists(Path.Combine(to, WorkspaceLock.FileName)));
     }
+
+    private static bool Junction(string link, string target)
+    {
+        using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"")
+            { CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true })!;
+        p.WaitForExit();
+        return p.ExitCode == 0;
+    }
+
+    [Theory]
+    [InlineData(WorkspaceMoveMode.Move)]
+    [InlineData(WorkspaceMoveMode.Copy)]
+    public void A_linked_folder_in_the_workspace_is_never_followed(WorkspaceMoveMode mode)
+    {
+        var archive = Path.Combine(_root, "archive");
+        Directory.CreateDirectory(archive);
+        var pst = Path.Combine(archive, "2024.pst");
+        File.WriteAllText(pst, "x");
+        var link = Path.Combine(_ws.Root, "import");
+        Assert.True(Junction(link, archive));
+        try
+        {
+            var to = Path.Combine(_root, "linked");
+            Assert.Equal(WorkspaceMoveError.Links, Assert.Throws<WorkspaceMoveException>(() =>
+                WorkspaceMover.Transfer(_ws.Root, to, mode, [])).Reason);
+            Assert.False(Directory.Exists(to));
+            Assert.True(File.Exists(pst));
+        }
+        finally { Directory.Delete(link); }                                  // the link only
+    }
+
+    [Fact]
+    public void A_link_into_a_source_folder_counts_as_the_source_folder()
+    {
+        var archive = Path.Combine(_root, "archive");
+        Directory.CreateDirectory(archive);
+        var link = Path.Combine(_root, "shortcut");
+        Assert.True(Junction(link, archive));
+        try
+        {
+            Assert.Throws<InvalidOperationException>(() => WorkspaceGuard.EnsureOutsideSource(Path.Combine(link, "out", "new"), archive));
+            Assert.Throws<InvalidOperationException>(() => WorkspaceGuard.EnsureOutsideSource(Path.Combine(archive, "out"), link));
+            WorkspaceGuard.EnsureOutsideSource(Path.Combine(_root, "elsewhere"), archive);
+        }
+        finally { Directory.Delete(link); }
+    }
 }

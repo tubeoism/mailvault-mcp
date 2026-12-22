@@ -38,7 +38,7 @@ src/MailVault.Desktop     `mailvault.exe`: WPF (net10.0-windows), Material Desig
                           4 bước (Nhập dữ liệu → Phân nhóm → Duyệt thủ công → Xuất & Dọn), Tra cứu, Cài đặt; Help (?) ở mọi trang;
                           sáng/tối xanh lam (Resources/Palette.*.xaml), song ngữ VI/EN (Resources/Strings.*.xaml)
 src/MailVault.Cli         `mailvault-mcp.exe`: CLI (ingest/classify/domains/tag/set-group/export/export-pst/export-mbox/verify/claim/submit/
-                          release/reindex/embed/fingerprint/restore/perf/mcp-install/skills-install…) + MCP server stdio
+                          release/reindex/embed/fingerprint/repair-store/restore/perf/mcp-install/skills-install…) + MCP server stdio
                           cho Claude for Teams (McpTools.cs — lớp mỏng gọi Core/Agent: WorkspaceOperations, JobManager)
 tests/MailVault.Tests     xUnit
 skills/                   Bộ skill dẫn hướng (SKILL.md + references), nguồn duy nhất — nhúng vào Core (SkillCatalog), phát
@@ -70,7 +70,7 @@ docs/guide/               Hướng dẫn người mới: nguồn `huong-dan-nguo
     Mục cũ `mailvault` (trước khi đổi tên) chỉ bị gỡ khi `McpServerSpec.IsLegacyEntry` nhận ra (`…\mailvault.exe mcp …`).
   - Thiết lập người dùng ở `%LOCALAPPDATA%\mailvault-mcp\settings.json` (`UserSettingsFile`, Desktop ghi, CLI/MCP đọc thư mục
     workspace); gỡ cài đặt không xóa. Ngưỡng KEEP chỉ lưu trong DB (`ai.threshold`). `WorkspaceMover` chép có kiểm SHA-256 từng
-    file trước khi xóa thư mục cũ; đích phải trống và nằm ngoài nguồn; không "di chuyển" khi có nguồn nằm trong workspace cũ hoặc DB đang bị chương trình khác mở.
+    file trước khi xóa thư mục cũ; đích phải trống và nằm ngoài nguồn; từ chối khi workspace có junction/symlink (không bao giờ đi theo liên kết); không "di chuyển" khi có nguồn nằm trong workspace cũ hoặc DB đang bị chương trình khác mở.
   - Cài đặt và tự cập nhật bằng Velopack (`Program.Main` chạy `VelopackApp` trước WPF, `SetAutoApplyOnStartup(false)`): cài cho
     người dùng hiện tại vào `%LOCALAPPDATA%\MailVaultMCP\current` (đường dẫn giữ nguyên qua các bản). Hook cài thêm thư mục đó vào
     PATH người dùng; hook gỡ xóa PATH và mục Run "Mail Vault MCP" (`StartupRegistration`), không xóa dữ liệu.
@@ -100,6 +100,7 @@ docs/guide/               Hướng dẫn người mới: nguồn `huong-dan-nguo
     mỗi lần, tối đa 24 h; vẫn cấp khi chỉ còn nó) — trả lại nội bộ khi lô không vừa thì không hoãn. Luồng dài chấm theo phần
     `AnalysisService.MaxEmailsPerPart` (150), không bỏ luồng nào. Nộp: EmailId ngoài luồng → lỗi, không lưu, lease giữ nguyên;
     thiếu email → lưu phần đã chấm, luồng `NeedsUpdate` và chỉ hỏi lại email thiếu — không bao giờ bịa điểm mặc định.
+  - Gỡ quy tắc không làm mất lựa chọn tay: dòng `source='rule'` có `override_disposition` chuyển thành `stale` thay vì bị xóa.
   - Quy tắc "luôn xóa" quyết định trước (`RetentionRules.PreDecide`): email chưa chấm mà quy tắc DELETE khớp (và không quy tắc
     KEEP nào khớp) lưu assessment `source='rule'`, điểm 0, không gửi AI; áp lại ngưỡng bỏ qua các dòng này; gỡ/sửa quy tắc
     thì `Apply` xóa chúng và mở lại luồng cho AI. Ước lượng token (`GetPendingVolume`) không tính chúng.
@@ -110,7 +111,7 @@ docs/guide/               Hướng dẫn người mới: nguồn `huong-dan-nguo
     lưu dạng `setup.ack.<bước>`. Setting cho AI sửa phải khai báo trong `WorkspaceSettings`; `update_settings` ghi hai pha
     (`ConfirmTokens`), mọi thay đổi đều audit. `retention.purge_enabled=false` chặn purge ở `ExportService.PurgeDeleted`.
     `purge_deleted` cũng hai pha: token gắn đúng tập email đã xem trước; purge chạy theo lô, mỗi lô chọn lại (còn XÓA, không bị
-    giữ) trong một giao dịch và chỉ đánh dấu `purged` email đã xóa được file. Desktop hỏi hai lần. Truy vấn dọn lấy luồng từ
+    giữ) trong một giao dịch và chỉ đánh dấu `purged` email đã xóa được file (nội dung cũng bị xóa khỏi DB, chỉ còn header để giữ luồng). Desktop hỏi hai lần. Truy vấn dọn lấy luồng từ
     `assessments` và đọc `emails` qua chỉ mục phủ `ix_emails_attach` (`Repository.PurgeFrom`) — không đọc dòng email (thân lớn).
     Qua MCP, `tag_participants`, `set_retention_rule`, `set_threshold` cũng hai pha (`WorkspaceOperations.TwoPhase.cs`);
     Desktop/CLI gọi bản một pha.
@@ -118,7 +119,9 @@ docs/guide/               Hướng dẫn người mới: nguồn `huong-dan-nguo
     hướng dẫn chấm điểm; thân email không giả được dấu khối). Xuất qua MCP chỉ ghi trong `Output\` hoặc đích mới/trống ngoài thư
     mục hệ thống (`WorkspaceOperations.AgentOutput`); tệp đính kèm xuất ra gắn Mark of the Web; CSV bằng chứng chặn công thức.
   - Bộ nhớ: tệp đính kèm đọc qua `BoundedCapture` (băm hết, chỉ giữ byte tới `attachments.max_mb`); lô nhập xả ở 200 mục hoặc
-    64 MB (`IngestionPipeline.MaxBatchBytes`); `.eml` được ghi TRƯỚC giao dịch lô (tên tạm duy nhất), giao dịch chỉ chèn dòng.
+    64 MB (`IngestionPipeline.MaxBatchBytes`); `.eml` được dựng và băm TRƯỚC giao dịch lô vào file tạm riêng (`StagedEml`,
+    `store\.staging`); chỉ giao dịch lô (đang giữ khóa ghi) mới đổi tên nó vào đường dẫn cuối, cho đúng email được chèn hoặc cần
+    bù file — bản trùng không bao giờ ghi đè file đã lưu. `repair-store` tìm `.eml` thiếu/lệch SHA-256 và cho lần quét sau đọc lại.
   - Tool MCP được gom theo toolset (`McpCatalog`); chế độ `--read-only` chỉ giữ tool có `ReadOnly = true` — tool ghi dữ liệu
     không bao giờ được đánh dấu ReadOnly. Sửa skill trong `skills/` (không sửa bản đã cài).
   - Tìm kiếm toàn văn: FTS5 external content (`email_fts`, `thread_fts`) đồng bộ bằng trigger trên `emails`/`threads`

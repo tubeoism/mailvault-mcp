@@ -131,7 +131,8 @@ public sealed class IntegrityService(Repository repo, Workspace workspace, IMail
                 UNION ALL SELECT DISTINCT thread_id, 'topics' FROM thread_topics WHERE thread_id NOT IN (SELECT id FROM threads)
                 UNION ALL SELECT DISTINCT thread_id, 'service lines' FROM thread_service_lines WHERE thread_id NOT IN (SELECT id FROM threads)
                 UNION ALL SELECT ref_id, 'vector' FROM embeddings WHERE kind='thread' AND ref_id NOT IN (SELECT id FROM threads)
-                UNION ALL SELECT thread_id, 'legal hold ' || hold_id FROM hold_items WHERE kind='thread' AND thread_id NOT IN (SELECT id FROM threads)
+                UNION ALL SELECT i.thread_id, 'legal hold ' || i.hold_id FROM hold_items i JOIN holds h ON h.id=i.hold_id AND h.released_utc IS NULL
+                          WHERE i.kind='thread' AND i.thread_id NOT IN (SELECT id FROM threads)
                 """));
         Add("thread_unclassified", CheckSeverity.Warning,
             "Luồng chưa phân nhóm — AI không phân tích các luồng này / Unclassified threads are not analysed",

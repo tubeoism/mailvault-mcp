@@ -92,4 +92,13 @@ public sealed class SourceListTests : IDisposable
         var files = SourceList.FilesToScan([new(P("A")), new(P(@"A\2024"), Enabled: false)]);
         Assert.Equal([P(@"A\2023.pst"), P(@"A\Mailbox.ost")], files);
     }
+
+    [Fact]
+    public void An_unavailable_source_folder_protects_itself_not_the_folder_above_it()
+    {
+        SourceList.Save(_ws.Repo, [new(P("Offline"))]);
+        var roots = SourceList.ProtectedRoots(_ws.Repo);
+        Assert.Equal([P("Offline")], roots);
+        WorkspaceGuard.EnsureOutsideSources(Path.Combine(_root, "C"), roots);
+    }
 }
