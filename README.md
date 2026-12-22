@@ -14,7 +14,7 @@ Nguồn: `docs/guide/huong-dan-nguoi-moi.html`, in lại bằng `docs/guide/buil
 
 ## Các trang
 Lần chạy đầu app hỏi **thư mục làm việc** (chứa kho `.eml`, CSDL, `Output\`, `logs\`, `backups\`). Mọi trang có nút **?**;
-nút ☀/🌙 đổi sáng/tối, VI/EN đổi ngôn ngữ.
+sáng/tối và ngôn ngữ (Việt/Anh) đổi ở **Cài đặt → Chung**.
 
 | Trang | Làm gì |
 |---|---|
@@ -26,7 +26,7 @@ nút ☀/🌙 đổi sáng/tối, VI/EN đổi ngôn ngữ.
 | Tra cứu | Toàn văn (FTS5, BM25; gõ không dấu được; `"cụm từ"`, `a OR b`, `-từ`, `tiền_tố*`) trong email, luồng và **chữ trong tệp đính kèm**; **theo ý nghĩa** bằng mô hình chạy trên máy; lọc nhóm/khách hàng/dự án/ngày/người gửi/nhận; *Sao chép trích dẫn* `E<id>/T<id>` |
 | Hồ sơ | Hồ sơ khách hàng, dự án, mảng dịch vụ do AI viết từ insight; mọi trích dẫn được kiểm tra; giữ phiên bản cũ; xuất Markdown/PDF |
 | Bằng chứng | Giữ pháp lý (email đang giữ không bao giờ bị dọn) và gói bằng chứng (`.eml` nguyên byte, manifest SHA-256 + nguồn `.pst`, biên bản giao nhận) kiểm tra lại được |
-| Cài đặt | Chung (thư mục làm việc, công ty, ngôn ngữ) · Giữ email (ngưỡng, tiêu chí cho AI, quy tắc luôn giữ/luôn xóa, ẩn hay cho dọn email XÓA) · Mảng dịch vụ · Kết nối AI · Nâng cao (chỉ mục, tệp đính kèm, tìm theo ý nghĩa) |
+| Cài đặt | Chung (thư mục làm việc, công ty, sáng/tối, ngôn ngữ, chạy nền, cập nhật) · Giữ email (ngưỡng, tiêu chí cho AI, quy tắc luôn giữ/luôn xóa, ẩn hay cho dọn email XÓA) · Mảng dịch vụ · Kết nối AI · Nâng cao (chỉ mục, tệp đính kèm, tìm theo ý nghĩa) |
 
 Quyết định GIỮ/XÓA cuối cùng: **chọn tay → quy tắc → điểm AI so với ngưỡng**. Email AI bỏ sót luôn được GIỮ và đánh dấu
 để duyệt. Mô hình nhúng `multilingual-e5-small` (ONNX int8, MIT) đi kèm bộ cài. Lúc chạy, app chỉ kết nối internet để kiểm tra
@@ -36,9 +36,10 @@ và tải bản mới từ trang phát hành GitHub của dự án (không gửi
 **Cài đặt → Kết nối AI → Cài cho tất cả công cụ** (hoặc `mailvault-mcp.exe mcp-install`, `--check` để xem trước) thêm mục
 `mailvault-mcp` vào cấu hình của Claude Desktop, Claude Code và Antigravity — giữ nguyên các mục khác, sao lưu file cũ, không
 ghi khi đã đúng, không đụng file JSON lỗi. Khởi động lại công cụ AI sau khi cài. *Chế độ chỉ đọc* (`--read-only`) chỉ đưa
-tool tra cứu; `--toolsets setup,knowledge,evidence,curate` chọn nhóm tool. Cấu hình tay:
+tool tra cứu; `--toolsets setup,knowledge,evidence,curate` chọn nhóm tool. Cấu hình tay
+(đường dẫn phải viết đầy đủ — `%LOCALAPPDATA%` không được mở rộng trong JSON):
 ```json
-{ "mcpServers": { "mailvault-mcp": { "command": "C:\\Tools\\Mail Vault MCP\\mailvault-mcp.exe",
+{ "mcpServers": { "mailvault-mcp": { "command": "C:\\Users\\<tên>\\AppData\\Local\\MailVaultMCP\\current\\mailvault-mcp.exe",
                                      "args": ["mcp", "--workspace", "D:\\MailVault"] } } }
 ```
 

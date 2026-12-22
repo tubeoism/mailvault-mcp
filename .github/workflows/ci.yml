@@ -91,6 +91,20 @@ jobs:
         id: test
         run: dotnet test MailVault.slnx -c Release --no-build --logger "trx;LogFilePrefix=results" --results-directory TestResults
 
+      # As build.bat step 3: the two apps share one folder, and a library that differs between them must fail here, not at release.
+      - name: Publish and merge
+        shell: pwsh
+        run: |
+          foreach ($p in @(@('Desktop', 'app'), @('Cli', 'cli'))) {
+            dotnet publish "src/MailVault.$($p[0])/MailVault.$($p[0]).csproj" -c Release -r win-x64 --self-contained false `
+              -p:PublishReadyToRun=true -p:DebugType=None -o "artifacts/publish/$($p[1])"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          ./installer/Merge-Publish.ps1 -Target artifacts/publish/app -Source artifacts/publish/cli
+          foreach ($exe in 'mailvault.exe', 'mailvault-mcp.exe') {
+            if (-not (Test-Path "artifacts/publish/app/$exe")) { Write-Host "::error::$exe is missing from the merged folder"; exit 1 }
+          }
+
       # Each failed test as an annotation (name, message, top of the stack), readable on the pull request without the logs.
       - name: Report failed tests
         if: failure() && steps.test.outcome == 'failure'

@@ -88,8 +88,7 @@ public sealed partial class MarkdownView : FlowDocumentScrollViewer
     private Paragraph Para(ContainerInline? inlines)
     {
         var p = new Paragraph { Margin = new Thickness(0, 0, 0, 8) };
-        if (inlines is not null)
-            foreach (var i in inlines) AddInline(p.Inlines, i);
+        if (inlines is not null) AddInlines(p.Inlines, inlines);
         return p;
     }
 
@@ -181,13 +180,24 @@ public sealed partial class MarkdownView : FlowDocumentScrollViewer
         return table;
     }
 
+    /// <summary>Markdig cuts plain text at every "[": neighbouring pieces are joined again, or no citation would be recognised.</summary>
+    private void AddInlines(InlineCollection target, ContainerInline container)
+    {
+        var text = "";
+        foreach (var inline in container)
+        {
+            if (inline is LiteralInline lit) { text += lit.Content.ToString(); continue; }
+            AddText(target, text);
+            text = "";
+            AddInline(target, inline);
+        }
+        AddText(target, text);
+    }
+
     private void AddInline(InlineCollection target, MdInline inline)
     {
         switch (inline)
         {
-            case LiteralInline lit:
-                AddText(target, lit.Content.ToString());
-                break;
             case CodeInline code:
                 target.Add(new Run(code.Content) { FontFamily = new System.Windows.Media.FontFamily("Consolas") });
                 break;
@@ -197,14 +207,14 @@ public sealed partial class MarkdownView : FlowDocumentScrollViewer
             case EmphasisInline em:
             {
                 Span span = em.DelimiterCount >= 2 ? new Bold() : new Italic();
-                foreach (var child in em) AddInline(span.Inlines, child);
+                AddInlines(span.Inlines, em);
                 target.Add(span);
                 break;
             }
             case LinkInline link:
             {
                 var span = new Span();
-                foreach (var child in link) AddInline(span.Inlines, child);
+                AddInlines(span.Inlines, link);
                 target.Add(span);
                 break;
             }
@@ -212,7 +222,7 @@ public sealed partial class MarkdownView : FlowDocumentScrollViewer
                 AddText(target, entity.Transcoded.ToString());
                 break;
             case ContainerInline c:
-                foreach (var child in c) AddInline(target, child);
+                AddInlines(target, c);
                 break;
         }
     }

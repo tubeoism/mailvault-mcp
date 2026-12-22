@@ -44,6 +44,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly ThemeService _theme;
     private readonly IngestViewModel _ingest;
     private readonly ExportViewModel _export;
+    private readonly IStartupRegistration _startup;
     private bool _loading;
 
     public AssistantViewModel Assistant { get; }
@@ -102,8 +103,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     public string NewRuleHint => Loc.T("Rules2.Hint." + (NewRuleKind?.Value ?? "group"));
 
     public SettingsViewModel(AppState state, IUiDialogs ui, ThemeService theme, AssistantViewModel assistant, SearchViewModel search,
-        IngestViewModel ingest, ExportViewModel export, ServiceLinesViewModel serviceLines, UpdateService updates)
+        IngestViewModel ingest, ExportViewModel export, ServiceLinesViewModel serviceLines, UpdateService updates,
+        IStartupRegistration startup)
     {
+        _startup = startup;
         Updates = updates;
         _state = state;
         _ui = ui;
@@ -252,10 +255,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <summary>Start Mail Vault when Windows starts (per-user Run entry, opens in the notification area).</summary>
     public bool StartWithWindows
     {
-        get => Services.StartupRegistration.IsEnabled();
+        get => _startup.IsEnabled();
         set
         {
-            try { Services.StartupRegistration.Set(value); }
+            try { _startup.Set(value); }
             catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or System.IO.IOException)
             {
                 _ui.Error(Loc.T("Settings.Title"), ex.Message);

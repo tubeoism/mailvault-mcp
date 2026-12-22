@@ -27,6 +27,7 @@ https://huggingface.co/intfloat/multilingual-e5-small by Liang Wang et al., MIT 
 ## NuGet packages
 
 PstBuilder (MIT, PST writer — https://github.com/ml-ls/PST-Builder), MaterialDesignThemes / MaterialDesignInXamlToolkit (MIT),
-MimeKit (MIT), AngleSharp (MIT), ClosedXML (MIT), DocumentFormat.OpenXml (MIT), PdfPig (Apache-2.0), Markdig (BSD-2-Clause), PDFsharp / MigraDoc 6.2 (MIT), Microsoft.ML.OnnxRuntime (MIT), Dapper (Apache-2.0), Microsoft.Data.Sqlite (MIT),
-Microsoft.Extensions.* (MIT), ModelContextProtocol (MIT), Velopack (MIT, install and self-update — https://github.com/velopack/velopack),
+MaterialDesignColors (MIT), Microsoft.Xaml.Behaviors.Wpf (MIT), MimeKit (MIT), BouncyCastle.Cryptography (MIT, used by MimeKit), AngleSharp (MIT),
+ClosedXML and ClosedXML.Parser (MIT) with ExcelNumberFormat (MIT), RBush.Signed (MIT) and SixLabors.Fonts 1.x (Apache-2.0), DocumentFormat.OpenXml (MIT), PdfPig (Apache-2.0), Markdig (BSD-2-Clause), PDFsharp / MigraDoc 6.2 (MIT), Microsoft.ML.OnnxRuntime (MIT), Dapper (Apache-2.0), Microsoft.Data.Sqlite (MIT), SQLitePCLRaw with SQLite (Apache-2.0; SQLite itself is public domain),
+Microsoft.Extensions.* (MIT), ModelContextProtocol (Apache-2.0), Velopack (MIT, install and self-update — https://github.com/velopack/velopack),
 CommunityToolkit.Mvvm (MIT), xUnit (Apache-2.0).

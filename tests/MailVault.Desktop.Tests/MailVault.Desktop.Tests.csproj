@@ -18,5 +18,11 @@
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="System.IO" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Temporary workspace, in-memory mail source and the scripted agent, shared with MailVault.Tests -->
+    <Compile Include="..\MailVault.Tests\TestSupport.cs" Link="Shared\TestSupport.cs" />
+    <Compile Include="..\MailVault.Tests\FakeAgent.cs" Link="Shared\FakeAgent.cs" />
   </ItemGroup>
 </Project>
