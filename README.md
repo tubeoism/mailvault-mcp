@@ -36,7 +36,8 @@ và tải bản mới từ trang phát hành GitHub của dự án (không gửi
 **Cài đặt → Kết nối AI → Cài cho tất cả công cụ** (hoặc `mailvault-mcp.exe mcp-install`, `--check` để xem trước) thêm mục
 `mailvault-mcp` vào cấu hình của Claude Desktop, Claude Code và Antigravity — giữ nguyên các mục khác, sao lưu file cũ, không
 ghi khi đã đúng, không đụng file JSON lỗi. Khởi động lại công cụ AI sau khi cài. *Chế độ chỉ đọc* (`--read-only`) chỉ đưa
-tool tra cứu; `--toolsets setup,knowledge,evidence,curate` chọn nhóm tool. Cấu hình tay
+tool tra cứu; `--toolsets setup,knowledge,evidence,curate` chọn nhóm tool, `--toolsets research` là bộ gọn chỉ để hỏi đáp trên kho (17 tool
+chỉ đọc, tốn ít ngữ cảnh của AI). Cấu hình tay
 (đường dẫn phải viết đầy đủ — `%LOCALAPPDATA%` không được mở rộng trong JSON):
 ```json
 { "mcpServers": { "mailvault-mcp": { "command": "C:\\Users\\<tên>\\AppData\\Local\\MailVaultMCP\\current\\mailvault-mcp.exe",

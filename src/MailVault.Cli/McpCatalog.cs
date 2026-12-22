@@ -1,5 +1,7 @@
 ﻿using System.ComponentModel;
 using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using MailVault.Core.Agent;
@@ -13,31 +15,44 @@ internal static class McpCatalog
     public const string Setup = "setup", Curate = "curate", Knowledge = "knowledge", Evidence = "evidence";
     public static IReadOnlyList<string> AllToolsets { get; } = [Setup, Knowledge, Evidence, Curate];
 
+    /// <summary>
+    /// Preset for people who only ask the archive questions: the look-up tools the mailvault-research skill uses, from every
+    /// toolset. A server started with it alone counts as read-only.
+    /// </summary>
+    public const string Research = "research";
+
+    internal static readonly IReadOnlySet<string> ResearchTools = new HashSet<string>
+    {
+        "get_setup_status", "get_guide", "search", "search_threads", "search_emails", "get_thread", "get_email", "get_attachment_text",
+        "find_precedents", "get_insight", "get_timeline", "list_topics", "list_profiles", "get_profile", "list_service_lines",
+        "semantic_status", "get_job",
+    };
+
     /// <summary>Parses <c>--toolsets setup,curate</c>; empty = all. Unknown names are an error so a typo never hides tools silently.</summary>
     public static IReadOnlySet<string> ParseToolsets(string? value)
     {
         if (string.IsNullOrWhiteSpace(value) || value == "true") return AllToolsets.ToHashSet();
         var set = value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(v => v.ToLowerInvariant()).ToHashSet();
-        var unknown = set.Except(AllToolsets).ToList();
-        if (unknown.Count > 0) throw new ArgumentException($"Unknown toolset(s): {string.Join(", ", unknown)}. Known: {string.Join(", ", AllToolsets)}.");
+        var unknown = set.Except(AllToolsets).Except([Research]).ToList();
+        if (unknown.Count > 0) throw new ArgumentException($"Unknown toolset(s): {string.Join(", ", unknown)}. Known: {string.Join(", ", AllToolsets)}, {Research}.");
         return set;
     }
 
     public static IReadOnlyList<McpServerTool> Tools(McpContext ctx, IReadOnlySet<string> toolsets, bool readOnly)
     {
         var tools = new List<McpServerTool>();
-        if (toolsets.Contains(Setup)) tools.AddRange(FromType(new SetupTools(ctx)));
-        if (toolsets.Contains(Knowledge)) tools.AddRange(FromType(new KnowledgeTools(ctx)));
-        if (toolsets.Contains(Evidence)) tools.AddRange(FromType(new EvidenceTools(ctx)));
-        if (toolsets.Contains(Curate)) tools.AddRange(FromType(new MailVaultTools(ctx)));
+        foreach (var (toolset, target) in new (string, object)[]
+                 { (Setup, new SetupTools(ctx)), (Knowledge, new KnowledgeTools(ctx)), (Evidence, new EvidenceTools(ctx)), (Curate, new MailVaultTools(ctx)) })
+            if (toolsets.Contains(toolset)) tools.AddRange(FromType(target));
+            else if (toolsets.Contains(Research)) tools.AddRange(FromType(target).Where(t => ResearchTools.Contains(t.ProtocolTool.Name)));
         return readOnly ? tools.Where(t => t.ProtocolTool.Annotations?.ReadOnlyHint == true).ToList() : tools;
     }
 
     private static IEnumerable<McpServerTool> FromType(object target) =>
         target.GetType().GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)
             .Where(m => m.GetCustomAttribute<McpServerToolAttribute>() is not null)
-            .Select(m => Annotate(McpServerTool.Create(m, target)));
+            .Select(m => Slim(Annotate(McpServerTool.Create(m, target))));
 
     /// <summary>
     /// Every tool publishes explicit hints. The MCP spec reads a missing destructiveHint/openWorldHint as true, so an
@@ -52,7 +67,26 @@ internal static class McpCatalog
         a.IdempotentHint ??= a.ReadOnlyHint == true;
         a.OpenWorldHint = false;
         a.Title ??= Title(tool.ProtocolTool.Name);
-        tool.ProtocolTool.Title ??= a.Title;
+        return tool;
+    }
+
+    /// <summary>
+    /// The tool list is part of the AI's context in every session, so it says nothing twice: an optional argument (not in
+    /// "required") needs neither <c>"default": null</c> nor "null" among its types. The title stays in the annotations only.
+    /// What is nested inside an argument stays as generated.
+    /// </summary>
+    private static McpServerTool Slim(McpServerTool tool)
+    {
+        var schema = JsonNode.Parse(tool.ProtocolTool.InputSchema.GetRawText())!.AsObject();
+        if (schema["properties"] is not JsonObject args) return tool;
+        foreach (var arg in args.Select(p => p.Value).OfType<JsonObject>())
+        {
+            if (!arg.TryGetPropertyValue("default", out var value) || value is not null) continue;
+            arg.Remove("default");
+            if (arg["type"] is JsonArray { Count: 2 } types && types.Select(t => t!.GetValue<string>()).ToList() is var names && names.Remove("null"))
+                arg["type"] = names[0];
+        }
+        tool.ProtocolTool.InputSchema = JsonSerializer.SerializeToElement(schema);
         return tool;
     }
 

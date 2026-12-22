@@ -56,6 +56,74 @@ public class McpToolAnnotationTests
 }
 
 /// <summary>
+/// The tool list is sent to the AI at the start of every session and stays in its context (61 562 bytes for 79 tools before
+/// v0.12). A new tool may need the budget raised; a description that repeats a skill should be shortened instead.
+/// </summary>
+public class McpToolListSizeTests
+{
+    private static List<ModelContextProtocol.Protocol.Tool> List(TempWorkspace ws, string? toolsets = null, bool readOnly = false) =>
+        McpCatalog.Tools(new McpContext(new AgentBridge(ws.Repo), new WorkspaceOperations(ws.Repo, ws.Workspace), new JobManager(ws.Workspace),
+            new FakeMailSourceFactory(), null), McpCatalog.ParseToolsets(toolsets), readOnly).Select(t => t.ProtocolTool).ToList();
+
+    private static int Bytes(List<ModelContextProtocol.Protocol.Tool> tools) => System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
+        new ModelContextProtocol.Protocol.ListToolsResult { Tools = tools }, ModelContextProtocol.McpJsonUtilities.DefaultOptions).Length;
+
+    [Theory]
+    [InlineData(null, false, 46_000)]
+    [InlineData(null, true, 18_500)]
+    [InlineData("research", false, 11_500)]
+    public void The_tool_list_stays_within_its_budget(string? toolsets, bool readOnly, int budget)
+    {
+        using var ws = new TempWorkspace();
+        var size = Bytes(List(ws, toolsets, readOnly));
+        Assert.True(size <= budget, $"tools/list is {size:N0} bytes, budget {budget:N0}: shorten descriptions, or raise the budget for a new tool.");
+    }
+
+    [Fact]
+    public void Optional_arguments_carry_no_null_noise_and_keep_their_type()
+    {
+        using var ws = new TempWorkspace();
+        var tools = List(ws);
+        foreach (var t in tools)
+        {
+            Assert.False(string.IsNullOrWhiteSpace(t.Description), t.Name);
+            if (!t.InputSchema.TryGetProperty("properties", out var args)) continue;
+            var required = t.InputSchema.TryGetProperty("required", out var r) ? r.EnumerateArray().Select(x => x.GetString()).ToHashSet() : [];
+            foreach (var a in args.EnumerateObject())
+            {
+                var hasDefault = a.Value.TryGetProperty("default", out var d);
+                Assert.False(hasDefault && d.ValueKind == System.Text.Json.JsonValueKind.Null, $"{t.Name}.{a.Name}");
+                Assert.False(required.Contains(a.Name) && hasDefault, $"{t.Name}.{a.Name}");
+            }
+        }
+        var query = tools.Single(t => t.Name == "search").InputSchema;
+        Assert.Equal(["query"], query.GetProperty("required").EnumerateArray().Select(x => x.GetString()));
+        Assert.Equal("string", query.GetProperty("properties").GetProperty("client").GetProperty("type").GetString());
+        Assert.Equal(20, query.GetProperty("properties").GetProperty("limit").GetProperty("default").GetInt32());
+        Assert.Equal("array", tools.Single(t => t.Name == "get_timeline").InputSchema.GetProperty("properties").GetProperty("kinds").GetProperty("type").GetString());
+    }
+
+    [Fact]
+    public void The_research_preset_holds_every_look_up_tool_its_skill_uses_and_nothing_that_writes()
+    {
+        using var ws = new TempWorkspace();
+        var preset = List(ws, "research");
+        Assert.Equal(McpCatalog.ResearchTools.Order(), preset.Select(t => t.Name).Order());
+        Assert.All(preset, t => Assert.True(t.Annotations!.ReadOnlyHint, t.Name));
+        var skill = SkillCatalog.Find("mailvault-research")!.FullText();
+        var missing = List(ws, readOnly: true).Select(t => t.Name).Except(McpCatalog.ResearchTools)
+            .Where(n => System.Text.RegularExpressions.Regex.IsMatch(skill, $@"(?<![a-z_]){n}(?![a-z_])")).ToList();
+        Assert.True(missing.Count == 0, "The research skill needs: " + string.Join(", ", missing));
+
+        // with another toolset it only adds, and no tool appears twice
+        var both = List(ws, "research,curate").Select(t => t.Name).ToList();
+        Assert.Equal(both.Count, both.Distinct().Count());
+        Assert.Contains("claim_threads", both);
+        Assert.Throws<ArgumentException>(() => McpCatalog.ParseToolsets("reserch"));
+    }
+}
+
+/// <summary>
 /// The guided skills are how an AI tool learns to use Mail Vault: every MCP tool must be taught by at least one skill
 /// (not merely named in the unattended run's "never call" list), so a new tool cannot ship without guidance.
 /// </summary>

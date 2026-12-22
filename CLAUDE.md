@@ -129,6 +129,9 @@ docs/guide/               Hướng dẫn người mới: nguồn `huong-dan-nguo
     64 MB (`IngestionPipeline.MaxBatchBytes`); `.eml` được dựng và băm TRƯỚC giao dịch lô vào file tạm riêng (`StagedEml`,
     `store\.staging`); chỉ giao dịch lô (đang giữ khóa ghi) mới đổi tên nó vào đường dẫn cuối, cho đúng email được chèn hoặc cần
     bù file — bản trùng không bao giờ ghi đè file đã lưu. `repair-store` tìm `.eml` thiếu/lệch SHA-256 và cho lần quét sau đọc lại.
+  - Danh sách tool nằm trong ngữ cảnh của AI ở mọi phiên: `tools/list` không vượt ngân sách trong `McpToolListSizeTests`. Mô tả tool
+    nói việc riêng của tool đó; quy tắc chung (hai pha, chờ job, hỏi người dùng) nằm ở server instructions và skill. `McpCatalog.Slim` bỏ
+    `default: null`/kiểu null của tham số tùy chọn. Preset `--toolsets research` = các tool chỉ đọc mà skill `mailvault-research` dùng.
   - Tool MCP được gom theo toolset (`McpCatalog`); chế độ `--read-only` chỉ giữ tool có `ReadOnly = true` — tool ghi dữ liệu
     không bao giờ được đánh dấu ReadOnly. Sửa skill trong `skills/` (không sửa bản đã cài).
   - Tìm kiếm toàn văn: FTS5 external content (`email_fts`, `thread_fts`) đồng bộ bằng trigger trên `emails`/`threads`

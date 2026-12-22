@@ -82,7 +82,7 @@ internal sealed record McpContext(AgentBridge Bridge, WorkspaceOperations Ops, J
         "PROJECT/<one-off engagement (KH: client)> or internal project, INTERNAL/<topic>. KEEP/DELETE per email = manual choice, else a retention rule (list_retention_rules / set_retention_rule; KEEP wins), else the AI score vs the threshold. Long operations return a job id: get_job with waitSeconds. " +
         "Safety: " + MailVault.Core.Text.UntrustedText.Notice + " update_settings is two-phase (first call previews and returns confirmToken; apply only after the user approves). " +
         "Before changing many rules, tagging in bulk, classifying threads by hand or purging, show the user what you intend and wait " +
-        "for confirmation. purge_deleted, tag_participants, set_retention_rule, set_threshold, release_hold, remove_from_hold and set_disposition above 20 emails are two-phase like update_settings: never pass the purge confirmToken unless the user explicitly approved that purge; never release a hold unless the user says the matter is closed. Source .pst files " +
+        "for confirmation. purge_deleted, tag_participants, set_retention_rule, set_threshold, release_hold, remove_from_hold, delete_hold and set_disposition above 20 emails are two-phase like update_settings: never pass the purge confirmToken unless the user explicitly approved that purge; never release a hold unless the user says the matter is closed. Source .pst files " +
         "are read-only and never modified.";
 
     public const string ReadOnlyNote =
@@ -97,86 +97,86 @@ internal sealed class MailVaultTools(McpContext ctx)
 
     // ------------------------------------------------------------------ overview & look-ups
     [McpServerTool(Name = "get_progress", ReadOnly = true),
-     Description("Counts of emails/threads, groups, analysis progress, KEEP/DELETE, emails decided by retention rules without the AI, and the running job. With group/client/project: also the scoring queue of that scope (claimable, deferred, leased threads) and its estimated size in emails and tokens — use it to agree a scope with the user before claiming.")]
+     Description("Counts of emails, threads, groups, KEEP/DELETE and the running job. With group/client/project: also that scope's scoring queue (claimable, deferred, leased) and its size in emails and tokens.")]
     public string GetProgress(
-        [Description("Scope: CLIENT, PROJECT or INTERNAL.")] string? group = null,
-        [Description("Scope: client name contains.")] string? client = null,
-        [Description("Scope: project name contains.")] string? project = null, CancellationToken ct = default)
+        [Description("CLIENT, PROJECT or INTERNAL.")] string? group = null,
+        string? client = null,
+        string? project = null, CancellationToken ct = default)
         => McpContext.Run(() =>
         {
             var filter = new ClaimFilter(AgentBridge.ParseGroup(group), client, project);
             return new { Progress = Bridge.Progress(), Scope = filter.IsEmpty ? null : Bridge.Scope(filter), Running = ctx.Jobs.Running, Agent = Bridge.Channel };
         }, ct);
 
-    [McpServerTool(Name = "list_sources", ReadOnly = true), Description("Every scanned .pst: status (pending/running/done/partial/failed), item counts, duplicates, errors and the last error.")]
+    [McpServerTool(Name = "list_sources", ReadOnly = true), Description("Every scanned source file: status, item counts, duplicates and the last error.")]
     public string ListSources() => McpContext.Run(() => Ops.ListSources());
 
     [McpServerTool(Name = "list_ingest_issues", ReadOnly = true),
-     Description("Items a scan could not read yet — why get_setup_status shows the scan step as needing attention: source file, Outlook folder, item key, kind (folder = whole folder unreadable, message = one item, eml = read but the .eml could not be written), error, attempts. The next start_scan retries them; close Outlook first if files are locked.")]
-    public string ListIngestIssues([Description("Page size (1-200).")] int limit = 50, [Description("Rows to skip.")] int offset = 0)
+     Description("Items a scan could not read yet: file, folder, item key, kind (folder, message, eml), error, attempts. The next start_scan retries them; close Outlook first if files are locked.")]
+    public string ListIngestIssues([Description("Max 200.")] int limit = 50, int offset = 0)
         => McpContext.Run(() => Ops.ListIngestIssues(limit, offset));
 
     [McpServerTool(Name = "search_threads", ReadOnly = true),
-     Description("List/filter conversation threads by classification, status, client, project, period or participant domain (text = simple contains on subject/summary). For finding content by words use `search` instead. Returns total + a page of threads with group, client, project, AI status and KEEP/DELETE counts.")]
+     Description("List threads by classification, status, client, project, period or participant domain. To find content by words use `search`. Returns total and a page of threads with KEEP/DELETE counts.")]
     public string SearchThreads(
-        [Description("Text in subject, client, project, topic or AI summary.")] string? text = null,
+        [Description("Subject, client, project, topic or summary contains.")] string? text = null,
         [Description("CLIENT, PROJECT, INTERNAL or UNCLASSIFIED.")] string? group = null,
-        [Description("AI status: PENDING, LEASED, DONE or NEEDS_UPDATE.")] string? status = null,
-        [Description("Client name contains.")] string? client = null,
-        [Description("Project name contains.")] string? project = null,
-        [Description("Threads active on/after this date (yyyy-MM-dd).")] string? from = null,
-        [Description("Threads started on/before this date (yyyy-MM-dd).")] string? to = null,
-        [Description("A participant's domain or address contains this (e.g. delta.vn).")] string? domain = null,
-        [Description("true = only manually classified threads, false = only rule-classified.")] bool? manual = null,
-        [Description("Page size (1-200).")] int limit = 50,
-        [Description("Rows to skip.")] int offset = 0,
-        [Description("KEEP = has a KEEP email, DELETE = has a DELETE email, ALL_DELETE = every decided email is DELETE (final decision: manual > rule > AI).")] string? disposition = null,
-        [Description("true = a random sample instead of newest first (spot-check DELETE decisions before a purge).")] bool sample = false,
+        [Description("PENDING, LEASED, DONE or NEEDS_UPDATE.")] string? status = null,
+        string? client = null,
+        string? project = null,
+        [Description("yyyy, yyyy-MM or yyyy-MM-dd.")] string? from = null,
+        [Description("Inclusive.")] string? to = null,
+        [Description("Participant domain or address contains.")] string? domain = null,
+        [Description("true = classified by hand, false = by rule.")] bool? manual = null,
+        [Description("Max 200.")] int limit = 50,
+        int offset = 0,
+        [Description("KEEP or DELETE = has such an email; ALL_DELETE = every decided email is DELETE.")] string? disposition = null,
+        [Description("Random sample instead of newest first.")] bool sample = false,
         CancellationToken ct = default)
         => McpContext.Run(() => Ops.SearchThreads(text, group, status, client, project, from, to, domain, manual, limit, offset, disposition, sample), ct);
 
     [McpServerTool(Name = "get_thread", ReadOnly = true),
-     Description("One thread: classification, participants, AI summary and its emails in order (quote-stripped body truncated to maxChars, score, KEEP/DELETE, rationale). Page long threads with emailOffset.")]
+     Description("One thread: classification, participants, AI summary and its emails in order (body without quotes, score, KEEP/DELETE, rationale). Page long threads with emailOffset.")]
     public string GetThread(
-        [Description("Thread id.")] long threadId,
-        [Description("First email to return (0-based).")] int emailOffset = 0,
-        [Description("Emails to return (1-100).")] int emailLimit = 30,
-        [Description("Max characters of body per email (200-50000).")] int maxChars = 3000, CancellationToken ct = default)
+        long threadId,
+        int emailOffset = 0,
+        [Description("1-100.")] int emailLimit = 30,
+        [Description("Per email (200-50000).")] int maxChars = 3000, CancellationToken ct = default)
         => McpContext.Run(() => Ops.GetThread(threadId, emailOffset, emailLimit, maxChars), ct);
 
-    [McpServerTool(Name = "search_emails", ReadOnly = true), Description("List individual emails by sender, participant domain and date range (text = simple contains on subject/body, newest first). For ranked full-text search use `search`. Returns email and thread ids with a snippet.")]
+    [McpServerTool(Name = "search_emails", ReadOnly = true), Description("List emails by sender, participant domain and dates, newest first. For ranked full-text search use `search`. Returns ids with a snippet.")]
     public string SearchEmails(string? text = null, string? sender = null, string? domain = null,
-        [Description("yyyy-MM-dd")] string? from = null, [Description("yyyy-MM-dd")] string? to = null, int limit = 50, int offset = 0,
-        [Description("A recipient (To/Cc/Bcc) name, address or domain contains this.")] string? recipient = null, CancellationToken ct = default)
+        [Description("yyyy, yyyy-MM or yyyy-MM-dd.")] string? from = null, [Description("Inclusive.")] string? to = null, int limit = 50, int offset = 0,
+        [Description("To/Cc/Bcc name, address or domain contains.")] string? recipient = null, CancellationToken ct = default)
         => McpContext.Run(() => Ops.SearchEmails(text, sender, domain, from, to, limit, offset, recipient), ct);
 
-    [McpServerTool(Name = "get_audit_log", ReadOnly = true), Description("Latest recorded changes: manual KEEP/DELETE, purges, rule changes, manual classifications, threshold changes.")]
-    public string GetAuditLog([Description("Entries (1-1000).")] int limit = 100) => McpContext.Run(() => Ops.AuditLog(limit));
+    [McpServerTool(Name = "get_audit_log", ReadOnly = true), Description("Latest recorded changes: decisions, purges, rules, classifications, threshold, settings.")]
+    public string GetAuditLog([Description("1-1000.")] int limit = 100) => McpContext.Run(() => Ops.AuditLog(limit));
 
     // ------------------------------------------------------------------ rules & tagging
-    [McpServerTool(Name = "get_rules", ReadOnly = true), Description("All classification rules: internal domains, clients, neutral parties, projects (kind, client, keywords, period, parties) and internal topics.")]
+    [McpServerTool(Name = "get_rules", ReadOnly = true), Description("All classification rules: internal domains, clients, neutral parties, projects and internal topics.")]
     public string GetRules() => McpContext.Run(() => Ops.GetRules());
 
     [McpServerTool(Name = "list_domains", ReadOnly = true),
-     Description("External domains (and individual addresses at public mail providers) seen in the emails, with email/thread counts, contact names, sample subjects, a suggested client code and the current tag.")]
+     Description("External domains (and addresses at public mail providers) with email/thread counts, contacts, sample subjects, a suggested client code and the current tag.")]
     public string ListDomains(
-        [Description("Minimum emails per domain.")] int minEmails = 2,
-        [Description("Only this current tag: NONE (untagged), CLIENT, INTERNAL, NEUTRAL or PROJECT_PARTY.")] string? tag = null,
-        [Description("Text in domain, contact names or subjects.")] string? search = null,
-        [Description("Max rows (1-1000).")] int limit = 100, CancellationToken ct = default)
+        int minEmails = 2,
+        [Description("NONE (untagged), CLIENT, INTERNAL, NEUTRAL or PROJECT_PARTY.")] string? tag = null,
+        [Description("Domain, contact or subject contains.")] string? search = null,
+        [Description("1-1000.")] int limit = 100, CancellationToken ct = default)
         => McpContext.Run(() => Ops.ListDomains(minEmails, tag, search, limit), ct);
 
     [McpServerTool(Name = "tag_participants", Idempotent = true),
-     Description("Tag domains/addresses in one batch. tag: CLIENT (client_name required), INTERNAL, NEUTRAL (auditors, vendors, notifications), PROJECT_PARTY (party of one project only: project + role client|target|advisor|counterparty|other; client_name = party name) or NONE (remove). Two-phase: without confirmToken it previews each key's current tag → new tag and returns confirmToken; show it to the user and call again with the same items and the token only after approval. Then run start_reclassify.")]
-    public string TagParticipants([Description("Items to tag.")] TagItem[] items,
-        [Description("Token from the preview call; omit to preview.")] string? confirmToken = null)
+     Description("Tag domains/addresses in one batch. tag: CLIENT (client_name required), INTERNAL, NEUTRAL (auditors, vendors, notifications), PROJECT_PARTY (project + role client|target|advisor|counterparty|other; client_name = party name) or NONE (remove). Two-phase. Then run start_reclassify.")]
+    public string TagParticipants(TagItem[] items,
+        [Description("From the preview; omit to preview.")] string? confirmToken = null)
         => McpContext.Run(() => Ops.TagParticipants(items, confirmToken));
 
-    [McpServerTool(Name = "list_projects", ReadOnly = true), Description("Projects with kind (recurring/oneoff/internal), client, keywords, period, parties and how many threads/emails they currently hold.")]
+    [McpServerTool(Name = "list_projects", ReadOnly = true), Description("Projects with kind, client, keywords, period, parties and their thread/email counts.")]
     public string ListProjects() => McpContext.Run(() => Ops.ListProjects());
 
     [McpServerTool(Name = "upsert_project", Idempotent = true),
-     Description("Create or update a project by name. kind: recurring (a regular client's engagement → CLIENT/<client>/<project>; client required), oneoff (M&A, due diligence… → PROJECT/<project> (KH: client), wins over client tags) or internal (all-internal threads). keywords: comma-separated (or a regex with isRegex) matched in subjects/bodies; may be empty if parties identify it. start/end: yyyy-MM-dd (empty string clears). Omitted fields are unchanged.")]
+     Description("Create or update a project by name; omitted fields stay. kind: recurring (a regular client's engagement; client required), oneoff (M&A, due diligence…; wins over client tags) or internal. keywords: comma-separated (or a regex with isRegex), matched in subjects/bodies; may be empty if parties identify it. start/end: yyyy-MM-dd, empty string clears.")]
     public string UpsertProject(string name, string? kind = null, string? client = null, string? keywords = null, bool? isRegex = null,
         string? start = null, string? end = null, string? note = null)
         => McpContext.Run(() => Ops.UpsertProject(new ProjectInput(name, kind, client, keywords, isRegex, start, end, note)));
@@ -185,15 +185,15 @@ internal sealed class MailVaultTools(McpContext ctx)
     public string RemoveProject(string name) => McpContext.Run(() => new { Removed = Ops.RemoveProject(name) });
 
     [McpServerTool(Name = "set_project_parties", Idempotent = true),
-     Description("Add/replace or remove parties of a project: domain or address with role client|target|advisor|counterparty|other and a display name. Parties count only for that project and only within its period (−30/+90 days).")]
-    public string SetProjectParties(string project, [Description("Parties to add or update.")] PartyInput[]? add = null,
-        [Description("Domains/addresses to remove.")] string[]? remove = null)
+     Description("Add, update or remove parties of a project (domain or address, role client|target|advisor|counterparty|other, display name). They count only for that project within its period (−30/+90 days).")]
+    public string SetProjectParties(string project, PartyInput[]? add = null,
+        [Description("Domains/addresses.")] string[]? remove = null)
         => McpContext.Run(() => Ops.SetProjectParties(project, add, remove));
 
     [McpServerTool(Name = "suggest_projects", ReadOnly = true),
-     Description("Candidate one-off engagements: untagged external domains grouped into bursts of activity, with code names found in subjects ('Project X', 'DD …', 'M&A …'), sample subjects/thread ids and the other external parties involved. Use it to propose upsert_project + set_project_parties.")]
-    public string SuggestProjects([Description("Minimum threads per burst.")] int minThreads = 3,
-        [Description("Days without activity that end a burst.")] int gapDays = 90, int limit = 20)
+     Description("Candidate one-off engagements: bursts of activity of untagged external domains, with code names from subjects, sample threads and the other parties involved.")]
+    public string SuggestProjects([Description("Per burst.")] int minThreads = 3,
+        [Description("Idle days that end a burst.")] int gapDays = 90, int limit = 20)
         => McpContext.Run(() => Ops.SuggestProjects(minThreads, gapDays, limit));
 
     [McpServerTool(Name = "set_internal_topic", Idempotent = true), Description("Create or update an internal topic: keywords (subject/body) and folderKeywords (Outlook folder path), comma-separated.")]
@@ -203,11 +203,11 @@ internal sealed class MailVaultTools(McpContext ctx)
     [McpServerTool(Name = "remove_internal_topic", Destructive = true), Description("Delete an internal topic rule.")]
     public string RemoveInternalTopic(string topic) => McpContext.Run(() => new { Removed = Ops.RemoveInternalTopic(topic) });
 
-    [McpServerTool(Name = "preview_classification", ReadOnly = true), Description("Current vs proposed classification of up to 200 threads with the current rules (nothing is written).")]
+    [McpServerTool(Name = "preview_classification", ReadOnly = true), Description("Current vs proposed classification of up to 200 threads; nothing is written.")]
     public string PreviewClassification(long[] threadIds) => McpContext.Run(() => Ops.PreviewClassification(threadIds));
 
     [McpServerTool(Name = "set_thread_classification", Idempotent = true),
-     Description("Classify threads by hand (kept on every reclassification until cleared). group CLIENT needs client (project optional = sub-folder); PROJECT needs project (kind taken from the project rule; client optional); INTERNAL takes an optional topic. Add a short note explaining why.")]
+     Description("Classify threads by hand (kept until cleared). CLIENT needs client (project optional); PROJECT needs project; INTERNAL takes an optional topic. Say why in note.")]
     public string SetThreadClassification(long[] threadIds, string group, string? client = null, string? project = null, string? topic = null, string? note = null)
         => McpContext.Run(() => Ops.SetThreadClassification(threadIds, group, client, project, topic, note));
 
@@ -216,46 +216,46 @@ internal sealed class MailVaultTools(McpContext ctx)
 
     // ------------------------------------------------------------------ AI analysis
     [McpServerTool(Name = "claim_threads"),
-     Description("Lease up to `count` (1-20) threads to analyse for 30 minutes, as plain text: the scoring rubric (INSTRUCTIONS) and, per thread, a THREAD block with the EmailIds that must each be assessed (only the new emails for an INCREMENTAL UPDATE, at most 150 per part of a long thread) and its prompt. Filter by group, client, project (contains) or thread ids to stay within the user's scope. The batch fits in `maxChars` (default 50000): fewer threads come back when they are long, and a single long thread is cut to fit (marked TRUNCATED). Emails decided by an 'always delete' retention rule are never sent. Pass instructions=false after the first claim of a session to save tokens.")]
+     Description("Lease threads to score for 30 minutes, as plain text: the rubric (INSTRUCTIONS) and per thread its prompt and the EmailIds to assess (only new emails for an INCREMENTAL UPDATE; at most 150 per part). Fewer threads come back when they are long; a single long one is cut (TRUNCATED).")]
     public string ClaimThreads(
-        [Description("Number of threads to claim (1-20).")] int count = 3,
-        [Description("Optional group filter: CLIENT, PROJECT or INTERNAL.")] string? group = null,
-        [Description("Size limit of the whole result in characters (10000-8000000, default 50000).")] int? maxChars = null,
-        [Description("Include the scoring rubric (default true; false when you already have it from an earlier claim).")] bool instructions = true,
-        [Description("Only threads whose client name contains this.")] string? client = null,
-        [Description("Only threads whose project name contains this.")] string? project = null,
-        [Description("Only these thread ids.")] long[]? threadIds = null)
+        [Description("1-20.")] int count = 3,
+        [Description("CLIENT, PROJECT or INTERNAL.")] string? group = null,
+        [Description("Size of the whole result (10000-8000000, default 50000).")] int? maxChars = null,
+        [Description("false once you have the rubric from an earlier claim.")] bool instructions = true,
+        [Description("Name contains.")] string? client = null,
+        [Description("Name contains.")] string? project = null,
+        long[]? threadIds = null)
         => McpContext.RunText(() => AgentBridge.FormatText(Bridge.ClaimIn(count,
             new ClaimFilter(AgentBridge.ParseGroup(group), client, project, threadIds), ctx.Owner, maxChars, instructions)));
 
     [McpServerTool(Name = "submit_analysis"),
-     Description("Save the analysis of one claimed thread. Disposition is recomputed from RetentionScore and the configured threshold. An EmailId that is not in the thread is an error (nothing saved, the lease stays: fix and resubmit). Skipped EmailIds get no score: the reply starts with PARTIAL and the thread returns to the queue asking only for them.")]
+     Description("Save the analysis of one claimed thread. An EmailId outside the thread is an error (nothing saved, lease kept: fix and resubmit). Skipped EmailIds: the reply starts with PARTIAL and the thread returns to the queue for them.")]
     public string SubmitAnalysis(
-        [Description("ThreadId from claim_threads.")] long threadId,
-        [Description("Analysis with ProblemContext, ProfessionalExchange (list of bullet strings) and EmailAssessments (EmailId, RetentionScore 1-5, Disposition KEEP/DELETE, Rationale).")] ThreadAnalysis analysis)
+        long threadId,
+        ThreadAnalysis analysis)
         => McpContext.RunText(() => Bridge.Submit(threadId, analysis, ctx.Owner));
 
     [McpServerTool(Name = "release_threads"),
-     Description("Return claimed threads you could not analyse to the queue. They wait (2 h, longer after each release) before being offered ahead of other threads, so the next claim does not hand the same thread back.")]
-    public string ReleaseThreads([Description("Thread ids to release.")] long[] threadIds,
-        [Description("Why: too_long, error or out_of_scope (reported only).")] string? reason = null)
+     Description("Return claimed threads you could not analyse; they wait (2 h, longer each time) before being offered ahead of others.")]
+    public string ReleaseThreads(long[] threadIds,
+        [Description("too_long, error or out_of_scope.")] string? reason = null)
         => McpContext.RunText(() => Bridge.Release(threadIds, reason));
 
     [McpServerTool(Name = "record_autorun"),
-     Description("Unattended (scheduled) runs: go/no-go and bookkeeping. action=start opens a run and returns RunId, Proceed, Reason and the limits (tasks in order, stop at window/weekly percent, minutes, agents) from the autorun.* settings and the usage you pass; Proceed=false means stop now (the run is closed). action=check decides again mid-run with fresh usage (call it after each batch). action=finish closes the run with what was done and why it stopped (done, budget, time, queue_empty, error). Usage = the AI tool's plan usage as you read it (e.g. get_usage in Claude Code): percent of the current window (5-hour limit), percent of the week, weekly reset time; omit what you do not know.")]
+     Description("Unattended runs: go/no-go and bookkeeping. start opens a run: RunId, Proceed (false = stop now), Reason and limits from the autorun.* settings and the usage you pass; check decides again with fresh usage (after each batch); finish records what was done. Usage = the AI tool's plan usage as you read it; omit what you do not know.")]
     public string RecordAutorun(
         [Description("start, check or finish.")] string action,
-        [Description("finish: the RunId returned by start.")] long? runId = null,
-        [Description("Percent used of the current usage window (e.g. 5-hour limit), 0-100.")] double? windowPercent = null,
-        [Description("Percent used of the weekly limit, 0-100.")] double? weeklyPercent = null,
-        [Description("When the weekly limit resets (ISO 8601 with offset).")] string? weeklyResetsAt = null,
-        [Description("When the current window resets (ISO 8601 with offset).")] string? windowResetsAt = null,
-        [Description("start: tasks this run will do, comma-separated (default: autorun.tasks).")] string? tasks = null,
-        [Description("finish: threads scored in this run.")] int threadsDone = 0,
-        [Description("finish: emails scored in this run.")] int emailsDone = 0,
-        [Description("finish: insights submitted in this run.")] int insightsDone = 0,
+        [Description("check/finish: from start.")] long? runId = null,
+        [Description("Percent used of the current window (e.g. 5-hour limit).")] double? windowPercent = null,
+        [Description("Percent used of the week.")] double? weeklyPercent = null,
+        [Description("ISO 8601 with offset.")] string? weeklyResetsAt = null,
+        [Description("ISO 8601 with offset.")] string? windowResetsAt = null,
+        [Description("start: comma-separated (default autorun.tasks).")] string? tasks = null,
+        [Description("finish: threads scored.")] int threadsDone = 0,
+        int emailsDone = 0,
+        int insightsDone = 0,
         [Description("finish: done, budget, time, queue_empty or error.")] string? stopReason = null,
-        [Description("One short line for the run log (no email content).")] string? note = null)
+        [Description("One line, no email content.")] string? note = null)
         => McpContext.Run(() =>
         {
             static DateTime? When(string? s) => DateTimeOffset.TryParse(s, System.Globalization.CultureInfo.InvariantCulture,
@@ -266,71 +266,71 @@ internal sealed class MailVaultTools(McpContext ctx)
             return Ops.RecordAutorun(action, runId, usage, usageJson, tasks, threadsDone, emailsDone, insightsDone, stopReason, note);
         });
 
-    [McpServerTool(Name = "reanalyze_threads"), Description("Analyse whole threads again (e.g. after a rubric change): the summary is dropped and every email is sent at the next claim. Manual KEEP/DELETE decisions are kept.")]
+    [McpServerTool(Name = "reanalyze_threads"), Description("Score whole threads again (e.g. after a rubric change). Manual KEEP/DELETE decisions are kept.")]
     public string ReanalyzeThreads(long[] threadIds) => McpContext.Run(() => Ops.ReanalyzeThreads(threadIds));
 
     [McpServerTool(Name = "list_retention_rules", ReadOnly = true),
-     Description("Retention rules (always KEEP / always DELETE by group, client, project, sender, subject or attachment), the KEEP threshold and the scoring criteria the AI uses (meaning of each score, extra criteria, prompt version). Decision order: manual > rule > AI score.")]
+     Description("Retention rules, the KEEP threshold and the scoring criteria (meaning of each score, extra criteria, prompt version).")]
     public string ListRetentionRules() => McpContext.Run(() => Ops.ListRetentionRules());
 
     [McpServerTool(Name = "set_retention_rule"),
-     Description("Add a rule the app applies without the AI: action KEEP or DELETE; kind group (value CLIENT|PROJECT|INTERNAL), client (client name), project (project name), sender (address or domain, sub-domains included), subject (words, accents ignored) or attachment (value = extensions like 'pdf, docx', empty = any attachment). Re-applied to every scored email; manual decisions still win; KEEP wins over DELETE. Show the user the rule and wait for approval first. Two-phase: without confirmToken it previews how many assessed emails the rule matches and how many decisions change, and returns confirmToken; call again with the same arguments and the token only after the user approved.")]
+     Description("Add a rule applied without the AI: action KEEP or DELETE; kind group (CLIENT|PROJECT|INTERNAL), client, project, sender (address or domain with sub-domains), subject (words, accents ignored) or attachment (extensions like 'pdf, docx'; empty = any). Manual decisions win, then KEEP over DELETE. Two-phase: the preview counts matches and changed decisions.")]
     public string SetRetentionRule(string action, string kind, string? value = null, string? note = null,
-        [Description("Token from the preview call; omit to preview (how many assessed emails it matches and changes).")] string? confirmToken = null)
+        [Description("From the preview; omit to preview.")] string? confirmToken = null)
         => McpContext.Run(() => Ops.SetRetentionRule(action, kind, value, note, confirmToken));
 
-    [McpServerTool(Name = "remove_retention_rule", Destructive = true), Description("Delete a retention rule by id; the emails it decided fall back to the AI score (manual decisions untouched).")]
+    [McpServerTool(Name = "remove_retention_rule", Destructive = true), Description("Delete a retention rule; its emails fall back to the AI score.")]
     public string RemoveRetentionRule(long id) => McpContext.Run(() => Ops.RemoveRetentionRule(id));
 
-    [McpServerTool(Name = "set_threshold", Idempotent = true), Description("KEEP threshold 1-5 (score >= threshold → KEEP); recomputes every AI disposition, manual decisions and rules untouched. Two-phase: without confirmToken it previews how many decisions flip each way and returns confirmToken; call again with the same threshold and the token only after the user approved.")]
-    public string SetThreshold(int threshold, [Description("Token from the preview call; omit to preview.")] string? confirmToken = null)
+    [McpServerTool(Name = "set_threshold", Idempotent = true), Description("KEEP threshold 1-5 (score >= threshold → KEEP); manual decisions and rules stay. Two-phase: the preview shows how many decisions flip.")]
+    public string SetThreshold(int threshold, [Description("From the preview; omit to preview.")] string? confirmToken = null)
         => McpContext.Run(() => Ops.SetThreshold(threshold, confirmToken));
 
     // ------------------------------------------------------------------ review
     [McpServerTool(Name = "set_disposition", Idempotent = true),
-     Description("Manual decision on emails and/or every analysed email of threads: KEEP, DELETE, or AI (remove the manual decision). Give a short reason (audited). More than 20 emails (threads expanded): two-phase, the first call previews and returns confirmToken; call again with the same arguments and the token only after the user approved.")]
+     Description("Manual decision on emails and/or every analysed email of threads: KEEP, DELETE, or AI (remove the manual decision). Give a short reason (audited). Two-phase above 20 emails (threads expanded).")]
     public string SetDisposition(string disposition, long[]? emailIds = null, long[]? threadIds = null, string? reason = null,
-        [Description("Token from the preview call; only needed above 20 emails.")] string? confirmToken = null)
+        [Description("From the preview; omit to preview.")] string? confirmToken = null)
         => McpContext.Run(() => Ops.SetDisposition(emailIds, threadIds, disposition, reason, confirmToken));
 
     // ------------------------------------------------------------------ jobs
     [McpServerTool(Name = "start_scan"),
-     Description("Background job: read .pst, .ost and .mbox files (read-only) into the workspace store, then rebuild threads and classify. Default: the workspace source list (folders searched with sub-folders, single files; unticked entries skipped), set in the desktop app (Import data). Only new mail is read on a rescan. Returns a job id for get_job.")]
-    public string StartScan([Description("Specific .pst/.ost files or folders, searched with sub-folders (default: the source list).")] string[]? paths = null,
-        [Description("Skip files whose name contains this (e.g. Calendar).")] string? exclude = null)
+     Description("Job: read .pst, .ost and .mbox files (read-only) into the workspace, then rebuild threads and classify. Default: the workspace source list. A rescan reads only new mail.")]
+    public string StartScan([Description("Files or folders (with sub-folders).")] string[]? paths = null,
+        [Description("Skip files whose name contains this.")] string? exclude = null)
         => McpContext.Run(() => Ops.StartScan(ctx.Jobs, ctx.Sources, ctx.SourceFolder, paths, exclude));
 
     [McpServerTool(Name = "start_reclassify"),
-     Description("Background job: rebuild threads and apply the current rules (manual classifications win). dryRun=true only reports what would move (group transitions and samples).")]
+     Description("Job: rebuild threads and apply the current rules (manual classifications win). dryRun=true only reports what would move.")]
     public string StartReclassify(bool dryRun = false) => McpContext.Run(() => Ops.StartReclassify(ctx.Jobs, dryRun));
 
     [McpServerTool(Name = "start_verify"),
-     Description("Background job: integrity check — reconcile every PST folder with the store (live=true opens the .pst read-only), .eml files, threads and AI coverage; writes Reconciliation_Report_*.xlsx.")]
+     Description("Job: integrity check of every PST folder (live=true opens the .pst read-only), .eml files, threads and AI coverage; writes Reconciliation_Report_*.xlsx.")]
     public string StartVerify(bool live = true, bool checkFiles = true) => McpContext.Run(() => Ops.StartVerify(ctx.Jobs, ctx.Sources, live, checkFiles));
 
     [McpServerTool(Name = "start_export"),
-     Description("Background job: export KEEP emails into folders (CLIENT/<client>/<project|Chung>, PROJECT/<project>, INTERNAL/<topic>) with Thread_Digest.md, plus Email_Catalog.xlsx and Disposition_Audit_Log.xlsx. scope limits folders and reports to branches of the classification tree.")]
-    public string StartExport([Description("Output folder (default: workspace Output).")] string? outputFolder = null,
+     Description("Job: export KEEP emails into folders by group/client/project/topic with Thread_Digest.md, plus Email_Catalog.xlsx and Disposition_Audit_Log.xlsx.")]
+    public string StartExport([Description("Default: workspace Output.")] string? outputFolder = null,
         bool includePending = false, bool extractAttachments = true,
-        [Description("Branches to export, ';'-separated: GROUP[/client|project|topic[/project]], e.g. \"CLIENT/Acme;INTERNAL/HR\". Default: everything.")] string? scope = null)
+        [Description("Branches GROUP[/client|project|topic[/project]], e.g. \"CLIENT/Acme;INTERNAL/HR\". Default: everything.")] string? scope = null)
         => McpContext.Run(() => Ops.StartExport(ctx.Jobs, outputFolder, includePending, extractAttachments, scope));
 
     [McpServerTool(Name = "start_export_pst"),
-     Description("Background job: pack KEEP emails into new PST files, one per group (…_KhachHang.pst, …_DuAn.pst, …_NoiBo.pst) with client/project/topic folders.")]
-    public string StartExportPst([Description("Base .pst path (default: workspace Output\\MailVault_Keep_<time>.pst).")] string? path = null,
+     Description("Job: pack KEEP emails into new PST files, one per group, with client/project/topic folders.")]
+    public string StartExportPst([Description("New .pst file (default: in workspace Output).")] string? path = null,
         bool includePending = false)
         => McpContext.Run(() => Ops.StartExportPst(ctx.Jobs, path, includePending));
 
     [McpServerTool(Name = "start_export_mbox"),
-     Description("Background job: write KEEP emails as standard mbox files (mboxrd) for Thunderbird, Apple Mail or Gmail-style tools — one folder per group and one .mbox file per client / project / topic, in an empty folder.")]
-    public string StartExportMbox([Description("Empty output folder (default: workspace Output\\MailVault_Keep_<time>_mbox).")] string? folder = null,
+     Description("Job: write KEEP emails as mbox files (Thunderbird, Apple Mail…), one per client/project/topic.")]
+    public string StartExportMbox([Description("Empty folder (default: in workspace Output).")] string? folder = null,
         bool includePending = false)
         => McpContext.Run(() => Ops.StartExportMbox(ctx.Jobs, folder, includePending));
 
     [McpServerTool(Name = "get_job", ReadOnly = true),
-     Description("Status of a job: Running/Succeeded/Failed/Cancelled, stage, done/total, detail, result or error. waitSeconds (1-50) blocks until the job ends or that time passes — call it again while Status is Running; never wait with sleep commands.")]
+     Description("Status of a job: Running/Succeeded/Failed/Cancelled, progress, result or error.")]
     public string GetJob(string jobId,
-        [Description("Wait up to this many seconds for the job to end (0-50, default 0 = answer at once).")] int waitSeconds = 0, CancellationToken ct = default)
+        [Description("Wait for the end, up to 50 s; repeat while Running.")] int waitSeconds = 0, CancellationToken ct = default)
         => McpContext.Run(() =>
         {
             if (ctx.Jobs.Get(jobId) is null) throw new ArgumentException($"Job {jobId} not found.");
@@ -349,8 +349,8 @@ internal sealed class MailVaultTools(McpContext ctx)
 
     // ------------------------------------------------------------------ purge
     [McpServerTool(Name = "purge_deleted", Destructive = true),
-     Description("Remove from the WORKSPACE store the .eml files of emails marked DELETE (only fully analysed threads or manual DELETE; never emails in an open legal hold — KeptByLegalHold counts them; refused when retention.purge_enabled=false). Two-phase: without confirmToken it only previews (Emails, Bytes) and returns ConfirmToken for exactly that set of emails. Show the preview to the user; only after explicit approval call again with confirmToken: the database is backed up, then at most the previewed emails are removed (irreversible for the .eml copies; Failed = files that could not be deleted and stay). Source .pst files are never touched.")]
-    public string PurgeDeleted([Description("Token from the preview call; omit to preview.")] string? confirmToken = null)
+     Description("Delete the WORKSPACE .eml copies of emails marked DELETE (fully analysed threads or manual DELETE; never emails in an open legal hold; refused when retention.purge_enabled=false). Irreversible; source .pst files are never touched. Two-phase: the preview (Emails, Bytes, KeptByLegalHold) returns a token for exactly that set; pass it only after the user explicitly approved this purge.")]
+    public string PurgeDeleted([Description("From the preview; omit to preview.")] string? confirmToken = null)
         => McpContext.Run(() => Ops.Purge(confirmToken));
 }
 
@@ -371,33 +371,33 @@ internal sealed class SetupTools(McpContext ctx)
     private WorkspaceOperations Ops => ctx.Ops;
 
     [McpServerTool(Name = "get_setup_status", ReadOnly = true),
-     Description("Where the workspace setup stands: every step (firm, internal_domains, scan, tag_domains, projects, threshold, retention, analysis) with state Done/Pending/Attention/Skipped, details, the guided skill and tools for it, the next step and the current settings. Call it first in every session.")]
+     Description("Setup checklist: every step with its state, details, guided skill and tools, the next step and the current settings. Call it first in every session.")]
     public string GetSetupStatus(CancellationToken ct = default) => McpContext.Run(() => Ops.SetupStatus(), ct);
 
     [McpServerTool(Name = "get_overview", ReadOnly = true),
-     Description("The whole vault in one call, for a new or returning user (mailvault-start skill): volumes (emails, threads, sources, groups, KEEP/DELETE), setup progress, every work queue (AI scoring per group with estimated tokens, insights, attachment text, search index, meaning vectors, profiles, legal holds), the running job, ranked Recommendations (each with skill, tools, size, estimated tokens and whether it may run unattended) and the unattended-run settings (autorun.*) with recent runs and their measured cost.")]
+     Description("The whole vault in one call: volumes, setup progress, every work queue with estimated tokens, the running job, ranked Recommendations (skill, tools, size, whether it may run unattended) and recent unattended runs.")]
     public string GetOverview(CancellationToken ct = default) => McpContext.Run(() => Ops.Overview(ctx.Jobs.Running), ct);
 
     [McpServerTool(Name = "get_settings", ReadOnly = true),
-     Description("Workspace path, prompt version, party period margins and every workspace setting (key, value, default, whether it is set, allowed values).")]
+     Description("Workspace path, prompt version and every workspace setting (key, value, default, allowed values).")]
     public string GetSettings() => McpContext.Run(() => Ops.Settings());
 
     [McpServerTool(Name = "update_settings", Idempotent = true),
-     Description("Change workspace settings in two phases. First call WITHOUT confirmToken: validates and returns a preview (from → to) plus a confirmToken; nothing changes. Show the preview to the user; only after explicit approval call again with the SAME changes and the confirmToken. Keys, their allowed values and current values: get_settings (every key it lists can be changed here: firm.*, ai.threshold, ai.rubric.*, ai.combine_insights, retention.purge_enabled, holds.thread_scope, attachments.max_mb, semantic.model_dir, autorun.*). Changing the rubric changes the prompt version; offer reanalyze_threads afterwards.")]
+     Description("Change workspace settings (keys and allowed values: get_settings). Two-phase: the preview shows from → to. Changing ai.rubric.* changes the prompt version; offer reanalyze_threads afterwards.")]
     public string UpdateSettings(
-        [Description("Settings to change: key → new value, e.g. {\"ai.threshold\": \"3\"}.")] Dictionary<string, string?> changes,
-        [Description("Token from the preview call; omit to preview.")] string? confirmToken = null)
+        [Description("key → new value, e.g. {\"ai.threshold\": \"3\"}.")] Dictionary<string, string?> changes,
+        [Description("From the preview; omit to preview.")] string? confirmToken = null)
         => McpContext.Run(() => Ops.UpdateSettings(changes, confirmToken));
 
     [McpServerTool(Name = "mark_setup_step", Idempotent = true),
-     Description("Record the user's decision on a setup step that is a choice rather than data: projects (done|skipped), service_lines (done|skipped), threshold (done) or retention (done); pending reopens it. Returns the updated setup status.")]
+     Description("Record the user's decision on a setup step that is a choice rather than data. Returns the updated setup status.")]
     public string MarkSetupStep([Description("projects, service_lines, threshold or retention.")] string step,
-        [Description("done, skipped (projects and service_lines only) or pending.")] string state)
+        [Description("done, skipped (projects, service_lines only) or pending (reopen).")] string state)
         => McpContext.Run(() => Ops.MarkSetupStep(step, state));
 
     [McpServerTool(Name = "get_guide", ReadOnly = true),
-     Description("The guided skills (step-by-step playbooks for the AI). Without name: the list with descriptions. With name: the full instructions to follow, including reference notes.")]
-    public string GetGuide([Description("Skill name, e.g. mailvault-onboarding.")] string? name = null) => McpContext.Run(() =>
+     Description("The guided skills (playbooks for the AI): the list, or with name the full instructions to follow.")]
+    public string GetGuide([Description("e.g. mailvault-onboarding.")] string? name = null) => McpContext.Run(() =>
         name is null
             ? SkillCatalog.All.Select(s => new { s.Name, s.Description })
             : (object)(SkillCatalog.Find(name)?.FullText() ?? throw new ArgumentException(
@@ -411,50 +411,50 @@ internal sealed class KnowledgeTools(McpContext ctx)
     private WorkspaceOperations Ops => ctx.Ops;
 
     [McpServerTool(Name = "search", ReadOnly = true),
-     Description("Ranked full-text search (BM25) of the archive. scope=emails (default): subject, body without quoted replies, sender/recipients and attachment names. scope=attachments: the text inside attachments (PDF, Word, Excel, PowerPoint, text, attached emails; citation E<id>/T<id>#A<ordinal>, read with get_attachment_text). scope=threads: thread subject and AI summary plus all its emails and their attachments, one row per thread; when the meaning index is ready (semantic_status), threads are ranked by keywords AND meaning (mode=auto/hybrid; mode=semantic = meaning only, finds paraphrases and other languages; each hit then shows KeywordRank, SemanticRank, Similarity). Accents are optional (hop dong = hợp đồng). Syntax: words must all match; \"exact phrase\"; a OR b; -word excludes; word* prefix. Snippets mark matches with [ ]. Emails marked DELETE (cold tier) are hidden unless includeCold=true. Each item has a Citation (E<id>/T<id>) to quote in answers.")]
+     Description("Ranked full-text search. scope=emails (default): subject, body without quotes, people, attachment names; attachments: text inside them (read with get_attachment_text); threads: subject, AI summary, emails and attachments, one row per thread, ranked by keywords and meaning when the meaning index is ready. All words must match; \"exact phrase\"; a OR b; -word; prefix*; accents optional. Emails marked DELETE are hidden unless includeCold=true. Quote each item's Citation (E<id>/T<id>) in answers.")]
     public string Search(
-        [Description("What to look for, e.g. \"chuyển giá\" 2023 or hop dong -mau.")] string query,
-        [Description("emails (default), attachments or threads.")] string? scope = null,
+        [Description("e.g. \"chuyển giá\" 2023 or hop dong -mau.")] string query,
+        string? scope = null,
         [Description("CLIENT, PROJECT, INTERNAL or UNCLASSIFIED.")] string? group = null,
-        [Description("Client name contains.")] string? client = null,
-        [Description("Project name contains.")] string? project = null,
-        [Description("From this date: yyyy, yyyy-MM or yyyy-MM-dd.")] string? from = null,
-        [Description("Up to and including this period: yyyy, yyyy-MM or yyyy-MM-dd.")] string? to = null,
-        [Description("Sender address or name contains (emails scope).")] string? sender = null,
-        [Description("A participant's domain or address contains this, e.g. delta.vn (emails scope).")] string? domain = null,
-        [Description("true = only emails with attachments, false = only without (emails scope).")] bool? hasAttachments = null,
-        [Description("Also search emails marked DELETE (cold tier).")] bool includeCold = false,
+        string? client = null,
+        string? project = null,
+        [Description("yyyy, yyyy-MM or yyyy-MM-dd.")] string? from = null,
+        [Description("Inclusive.")] string? to = null,
+        [Description("Name or address contains (emails scope).")] string? sender = null,
+        [Description("Participant domain or address contains (emails scope).")] string? domain = null,
+        [Description("Emails scope.")] bool? hasAttachments = null,
+        [Description("Also emails marked DELETE.")] bool includeCold = false,
         [Description("relevance (default), newest or oldest.")] string? sort = null,
-        [Description("Page size (1-200).")] int limit = 20,
-        [Description("Rows to skip.")] int offset = 0,
-        [Description("threads only: auto (default: keywords + meaning when available), keyword, semantic or hybrid.")] string? mode = null,
-        [Description("A recipient (To/Cc/Bcc) name, address or domain contains this.")] string? recipient = null, CancellationToken ct = default)
+        [Description("Max 200.")] int limit = 20,
+        int offset = 0,
+        [Description("threads scope: auto (default), keyword, semantic (meaning only: paraphrases, other languages) or hybrid.")] string? mode = null,
+        [Description("To/Cc/Bcc name, address or domain contains.")] string? recipient = null, CancellationToken ct = default)
         => McpContext.Run(() => Ops.Search(query, scope, group, client, project, from, to, sender, domain, hasAttachments, includeCold, sort, limit, offset, mode, recipient), ct);
 
     [McpServerTool(Name = "semantic_status", ReadOnly = true),
-     Description("Search by meaning: whether the local embedding model (shipped with the app, or the folder in setting semantic.model_dir) loads, which model, and how many threads have a meaning vector.")]
+     Description("Search by meaning: whether the local model loads, which one, and how many threads have a vector.")]
     public string SemanticStatus() => McpContext.Run(() => Ops.SemanticStatus());
 
     [McpServerTool(Name = "start_embed"),
-     Description("Background job: compute meaning vectors (local model, nothing leaves the computer) for threads without one or whose summary changed; threads fully in the cold tier are skipped unless includeDeleted=true. max limits one run. Returns a job id for get_job.")]
-    public string StartEmbed([Description("Stop after this many threads (default: all).")] int? max = null,
-        [Description("Also compute vectors for threads whose emails are all DELETE (only found with includeCold). Default false.")] bool includeDeleted = false)
+     Description("Job: compute meaning vectors (local model) for threads without one or whose summary changed.")]
+    public string StartEmbed([Description("Threads (default all).")] int? max = null,
+        [Description("Also threads whose emails are all DELETE.")] bool includeDeleted = false)
         => McpContext.Run(() => Ops.StartEmbed(ctx.Jobs, max, includeDeleted));
 
     [McpServerTool(Name = "get_email", ReadOnly = true),
-     Description("One email in full: Message-ID, date, from/to/cc, subject, Outlook folder, attachment names, body (with the quoted earlier messages unless includeQuoted=false), its thread and classification, AI score/decision, and the source .pst file(s), folder and item key it was read from.")]
-    public string GetEmail([Description("Email id (the E<id> of a citation).")] long emailId,
-        [Description("Max characters of body (200-200000).")] int maxChars = 20000,
-        [Description("Include the quoted earlier messages in the body.")] bool includeQuoted = true)
+     Description("One email in full: headers, folder, attachment names, body, thread, classification, score/decision and the source file and item it was read from.")]
+    public string GetEmail([Description("E<id> of a citation.")] long emailId,
+        [Description("200-200000.")] int maxChars = 20000,
+        [Description("Keep quoted earlier messages.")] bool includeQuoted = true)
         => McpContext.Run(() => Ops.GetEmail(emailId, maxChars, includeQuoted));
 
     // ------------------------------------------------------------------ service lines
     [McpServerTool(Name = "list_service_lines", ReadOnly = true),
-     Description("The firm's service lines (practice areas) with keywords and thread counts. When none exist, also returns a Suggested starting list to propose to the user.")]
+     Description("Service lines (practice areas) with keywords and thread counts; when none exist, a Suggested list to propose.")]
     public string ListServiceLines() => McpContext.Run(() => Ops.ListServiceLines());
 
     [McpServerTool(Name = "upsert_service_line", Idempotent = true),
-     Description("Create or update a service line. keywords: comma-separated words/phrases matched (accents optional) in subjects, bodies and AI summaries; folderKeywords: matched in Outlook folder paths. Threads are re-assigned at once. Confirm names and keywords with the user first.")]
+     Description("Create or update a service line. keywords: comma-separated, matched (accents optional) in subjects, bodies and summaries; folderKeywords: in Outlook folder paths. Threads are re-assigned at once. Confirm with the user first.")]
     public string UpsertServiceLine(string name, string? keywords = null, string? folderKeywords = null, string? note = null)
         => McpContext.Run(() => Ops.UpsertServiceLine(name, keywords, folderKeywords, note));
 
@@ -462,23 +462,23 @@ internal sealed class KnowledgeTools(McpContext ctx)
     public string RemoveServiceLine(string name) => McpContext.Run(() => new { Removed = Ops.ServiceLines.Remove(name) });
 
     [McpServerTool(Name = "set_thread_service_lines", Idempotent = true),
-     Description("Assign threads to service lines by hand. mode: add (default), remove, or replace (only these lines).")]
+     Description("Assign threads to service lines by hand. mode: add (default), remove or replace.")]
     public string SetThreadServiceLines(long[] threadIds, string[] serviceLines, string? mode = null)
         => McpContext.Run(() => Ops.SetThreadServiceLines(threadIds, serviceLines, mode));
 
     // ------------------------------------------------------------------ insight pass
     [McpServerTool(Name = "claim_insights"),
-     Description("Lease up to `count` (1-10) analysed threads that keep at least one email and need a knowledge insight (none yet, older prompt, or re-analysed). Returns plain text: the instructions (JSON shape and rules) and each thread's prompt with its EmailIds. The batch fits in `maxChars` (default 50000): fewer threads come back when they are long. Optional filters: group, client, project.")]
-    public string ClaimInsights([Description("Threads to claim (1-10).")] int count = 3,
-        [Description("CLIENT, PROJECT or INTERNAL.")] string? group = null, [Description("Client name contains.")] string? client = null,
-        [Description("Size limit of the whole result in characters (10000-3000000, default 50000).")] int? maxChars = null,
-        [Description("Project name contains.")] string? project = null,
-        [Description("false = leave the instructions out (you already have them from an earlier claim).")] bool instructions = true)
+     Description("Lease analysed threads that keep at least one email and need an insight, as plain text: the instructions (JSON shape, rules) and each thread's prompt with its EmailIds. Fewer threads come back when they are long.")]
+    public string ClaimInsights([Description("1-10.")] int count = 3,
+        [Description("CLIENT, PROJECT or INTERNAL.")] string? group = null, string? client = null,
+        [Description("Size of the whole result (10000-3000000, default 50000).")] int? maxChars = null,
+        string? project = null,
+        [Description("false once you have them from an earlier claim.")] bool instructions = true)
         => McpContext.RunText(() => Ops.ClaimInsights(count, group, client, ctx.Owner, maxChars, project, instructions));
 
     [McpServerTool(Name = "submit_insights"),
-     Description("Save the insight of one claimed thread: Issue, Approach, Outcome, ServiceLines (defined names only), Topics (3-8), Facts [{Kind, Text, Date yyyy-MM-dd|null, Actor, EmailId}] — every fact must cite an EmailId of that thread.")]
-    public string SubmitInsights([Description("ThreadId from claim_insights.")] long threadId, ThreadInsight insight)
+     Description("Save the insight of one claimed thread: defined ServiceLines only, 3-8 Topics, Facts with Date yyyy-MM-dd or null; every fact must cite an EmailId of that thread.")]
+    public string SubmitInsights(long threadId, ThreadInsight insight)
     {
         return McpContext.RunText(() =>
         {
@@ -491,68 +491,68 @@ internal sealed class KnowledgeTools(McpContext ctx)
         });
     }
 
-    [McpServerTool(Name = "release_insights"), Description("Return claimed insight threads you could not finish to the queue; they wait (2 h, longer each time) before they are offered ahead of others.")]
+    [McpServerTool(Name = "release_insights"), Description("Return claimed insight threads you could not finish; they wait (2 h, longer each time) before being offered ahead of others.")]
     public string ReleaseInsights(long[] threadIds) => McpContext.Run(() => new { Released = Ops.Insights.Defer(threadIds) });
 
     [McpServerTool(Name = "get_insight", ReadOnly = true),
-     Description("The knowledge insight of a thread: issue, approach, outcome, topics, service lines and its cited facts.")]
+     Description("The insight of a thread: issue, approach, outcome, topics, service lines and cited facts.")]
     public string GetInsight(long threadId) => McpContext.Run(() => (object?)Ops.Insights.Get(threadId) ?? new { ThreadId = threadId, Insight = (object?)null, Note = "No insight yet." });
 
     // ------------------------------------------------------------------ precedents, timelines, profiles
     [McpServerTool(Name = "find_precedents", ReadOnly = true),
-     Description("How similar matters were handled before: ranks thread insights against a question in plain words (any word may match, accents optional; also by meaning when a local embedding model is set up) and returns, per thread, the issue, approach, outcome, topics and key cited facts (positions, decisions, legal references, fees). Optional client / service line filters.")]
-    public string FindPrecedents([Description("The question, e.g. 'hoàn thuế GTGT cho dự án đầu tư'.")] string question,
-        string? client = null, [Description("Service line name contains.")] string? serviceLine = null,
-        [Description("Max results (1-30).")] int limit = 10, CancellationToken ct = default)
+     Description("How similar matters were handled before: ranks thread insights against a question in plain words and returns issue, approach, outcome, topics and key cited facts per thread.")]
+    public string FindPrecedents([Description("e.g. 'hoàn thuế GTGT cho dự án đầu tư'.")] string question,
+        string? client = null, string? serviceLine = null,
+        [Description("1-30.")] int limit = 10, CancellationToken ct = default)
         => McpContext.Run(() => Ops.FindPrecedents(question, client, serviceLine, limit), ct);
 
     [McpServerTool(Name = "get_timeline", ReadOnly = true),
-     Description("Dated, cited facts of a client / project / service line in date order (decisions, commitments, deadlines, fees, positions, dispute signals, legal references, deliverables).")]
+     Description("Dated, cited facts of a client, project or service line in date order.")]
     public string GetTimeline([Description("client, project or service_line.")] string kind, string name,
-        [Description("yyyy-MM-dd")] string? from = null, [Description("yyyy-MM-dd")] string? to = null,
-        [Description("Only these fact kinds.")] string[]? kinds = null, int limit = 200, CancellationToken ct = default)
+        [Description("yyyy, yyyy-MM or yyyy-MM-dd.")] string? from = null, [Description("Inclusive.")] string? to = null,
+        [Description("decision, commitment, deadline, fee, position, dispute_signal, legal_ref, deliverable (default all).")] string[]? kinds = null, int limit = 200, CancellationToken ct = default)
         => McpContext.Run(() => Ops.Knowledge.Timeline(kind, name, MailVault.Core.Search.Period.Start(from), MailVault.Core.Search.Period.LastDay(to), kinds, limit), ct);
 
-    [McpServerTool(Name = "list_topics", ReadOnly = true), Description("Most frequent insight topics, for the whole archive or one client / project / service line.")]
+    [McpServerTool(Name = "list_topics", ReadOnly = true), Description("Most frequent insight topics of the archive or of one client, project or service line.")]
     public string ListTopics(string? kind = null, string? name = null, int limit = 50)
         => McpContext.Run(() => Ops.Knowledge.Topics(kind, name, limit).Select(t => new { t.Topic, t.Threads }));
 
     [McpServerTool(Name = "list_profiles", ReadOnly = true),
-     Description("Clients, projects and service lines that can have a profile: thread count, how many have insights, last activity and the profile status (Missing, Current, Stale = newer insights exist).")]
+     Description("Clients, projects and service lines that can have a profile: threads, insights, last activity, profile status (Missing, Current, Stale).")]
     public string ListProfiles([Description("client, project or service_line (default all).")] string? kind = null)
         => McpContext.Run(() => Ops.Profiles.Candidates(kind));
 
     [McpServerTool(Name = "claim_profile", ReadOnly = true),
-     Description("Everything needed to write (or update) a profile: scope figures, contacts, service lines, topics, timeline of threads, cited facts, the previous version and the writing Instructions. Write the sections, then call submit_profile.")]
+     Description("Everything needed to write or update a profile: figures, contacts, topics, timeline, cited facts, the previous version and the writing Instructions. Then call submit_profile.")]
     public string ClaimProfile([Description("client, project or service_line.")] string kind, string name)
         => McpContext.Run(() => Ops.ProfileBrief(kind, name));
 
     [McpServerTool(Name = "submit_profile"),
-     Description("Save a profile (a new version; the previous one is kept). sections: key → Markdown, keys among overview (required), timeline, contacts, recurring_issues, approaches, risks, open_items. Every citation [E<id>/T<id>] or [T<id>] must belong to this client/project/service line.")]
+     Description("Save a new version of a profile. sections: key → Markdown; keys overview (required), timeline, contacts, recurring_issues, approaches, risks, open_items. Every citation [E<id>/T<id>] or [T<id>] must belong to this scope.")]
     public string SubmitProfile(string kind, string name, Dictionary<string, string> sections)
         => McpContext.Run(() => Ops.SubmitProfile(kind, name, sections));
 
-    [McpServerTool(Name = "get_profile", ReadOnly = true), Description("A saved profile: sections, version, date and status (Stale when newer insights exist in its scope).")]
+    [McpServerTool(Name = "get_profile", ReadOnly = true), Description("A saved profile: sections, version, date and status.")]
     public string GetProfile(string kind, string name) => McpContext.Run(() => Ops.GetProfile(kind, name));
 
     [McpServerTool(Name = "export_profile"),
-     Description("Write a saved profile as a Markdown file or a formatted PDF (default folder: workspace Output\\Profiles). Returns the path.")]
+     Description("Write a saved profile as Markdown or PDF (default folder: Output\\Profiles). Returns the path.")]
     public string ExportProfile(string kind, string name, string? folder = null,
         [Description("md (default) or pdf.")] string? format = null) => McpContext.Run(() => new { Path = Ops.ExportProfile(kind, name, folder, format) });
 
     [McpServerTool(Name = "get_attachment_text", ReadOnly = true),
-     Description("Attachments of an email. Without ordinal: each attachment's name, type, size and text status (ok, empty = no text layer/no OCR, unsupported, too_large, failed, pending = not read yet). With ordinal (the #A<n> of a citation): the attachment's extracted text.")]
-    public string GetAttachmentText(long emailId, [Description("Attachment number (0-based).")] int? ordinal = null,
-        [Description("Max characters (200-200000).")] int maxChars = 50000)
+     Description("Attachments of an email. Without ordinal: name, type, size and text status of each. With ordinal (the #A<n> of a citation): its extracted text.")]
+    public string GetAttachmentText(long emailId, [Description("0-based.")] int? ordinal = null,
+        [Description("200-200000.")] int maxChars = 50000)
         => McpContext.Run(() => Ops.GetAttachmentText(emailId, ordinal, maxChars));
 
     [McpServerTool(Name = "start_extract_attachments"),
-     Description("Background job: read the text of attachments not read yet (PDF text layer, Word, Excel, PowerPoint, text, HTML, attached emails; no OCR), deduplicated by file content, emails kept by the review first. Resumable; new mail is picked up by the next run. maxEmails limits one run. Returns a job id for get_job.")]
-    public string StartExtractAttachments([Description("Stop after this many emails (default: all).")] int? maxEmails = null)
+     Description("Job: read the text of attachments not read yet (PDF text layer, Office, text, HTML, attached emails; no OCR). Resumable.")]
+    public string StartExtractAttachments([Description("Default all.")] int? maxEmails = null)
         => McpContext.Run(() => Ops.StartExtractAttachments(ctx.Jobs, maxEmails));
 
     [McpServerTool(Name = "start_reindex"),
-     Description("Background job: (re)build the full-text search index from every stored email and thread. Needed once on a workspace created before search existed (get_setup_status step search_index); new mail is indexed automatically. Returns a job id for get_job.")]
+     Description("Job: rebuild the full-text index. Needed once on a workspace older than search (setup step search_index); new mail is indexed automatically.")]
     public string StartReindex() => McpContext.Run(() => Ops.StartReindex(ctx.Jobs));
 }
 
@@ -563,53 +563,53 @@ internal sealed class EvidenceTools(McpContext ctx)
     private WorkspaceOperations Ops => ctx.Ops;
 
     [McpServerTool(Name = "list_holds", ReadOnly = true),
-     Description("Legal holds (matters whose emails must be preserved): id, name, matter, reason, who/when created, released or open, number of emails and whole threads held.")]
-    public string ListHolds([Description("Include released holds.")] bool includeReleased = true) => McpContext.Run(() => Ops.ListHolds(includeReleased));
+     Description("Legal holds: id, name, matter, reason, dates, open or released, emails and threads held.")]
+    public string ListHolds(bool includeReleased = true) => McpContext.Run(() => Ops.ListHolds(includeReleased));
 
     [McpServerTool(Name = "get_hold", ReadOnly = true),
-     Description("One hold and the emails it covers (held directly or through a held thread), oldest first, with citations and their stored SHA-256 fingerprint.")]
-    public string GetHold(long holdId, [Description("Page size (1-200).")] int limit = 50, int offset = 0)
+     Description("One hold and the emails it covers, oldest first, with citations and stored SHA-256.")]
+    public string GetHold(long holdId, [Description("Max 200.")] int limit = 50, int offset = 0)
         => McpContext.Run(() => Ops.GetHold(holdId, limit, offset));
 
     [McpServerTool(Name = "create_hold"),
-     Description("Open a legal hold for a matter (dispute, claim, audit, inquiry). name must be unique, e.g. 'Fee dispute — Delta 2024'; matter = short description; reason = why it is preserved. Confirm the name with the user first.")]
+     Description("Open a legal hold for a matter (dispute, claim, audit). name must be unique; reason = why it is preserved. Confirm the name with the user first.")]
     public string CreateHold(string name, string? matter = null, string? reason = null) => McpContext.Run(() => Ops.CreateHold(name, matter, reason));
 
     [McpServerTool(Name = "add_to_hold", Idempotent = true),
-     Description("Preserve emails and/or whole threads under an open hold (a held thread also covers emails that join it later). Held emails are never purged. Show the user the list (citations, subjects) before adding.")]
-    public string AddToHold(long holdId, [Description("Email ids (E<id>).")] long[]? emailIds = null,
-        [Description("Thread ids (T<id>): the whole conversation.")] long[]? threadIds = null,
-        [Description("Why these items matter (optional).")] string? note = null)
+     Description("Preserve emails and/or whole threads under an open hold; held emails are never purged. Show the user the list before adding.")]
+    public string AddToHold(long holdId, long[]? emailIds = null,
+        [Description("Whole conversations, including emails that join later.")] long[]? threadIds = null,
+        [Description("Why they matter.")] string? note = null)
         => McpContext.Run(() => Ops.AddToHold(holdId, emailIds, threadIds, note));
 
     [McpServerTool(Name = "remove_from_hold", Destructive = true),
-     Description("Two-phase: take emails/threads added by mistake out of an open hold. First call without confirmToken previews it; call again with the same arguments and the token only after the user approved. reason is required (audited).")]
+     Description("Take emails/threads added by mistake out of an open hold; reason is required (audited). Two-phase.")]
     public string RemoveFromHold(long holdId, string reason, long[]? emailIds = null, long[]? threadIds = null, string? confirmToken = null)
         => McpContext.Run(() => Ops.RemoveFromHold(holdId, emailIds, threadIds, reason, confirmToken));
 
     [McpServerTool(Name = "release_hold", Destructive = true),
-     Description("Two-phase: release a hold when its matter is closed, after which its emails may be purged again. First call without confirmToken previews; call again with the same reason and the token only after the user explicitly approved. The hold's history is kept.")]
+     Description("Release a hold when its matter is closed; its emails may then be purged. The history is kept. Two-phase, only when the user says the matter is closed.")]
     public string ReleaseHold(long holdId, string reason, string? confirmToken = null)
         => McpContext.Run(() => Ops.ReleaseHold(holdId, reason, confirmToken));
 
     [McpServerTool(Name = "delete_hold", Destructive = true),
-     Description("Two-phase: delete a RELEASED hold and its item list for good (an open hold must be released first). First call without confirmToken previews; call again with the same reason and the token only after the user explicitly approved. A snapshot stays in the audit log; exported evidence packs are not touched.")]
+     Description("Delete a RELEASED hold and its item list for good (a snapshot stays in the audit log). Two-phase.")]
     public string DeleteHold(long holdId, string reason, string? confirmToken = null)
         => McpContext.Run(() => Ops.DeleteHold(holdId, reason, confirmToken));
 
     [McpServerTool(Name = "start_evidence_export"),
-     Description("Background job: build an evidence pack for a hold and/or emails — byte-identical .eml copies, manifest.json/.csv (SHA-256, Message-ID, date, from/to, subject, attachments, source .pst/folder/item for each email), chain_of_custody.txt and the manifest's own SHA-256. Default folder: workspace Output\\Evidence. Returns a job id for get_job.")]
-    public string StartEvidenceExport([Description("Hold to export.")] long? holdId = null,
-        [Description("Extra email ids (or instead of a hold).")] long[]? emailIds = null,
-        [Description("Output folder (default: workspace Output\\Evidence).")] string? outputFolder = null,
-        [Description("Pack name (default: the hold name).")] string? label = null)
+     Description("Job: evidence pack for a hold and/or emails: byte-identical .eml copies, manifest with SHA-256 and source of each email, chain_of_custody.txt.")]
+    public string StartEvidenceExport(long? holdId = null,
+        [Description("With or instead of a hold.")] long[]? emailIds = null,
+        [Description("Default: Output\\Evidence.")] string? outputFolder = null,
+        [Description("Default: the hold name.")] string? label = null)
         => McpContext.Run(() => Ops.StartEvidenceExport(ctx.Jobs, holdId, emailIds, outputFolder, label));
 
     [McpServerTool(Name = "verify_evidence", ReadOnly = true),
-     Description("Re-check an evidence pack folder: the manifest against manifest.json.sha256 and every .eml against its SHA-256; reports missing, changed or extra files.")]
-    public string VerifyEvidence([Description("Folder of the evidence pack.")] string folder) => McpContext.Run(() => Ops.VerifyEvidence(folder));
+     Description("Re-check an evidence pack: the manifest and every .eml against their SHA-256; reports missing, changed or extra files.")]
+    public string VerifyEvidence(string folder) => McpContext.Run(() => Ops.VerifyEvidence(folder));
 
     [McpServerTool(Name = "start_fingerprint"),
-     Description("Background job: record the SHA-256 of stored .eml files that have none yet (stored before fingerprints existed). verifyExisting=true also re-checks recorded fingerprints and lists files that changed or are missing.")]
+     Description("Job: record the SHA-256 of stored .eml files that have none; verifyExisting=true also re-checks the recorded ones.")]
     public string StartFingerprint(bool verifyExisting = false) => McpContext.Run(() => Ops.StartFingerprint(ctx.Jobs, verifyExisting));
 }
