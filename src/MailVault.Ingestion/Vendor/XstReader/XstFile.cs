@@ -299,87 +299,7 @@ namespace XstReader
             }
         }
 
-
-        private struct LineProp
-        {
-            public int line;
-            public Property p;
-        }
-
-        public void ExportMessageProperties(IEnumerable<Message> messages, string fileName)
-        {
-            // We build a dictionary of queues of line,Property pairs where each queue represents
-            // a column in the CSV file, and the line is the line number in the file.
-            // The key to the dictionary is the property ID.
-
-            var dict = new Dictionary<string, Queue<LineProp>>();
-            int lines = 1;
-
-            foreach (var m in messages)
-            {
-                //// Do not reread properties for current message as it will fail updating the display
-                //if (m != view.CurrentMessage)
-                {
-                    try
-                    {
-                        ReadMessageDetails(m);
-                    }
-                    catch (XstException)
-                    {
-                        // Ignore file exceptions to get as much as we can
-                    }
-                }
-
-
-                foreach (var p in m.Properties)
-                {
-                    Queue<LineProp> queue;
-                    if (!dict.TryGetValue(p.CsvId, out queue))
-                    {
-                        queue = new Queue<LineProp>();
-                        dict[p.CsvId] = queue;
-                    }
-                    queue.Enqueue(new LineProp { line = lines, p = p });
-                }
-                lines++;
-            }
-
-            // Now we sort the columns by ID
-            var columns = dict.Keys.OrderBy(x => x).ToArray();
-
-            // And finally output the CSV file line by line
-            using (var sw = new System.IO.StreamWriter(fileName, false, Encoding.UTF8))
-
-            {
-                StringBuilder sb = new StringBuilder();
-                bool hasValue = false;
-
-                for (int line = 0; line < lines; line++)
-                {
-                    foreach (var col in columns)
-                    {
-                        var q = dict[col];
-
-                        // First line is always the column headers
-                        if (line == 0)
-                            AddCsvValue(sb, q.Peek().p.CsvDescription, ref hasValue);
-
-                        // After that, output the column value if it has one
-                        else if (q.Count > 0 && q.Peek().line == line)
-                            AddCsvValue(sb, q.Dequeue().p.DisplayValue, ref hasValue);
-                        
-                        // Or leave it blank
-                        else
-                            AddCsvValue(sb, "", ref hasValue);
-                    }
-
-                    // Write the completed line out
-                    sw.WriteLine(sb.ToString());
-                    sb.Clear();
-                    hasValue = false;
-                }
-            }
-        }
+        // (Mail Vault CLI) removed ExportMessageProperties: the reader never writes files.
         #endregion
 
         #region Private methods
@@ -455,35 +375,6 @@ namespace XstReader
 
                 m.SaveAttachments(atts);
             }
-        }
-
-        private void AddCsvValue(StringBuilder sb, string value, ref bool hasValue)
-        {
-            if (hasValue)
-                sb.Append(CultureInfo.CurrentCulture.TextInfo.ListSeparator); // aka comma
-
-            if (value != null)
-            {
-                // Multilingual characters should be quoted, so we will just quote all values,
-                // which means we need to double quotes in the value
-                // Excel cannot cope with Unicode files with values containing
-                // new line characters, so remove those as well
-                var val = value.Replace("\"", "\"\"").Replace("\r\n", "; ").Replace("\r", " ").Replace("\n", " ");
-                sb.Append("\"");
-                sb.Append(EnforceCsvValueLengthLimit(val));
-                sb.Append("\"");
-            }
-
-            hasValue = true;
-        }
-
-        private static int valueLengthLimit = (int)Math.Pow(2, 15) - 12;
-        private string EnforceCsvValueLengthLimit(string value)
-        {
-            if (value.Length < valueLengthLimit)
-                return value;
-            else
-                return value.Substring(0, valueLengthLimit) + "…";
         }
 
         #endregion

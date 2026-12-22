@@ -584,22 +584,32 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
     }
 
     /// <summary>Sets KEEP / DELETE (or AI = remove the manual decision) on emails and/or whole threads.</summary>
-    public object SetDisposition(IReadOnlyCollection<long>? emailIds, IReadOnlyCollection<long>? threadIds, string disposition, string? reason)
+    public object SetDisposition(IReadOnlyCollection<long>? emailIds, IReadOnlyCollection<long>? threadIds, string disposition, string? reason) =>
+        SetDisposition(DispositionTargets(emailIds, threadIds), ParseDisposition(disposition), reason);
+
+    private object SetDisposition(IReadOnlyCollection<long> ids, Disposition? d, string? reason)
     {
-        Disposition? d = disposition?.Trim().ToUpperInvariant() switch
-        {
-            "KEEP" => Disposition.Keep,
-            "DELETE" => Disposition.Delete,
-            "AI" or "CLEAR" or "AUTO" => null,
-            _ => throw new ArgumentException("disposition must be KEEP, DELETE or AI."),
-        };
+        var (updated, notAssessed) = repo.SetOverrides(ids, d, reason);
+        return new { Updated = updated, NotAnalysedYet = notAssessed };
+    }
+
+    private static Disposition? ParseDisposition(string? disposition) => disposition?.Trim().ToUpperInvariant() switch
+    {
+        "KEEP" => Disposition.Keep,
+        "DELETE" => Disposition.Delete,
+        "AI" or "CLEAR" or "AUTO" => null,
+        _ => throw new ArgumentException("disposition must be KEEP, DELETE or AI."),
+    };
+
+    /// <summary>The emails meant: those given plus every analysed email of the threads given.</summary>
+    private HashSet<long> DispositionTargets(IReadOnlyCollection<long>? emailIds, IReadOnlyCollection<long>? threadIds)
+    {
         var ids = new HashSet<long>(emailIds ?? []);
         using (var c = repo.Db.Open())
             foreach (var t in threadIds ?? [])
                 ids.UnionWith(c.Query<long>("SELECT email_id FROM assessments WHERE thread_id=@t", new { t }));
         if (ids.Count == 0) throw new ArgumentException("No emails: give emailIds or threadIds of analysed threads.");
-        var (updated, notAssessed) = repo.SetOverrides(ids, d, reason);
-        return new { Updated = updated, NotAnalysedYet = notAssessed };
+        return ids;
     }
 
     // ================================================================================== purge
@@ -652,7 +662,7 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
     public JobInfo StartScan(JobManager jobs, IMailSourceFactory factory, string? sourceFolder, IReadOnlyList<string>? paths, string? exclude)
     {
         IEnumerable<string> candidates = paths is { Count: > 0 }
-            ? paths.SelectMany(p => Directory.Exists(p) ? Sources.SourceList.FilesOf(p) : [p])
+            ? paths.Select(p => AgentPath(p, output: false)).ToList().SelectMany(p => Directory.Exists(p) ? Sources.SourceList.FilesOf(p) : [p])
             : Sources.SourceList.Load(repo).Count > 0
                 ? Sources.SourceList.FilesToScan(Sources.SourceList.Load(repo))
                 : string.IsNullOrWhiteSpace(sourceFolder) ? [] : Sources.SourceList.FilesOf(sourceFolder);
@@ -732,7 +742,7 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
     /// </summary>
     internal string AgentOutput(string? requested, string fallback, bool folder)
     {
-        var target = string.IsNullOrWhiteSpace(requested) ? fallback : Path.GetFullPath(requested);
+        var target = string.IsNullOrWhiteSpace(requested) ? fallback : AgentPath(requested, output: true);
         WorkspaceGuard.EnsureOutsideSources(target, Sources.SourceList.ProtectedRoots(repo));
         if (WorkspaceGuard.IsInside(target, workspace.OutputRoot)) return target;
         foreach (var root in ForbiddenOutputRoots().Where(r => !WorkspaceGuard.IsInside(Path.GetTempPath(), r) || !WorkspaceGuard.IsInside(target, Path.GetTempPath())))
@@ -742,6 +752,32 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
             throw new ArgumentException($"'{target}' already exists{(folder ? " and is not empty" : "")}: give a new {(folder ? "or empty folder" : "file name")} (exports never overwrite).");
         return target;
     }
+
+    /// <summary>
+    /// Checks a path an agent passes, before anything touches it: only a drive path (X:\…) is accepted. Merely opening a
+    /// network path (\\host\share, also written //host, \\?\UNC\…) connects to that host with the user's Windows credentials,
+    /// and the path may come from an email. Drives the user mapped can be read, but nothing is exported to them. The workspace
+    /// Output folder and the listed sources are the user's own choice and stay usable wherever they are. The desktop app and
+    /// the CLI, where the user types the path, do not go through here.
+    /// </summary>
+    internal string AgentPath(string requested, bool output)
+    {
+        var full = Path.GetFullPath(requested.Trim());
+        if (WorkspaceGuard.IsInside(full, workspace.OutputRoot)) return full;
+        if (!output && Sources.SourceList.AllPaths(repo).Any(s => WorkspaceGuard.IsInside(full, s))) return full;
+        var onDrive = full.Length >= 3 && char.IsAsciiLetter(full[0]) && full[1] == ':' && full[2] == Path.DirectorySeparatorChar
+                      && full.IndexOf(':', 2) < 0;
+        if (!onDrive)
+            throw new ArgumentException($"'{requested}' is not a plain path on a drive (like D:\\Folder). Network and device paths are not accepted from an AI tool: "
+                + "the user can open them in the desktop app or with the command line.");
+        if (output && DriveTypeOf(full[..3]) == DriveType.Network)
+            throw new ArgumentException($"'{requested}' is on a network drive. An AI tool can only export to a local drive; "
+                + "export to the workspace Output folder and let the user copy it, or use the desktop app.");
+        return full;
+    }
+
+    /// <summary>Replaced in tests; asks Windows about the drive letter, without contacting the server behind it.</summary>
+    internal Func<string, DriveType> DriveTypeOf { get; set; } = root => new DriveInfo(root).DriveType;
 
     private static IEnumerable<string> ForbiddenOutputRoots() => new[]
         {

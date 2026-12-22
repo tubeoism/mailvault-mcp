@@ -22,12 +22,22 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 
-if (-not $env:GITHUB_TOKEN) { throw 'Set GITHUB_TOKEN to a token that can write releases of this repository.' }
 $velo = Join-Path $PWD 'artifacts\velopack'
-if (-not (Test-Path (Join-Path $velo 'releases.win.json'))) { throw "No packages in $velo: run build.bat first." }
+$feed = Join-Path $velo 'releases.win.json'
+if (-not (Test-Path $feed)) { throw "No packages in ${velo}: run build.bat first." }
 
 $version = [IO.File]::ReadAllText((Join-Path $PWD 'VERSION')).Trim()
 $tag = "v$version"
+
+# Installed copies take whatever the feed offers: packages left from a dev build, or from another version, must not go out as $tag.
+if (@(& git tag --points-at HEAD) -notcontains $tag) { throw "HEAD is not ${tag}: check out the release tag, run build.bat, then upload." }
+$full = @(([IO.File]::ReadAllText($feed) | ConvertFrom-Json).Assets | Where-Object { $_.Type -eq 'Full' } | ForEach-Object { [string]$_.Version })
+if ($full -notcontains $version) { throw "The packages in $velo are $($full -join ', '), not ${version}: run build.bat on $tag." }
+# "1.2.3-dev.4" sorts below 1.2.3, so only the numbers in front decide
+$higher = @($full | Where-Object { [version]($_ -split '[-+]')[0] -gt [version]$version })
+if ($higher.Count -gt 0) { throw "$velo also holds a higher version ($($higher -join ', ')): delete the folder and run build.bat again." }
+
+if (-not $env:GITHUB_TOKEN) { throw 'Set GITHUB_TOKEN to a token that can write releases of this repository.' }
 $name = if ($Beta) { "Mail Vault MCP $tag (Beta)" } else { "Mail Vault MCP $tag" }
 
 $vpkArgs = @('vpk', 'upload', 'github', '--repoUrl', $RepoUrl, '--token', $env:GITHUB_TOKEN, '--outputDir', $velo,

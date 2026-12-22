@@ -178,7 +178,7 @@ public sealed class EvidencePackService(Repository repo, Workspace workspace)
         static string Q(string? s)
         {
             var t = (s ?? "").Replace("\r", " ").Replace("\n", " ");
-            if (t.Length > 0 && t[0] is '=' or '+' or '-' or '@' or '\t') t = "'" + t;
+            if (t.AsSpan().TrimStart() is ['=' or '+' or '-' or '@', ..]) t = "'" + t;   // leading blanks do not disarm it
             return "\"" + t.Replace("\"", "\"\"") + "\"";
         }
         var sb = new StringBuilder("EmailId,ThreadId,File,Sha256,Size,SentUtc,From,To,Cc,Subject,MessageId,Attachments,Sources,FingerprintCheck\r\n");

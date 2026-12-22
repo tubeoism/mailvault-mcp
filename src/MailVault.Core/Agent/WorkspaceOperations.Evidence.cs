@@ -109,7 +109,7 @@ public sealed partial class WorkspaceOperations
         });
     }
 
-    public EvidenceVerifyResult VerifyEvidence(string folder) => EvidencePackService.Verify(folder);
+    public EvidenceVerifyResult VerifyEvidence(string folder) => EvidencePackService.Verify(AgentPath(folder, output: false));
 
     /// <summary>Background job: records missing .eml fingerprints; with <paramref name="verifyExisting"/> also re-checks recorded ones.</summary>
     public JobInfo StartFingerprint(JobManager jobs, bool verifyExisting) => jobs.Start("fingerprint", (progress, ct) =>

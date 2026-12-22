@@ -110,12 +110,17 @@ if exist "%VELO%" rmdir /s /q "%VELO%"
 rem The latest release (Beta included) from GitHub, so vpk can also build a small delta package. Offline or before the first
 rem Velopack release this finds nothing and only the full package is built.
 dotnet vpk download github --repoUrl %REPO_URL% --pre --outputDir "%VELO%" >nul 2>&1 || echo     no earlier release downloaded: full package only
+rem With a certificate, vpk has the setup, the updater and the launcher signed while it packs: signing the setup afterwards
+rem would leave Update.exe and the packages installed copies update from unsigned.
+set "SIGN_ARGS="
+set "SIGN_CMD=powershell -NoProfile -ExecutionPolicy Bypass -File installer\Sign-Files.ps1 -OwnOnly -Files {{file}}"
+if defined MAILVAULT_SIGN_THUMBPRINT set SIGN_ARGS=--signTemplate "%SIGN_CMD%"
+if defined MAILVAULT_SIGN_PFX set SIGN_ARGS=--signTemplate "%SIGN_CMD%"
 dotnet vpk pack --packId MailVaultMCP --packVersion %PKGVERSION% --packDir "%PUBLISH%\app" --mainExe mailvault.exe ^
     --packTitle "Mail Vault MCP" --packAuthors "Tu Nguyen" --icon "assets\icon\MailVault.ico" ^
-    --framework net10.0-x64-desktop --shortcuts StartMenuRoot --outputDir "%VELO%" || goto :fail
+    --framework net10.0-x64-desktop --shortcuts StartMenuRoot %SIGN_ARGS% --outputDir "%VELO%" || goto :fail
 if not exist "%ARTIFACTS%\installer" mkdir "%ARTIFACTS%\installer"
 copy /y "%VELO%\MailVaultMCP-win-Setup.exe" "%ARTIFACTS%\installer\MailVault-MCP-Setup-%PKGVERSION%-x64.exe" >nul || goto :fail
-powershell -NoProfile -ExecutionPolicy Bypass -File "installer\Sign-Files.ps1" -Files "%ARTIFACTS%\installer\MailVault-MCP-Setup-%PKGVERSION%-x64.exe" || goto :fail
 echo     %ARTIFACTS%\installer\MailVault-MCP-Setup-%PKGVERSION%-x64.exe
 echo     %VELO% - upload with scripts\publish-release.ps1
 rem The packages hold everything: drop the intermediate publish folder (~200 MB with the model) unless asked to keep it.
