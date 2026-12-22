@@ -109,8 +109,8 @@ public sealed partial class LocalizationTests
     [GeneratedRegex(@"HelpButton\s+Topic=""(\w+)""")]
     private static partial Regex HelpButton();
 
-    /// <summary>Text, Content, Header, ToolTip or Title attributes holding a literal value (not a binding or resource).</summary>
-    [GeneratedRegex(@"\b(?:Text|Content|Header|ToolTip|Title)=""(?!\{)([^""]*)""")]
+    /// <summary>Text, Content, Header, ToolTip, Title, hint, helper text or accessible name attributes holding a literal value (not a binding or resource).</summary>
+    [GeneratedRegex(@"\b(?:Text|Content|Header|ToolTip|Title|HintAssist\.Hint|HintAssist\.HelperText|AutomationProperties\.(?:Name|HelpText))=""(?!\{)([^""]*)""")]
     private static partial Regex LiteralText();
 
     [GeneratedRegex(@"\p{L}{2,}")]

@@ -31,6 +31,14 @@ public static class UpdateRules
     /// <summary>Beta also takes GitHub releases marked as pre-release; Stable only final releases.</summary>
     public static bool IncludePrerelease(UpdateChannel channel) => channel == UpdateChannel.Beta;
 
+    /// <summary>
+    /// Whether the package Velopack finds on disk may be installed: only when it is the one recorded as downloaded from the
+    /// channel in use. Any other (another channel, or not recorded) is ignored and the channel is asked again — which finds the
+    /// same package without downloading it twice when it does belong to the channel.
+    /// </summary>
+    public static bool IsFromChannel(string packageVersion, string? recordedVersion, UpdateChannel? recordedChannel, UpdateChannel channel) =>
+        recordedChannel == channel && string.Equals(packageVersion, recordedVersion, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Checks on a timer except when updates are off; a check the user asks for always runs.</summary>
     public static bool ShouldCheck(UpdateMode mode, bool userAsked) => userAsked || mode != UpdateMode.Off;
 

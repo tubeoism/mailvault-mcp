@@ -5,7 +5,7 @@
         Title="{DynamicResource Welcome.Title}" Width="560" SizeToContent="Height" ResizeMode="NoResize"
         WindowStartupLocation="CenterScreen" ShowInTaskbar="True"
         Background="{DynamicResource MaterialDesign.Brush.Background}" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"
-        TextElement.FontSize="14">
+        FontFamily="{materialDesign:MaterialDesignFont}" TextElement.FontSize="14">
     <StackPanel Margin="32,28">
         <DockPanel Margin="0,0,0,16">
             <materialDesign:PackIcon Kind="ArchiveLockOutline" Width="40" Height="40" Margin="0,0,16,0" VerticalAlignment="Center"

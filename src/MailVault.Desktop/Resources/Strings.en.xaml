@@ -301,6 +301,7 @@
     <sys:String x:Key="Export.FoldersButton">Export folders &amp; reports</sys:String>
     <sys:String x:Key="Export.FoldersTitle">Export</sys:String>
     <sys:String x:Key="Export.FoldersDone">Exported {0:N0} threads · {1:N0} emails KEPT · {2:N0} emails DELETE (in audit log) · {3:N0} not analysed.</sys:String>
+    <sys:String x:Key="Export.AttachmentErrors">{0:N0} attachment(s) could not be saved separately (they are still in the .eml; details in the logs folder).</sys:String>
     <sys:String x:Key="Export.PurgeCard">Clean up DELETE emails</sys:String>
     <sys:String x:Key="Export.PurgeHelp">Delete the .eml copies of emails marked DELETE from the working folder to free space. Your .pst files are not changed. Export the reports first.</sys:String>
     <sys:String x:Key="Export.PurgeButton">Purge DELETE emails…</sys:String>
@@ -781,6 +782,10 @@
     <sys:String x:Key="Lines.Saved">Saved "{0}" and re-applied it to every thread.</sys:String>
     <sys:String x:Key="Help.ServiceLines.Title">Service lines</sys:String>
     <sys:String x:Key="Help.ServiceLines.Body" xml:space="preserve">Service lines are the firm's practice areas (tax, audit, M&amp;A, legal…). They filter precedents and drive service-line profiles.&#10;&#10;Each line has:&#10;• keywords — matched in subject and body;&#10;• folder words — matched against Outlook folder names;&#10;• a note.&#10;&#10;Click "Use the suggested list" to start quickly, then edit. Saving a line re-applies it to every thread; the AI also tags lines in the insight pass.</sys:String>
+    <sys:String x:Key="Help.Update.Title">Automatic updates</sys:String>
+    <sys:String x:Key="Help.Update.Body" xml:space="preserve">A copy installed by the setup checks for a new version every 6 hours, downloads it in the background and installs it when you quit the app. Click "Restart to update" to install it now.&#10;&#10;Release channel: Stable takes final releases only; Beta also takes test releases. After you change channels, a package downloaded from the old one is not installed. The app never installs a version older than the one in use.&#10;&#10;While Claude Desktop or Claude Code uses the Mail Vault MCP server, the new version waits until you quit those tools.&#10;&#10;The app only downloads version information and packages from GitHub; none of your data is sent.</sys:String>
+    <sys:String x:Key="Help.Tray.Title">Notification area</sys:String>
+    <sys:String x:Key="Help.Tray.Body" xml:space="preserve">The notification area holds the small icons next to the Windows clock.&#10;&#10;With "Keep running in the notification area when closed or minimised" on, closing or minimising only hides the window. Click the icon to open it again; right-click → Exit to quit.&#10;&#10;With start with Windows on, the app starts hidden there when you sign in and reads the archive only when you open the window.&#10;&#10;No icon? Click the ^ arrow next to the clock; you can drag the icon out to keep it in view.</sys:String>
     <sys:String x:Key="Profiles.ExportPdf">Export PDF</sys:String>
     <sys:String x:Key="Profiles.CitationTip">Open the original email (.eml); a thread citation is copied</sys:String>
     <sys:String x:Key="Search.SemanticSkipped">{0:N0} threads with only DELETE emails are not indexed by meaning (still found by keywords with "Include DELETE emails").</sys:String>

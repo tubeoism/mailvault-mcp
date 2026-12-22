@@ -89,13 +89,16 @@ public sealed class TrayIcon : IDisposable
 {
     private readonly Forms.NotifyIcon _icon;
     private readonly Forms.ContextMenuStrip _menu;
+    private readonly Drawing.Font _bold;
+    /// <summary>The icon read from the exe; null when the shared system icon is shown (not ours to dispose).</summary>
+    private readonly Drawing.Icon? _ownIcon;
 
     public TrayIcon(Action open, Action exit)
     {
         var version = MailVault.Desktop.ViewModels.AppInfo.Version.Split('+')[0];
         var status = new Forms.ToolStripMenuItem($"Mail Vault MCP {version}") { Enabled = false };
         var openItem = new Forms.ToolStripMenuItem(Loc.T("Tray.Open"), null, (_, _) => Run(open));
-        openItem.Font = new Drawing.Font(openItem.Font, Drawing.FontStyle.Bold);
+        openItem.Font = _bold = new Drawing.Font(openItem.Font, Drawing.FontStyle.Bold);
         _menu = new Forms.ContextMenuStrip();
         _menu.Items.AddRange(
         [
@@ -105,7 +108,8 @@ public sealed class TrayIcon : IDisposable
             new Forms.ToolStripSeparator(),
             new Forms.ToolStripMenuItem(Loc.T("Tray.Exit"), null, (_, _) => Run(exit)),
         ]);
-        _icon = new Forms.NotifyIcon { Icon = LoadIcon(), Text = "Mail Vault MCP", ContextMenuStrip = _menu, Visible = true };
+        _ownIcon = LoadIcon();
+        _icon = new Forms.NotifyIcon { Icon = _ownIcon ?? Drawing.SystemIcons.Application, Text = "Mail Vault MCP", ContextMenuStrip = _menu, Visible = true };
         _icon.MouseClick += (_, e) =>
         {
             if (e.Button == Forms.MouseButtons.Left) Run(open);
@@ -125,14 +129,14 @@ public sealed class TrayIcon : IDisposable
         catch (Exception ex) { App.LogError("tray", ex); }
     }
 
-    private static Drawing.Icon LoadIcon()
+    private static Drawing.Icon? LoadIcon()
     {
         try
         {
             if (Environment.ProcessPath is { } exe && Drawing.Icon.ExtractAssociatedIcon(exe) is { } icon) return icon;
         }
         catch (Exception ex) when (ex is ArgumentException or System.ComponentModel.Win32Exception or System.IO.IOException) { Debug.WriteLine(ex.Message); }
-        return Drawing.SystemIcons.Application;
+        return null;
     }
 
     public void Dispose()
@@ -140,5 +144,7 @@ public sealed class TrayIcon : IDisposable
         _icon.Visible = false;   // no ghost icon in the tray after exit
         _icon.Dispose();
         _menu.Dispose();
+        _ownIcon?.Dispose();
+        _bold.Dispose();
     }
 }

@@ -91,8 +91,10 @@ public sealed partial class UpdateService : ObservableObject, IDisposable
         if (value is null || value.Value == _settings.UpdateChannel) return;
         _settings.UpdateChannel = value.Value;
         _settings.Save();
-        // Another channel: what was found on the old one no longer applies (a Beta build is not offered on Stable).
-        AvailableVersion = null;
+        // Another channel: what was found or downloaded on the old one no longer applies (a Beta build is not installed on Stable).
+        _pending = null;
+        (AvailableVersion, ReadyVersion) = (null, null);
+        StatusText = "";
         if (IsInstalled) _ = CheckAsync(userAsked: false);
     }
 
@@ -109,8 +111,8 @@ public sealed partial class UpdateService : ObservableObject, IDisposable
         catch (Exception) { return false; }
     }
 
-    private UpdateManager Manager() =>
-        new(new GithubSource(RepoUrl, null!, UpdateRules.IncludePrerelease(_settings.UpdateChannel)),
+    private static UpdateManager Manager(UpdateChannel channel) =>
+        new(new GithubSource(RepoUrl, null!, UpdateRules.IncludePrerelease(channel)),
             new UpdateOptions { AllowVersionDowngrade = false });
 
     /// <summary>Starts the timer (first check after a minute, then every six hours). Does nothing for a copy not installed by the setup.</summary>
@@ -144,21 +146,9 @@ public sealed partial class UpdateService : ObservableObject, IDisposable
         OnUi(() => IsChecking = true);
         try
         {
-            var manager = Manager();
-            if (manager.UpdatePendingRestart is { } waiting)
-            {
-                SetReady(waiting, notify: false);
-                return UpdateCheckResult.Ready;
-            }
-            var info = await manager.CheckForUpdatesAsync();
-            var version = info?.TargetFullRelease.Version.ToString();
-            OnUi(() => AvailableVersion = version);
-            if (info is null) return UpdateCheckResult.Latest;
-            if (!UpdateRules.ShouldDownload(_settings.UpdateMode, userAsked)) return UpdateCheckResult.Available;
-            Log($"downloading {version} ({_settings.UpdateChannel})");
-            await manager.DownloadUpdatesAsync(info);
-            SetReady(info.TargetFullRelease, notify: true);
-            return UpdateCheckResult.Ready;
+            // The user may switch channels while a check or a download runs: its result is dropped and the new channel asked.
+            while (true)
+                if (await CheckChannelAsync(_settings.UpdateChannel, userAsked) is { } result) return result;
         }
         catch (Exception ex)
         {
@@ -172,15 +162,49 @@ public sealed partial class UpdateService : ObservableObject, IDisposable
         }
     }
 
-    private void SetReady(VelopackAsset asset, bool notify)
+    /// <summary>One check of <paramref name="channel"/>; null when another channel was chosen meanwhile.</summary>
+    private async Task<UpdateCheckResult?> CheckChannelAsync(UpdateChannel channel, bool userAsked)
     {
-        var first = _pending is null || _pending.Version != asset.Version;
-        _pending = asset;
+        var manager = Manager(channel);
+        if (manager.UpdatePendingRestart is { } waiting && UpdateRules.IsFromChannel(waiting.Version.ToString(),
+                _settings.DownloadedUpdateVersion, _settings.DownloadedUpdateChannel, channel))
+        {
+            SetReady(waiting, channel, notify: false);
+            return UpdateCheckResult.Ready;
+        }
+        var info = await manager.CheckForUpdatesAsync();
+        if (_settings.UpdateChannel != channel) return null;
+        var version = info?.TargetFullRelease.Version.ToString();
+        OnUi(() => { if (_settings.UpdateChannel == channel) AvailableVersion = version; });
+        if (info is null) return UpdateCheckResult.Latest;
+        if (!UpdateRules.ShouldDownload(_settings.UpdateMode, userAsked)) return UpdateCheckResult.Available;
+        Log($"downloading {version} ({channel})");
+        await manager.DownloadUpdatesAsync(info);
+        if (_settings.UpdateChannel != channel) return null;
+        SetReady(info.TargetFullRelease, channel, notify: true);
+        return UpdateCheckResult.Ready;
+    }
+
+    private void SetReady(VelopackAsset asset, UpdateChannel channel, bool notify)
+    {
         var version = asset.Version.ToString();
-        OnUi(() => (AvailableVersion, ReadyVersion) = (version, version));
-        if (!notify || !first) return;
-        Log($"downloaded {version}; installs when the app closes");
-        OnUi(() => Downloaded?.Invoke(version));
+        // On the UI thread, where the channel is changed too: a package of the channel just left is never kept.
+        OnUi(() =>
+        {
+            if (_settings.UpdateChannel != channel) return;
+            var first = _pending is null || _pending.Version != asset.Version;
+            _pending = asset;
+            (AvailableVersion, ReadyVersion) = (version, version);
+            if (!UpdateRules.IsFromChannel(version, _settings.DownloadedUpdateVersion, _settings.DownloadedUpdateChannel, channel))
+            {
+                (_settings.DownloadedUpdateVersion, _settings.DownloadedUpdateChannel) = (version, channel);
+                try { _settings.Save(); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log("settings: " + ex.Message); }
+            }
+            if (!notify || !first) return;
+            Log($"downloaded {version}; installs when the app closes");
+            Downloaded?.Invoke(version);
+        });
     }
 
     [RelayCommand]
@@ -237,7 +261,7 @@ public sealed partial class UpdateService : ObservableObject, IDisposable
                 return false;
             }
             Log($"installing {_pending.Version} after exit (reopen: {_restartAfterApply})");
-            Manager().WaitExitThenApplyUpdates(_pending, silent: true, restart: _restartAfterApply);
+            Manager(_settings.UpdateChannel).WaitExitThenApplyUpdates(_pending, silent: true, restart: _restartAfterApply);
             return true;
         }
         catch (Exception ex)

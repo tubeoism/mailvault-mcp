@@ -15,7 +15,9 @@ namespace MailVault.Core.Export;
 public sealed record ExportOptions(string OutputRoot, bool ExtractAttachments = true, bool IncludePending = false,
     IReadOnlyList<ExportScopeItem>? Scope = null);
 
-public sealed record ExportSummary(int Threads, int KeptEmails, int DeletedEmails, int PendingEmails, string CatalogPath, string AuditPath, string OutputRoot);
+/// <param name="AttachmentErrors">Attachments that could not be saved next to their .eml (which still holds them); details in the log.</param>
+public sealed record ExportSummary(int Threads, int KeptEmails, int DeletedEmails, int PendingEmails, string CatalogPath, string AuditPath, string OutputRoot,
+    int AttachmentErrors = 0);
 
 /// <summary>Outcome of a purge: emails removed, and emails whose .eml could not be deleted (left as they were, retried next time).</summary>
 public sealed record PurgeResult(int Purged, int Failed);
@@ -71,7 +73,7 @@ public sealed partial class ExportService(Repository repo, Workspace workspace)
         WorkspaceGuard.EnsureOutsideSources(options.OutputRoot, Sources.SourceList.ProtectedRoots(repo));
         Directory.CreateDirectory(options.OutputRoot);
 
-        int threads = 0, kept = 0, deleted = 0, pending = 0;
+        int threads = 0, kept = 0, deleted = 0, pending = 0, attachmentErrors = 0;
         using var c = repo.Db.Open();
         var allThreads = c.Query<ThreadRecord>("SELECT * FROM threads ORDER BY \"group\", id")
             .Where(t => ExportScopeItem.InScope(t, options.Scope)).ToList();
@@ -89,7 +91,7 @@ public sealed partial class ExportService(Repository repo, Workspace workspace)
             pending += items.Count(x => x.Assessment is null);
             if (keep.Count == 0) continue;
             threads++;
-            ExportThread(options, t, items, keep);
+            attachmentErrors += ExportThread(options, t, items, keep);
         }
 
         progress?.Report(new PipelineProgress("export", "Đang tạo báo cáo Excel…", allThreads.Count, allThreads.Count));
@@ -104,10 +106,11 @@ public sealed partial class ExportService(Repository repo, Workspace workspace)
         var catalogPath = Path.Combine(options.OutputRoot, "Email_Catalog.xlsx");
         var auditPath = Path.Combine(options.OutputRoot, "Disposition_Audit_Log.xlsx");
         WriteWorkbooks(inScope is null ? rows : rows.Where(r => inScope.Contains(r.ThreadId)), catalogPath, auditPath);
-        return new ExportSummary(threads, kept, deleted, pending, catalogPath, auditPath, options.OutputRoot);
+        return new ExportSummary(threads, kept, deleted, pending, catalogPath, auditPath, options.OutputRoot, attachmentErrors);
     }
 
-    private void ExportThread(ExportOptions options, ThreadRecord t, IReadOnlyList<EmailWithAssessment> all, IReadOnlyList<EmailWithAssessment> keep)
+    /// <summary>Writes one thread; returns how many attachments could not be saved separately.</summary>
+    private int ExportThread(ExportOptions options, ThreadRecord t, IReadOnlyList<EmailWithAssessment> all, IReadOnlyList<EmailWithAssessment> keep)
     {
         var date = (t.FirstSentUtc ?? keep[0].Email.SentUtc)?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "0000-00-00";
         var folderName = $"{date}_{Sanitize(Text.SubjectNormalizer.Normalize(t.Subject) is { Length: > 0 } ? t.Subject : "no-subject", 60)}_{t.Id}";
@@ -115,6 +118,7 @@ public sealed partial class ExportService(Repository repo, Workspace workspace)
             .. t.EntityFolders.Select(f => Sanitize(f, 60)), folderName]);
         Directory.CreateDirectory(dir);
 
+        var errors = 0;
         foreach (var x in keep)
         {
             var e = x.Email;
@@ -123,9 +127,10 @@ public sealed partial class ExportService(Repository repo, Workspace workspace)
             if (!File.Exists(src)) continue;
             var baseName = $"{e.SentUtc?.ToString("yyyy-MM-dd_HHmm", CultureInfo.InvariantCulture) ?? "nodate"}_{Sanitize(e.SenderName ?? e.SenderAddress ?? "unknown", 30)}_{e.Id}";
             File.Copy(src, Path.Combine(dir, baseName + ".eml"), overwrite: true);
-            if (options.ExtractAttachments && e.AttachmentCount > 0) ExtractAttachments(src, Path.Combine(dir, "attachments", baseName));
+            if (options.ExtractAttachments && e.AttachmentCount > 0) errors += ExtractAttachments(e.Id, src, Path.Combine(dir, "attachments", baseName));
         }
         File.WriteAllText(Path.Combine(dir, "Thread_Digest.md"), BuildDigest(t, all), new UTF8Encoding(false));
+        return errors;
     }
 
     internal static string BuildDigest(ThreadRecord t, IReadOnlyList<EmailWithAssessment> all)
@@ -173,33 +178,49 @@ public sealed partial class ExportService(Repository repo, Workspace workspace)
         return sb.ToString();
     }
 
-    private static void ExtractAttachments(string emlPath, string targetDir)
+    /// <summary>
+    /// Saves the attachments of a stored email as files. One that fails is logged and counted, and the others are still saved;
+    /// a file cut short is removed, so what is in the folder is complete.
+    /// </summary>
+    private int ExtractAttachments(long emailId, string emlPath, string targetDir)
     {
+        var errors = 0;
+        void Failed(string what, Exception ex)
+        {
+            errors++;
+            workspace.Log("export", $"email {emailId}, {what}: {ex.Message}");
+        }
+        void Save(int n, string name, Action<Stream> write)
+        {
+            string? path = null;
+            try
+            {
+                Directory.CreateDirectory(targetDir);
+                path = UniquePath(Path.Combine(targetDir, name));
+                using (var fs = File.Create(path)) write(fs);
+                MarkFromInternet(path);
+            }
+            catch (Exception ex) when (ex is IOException or FormatException or UnauthorizedAccessException)
+            {
+                Failed($"attachment {n}", ex);
+                try { if (path is not null) File.Delete(path); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { workspace.Log("export", $"email {emailId}: {e.Message}"); }
+            }
+        }
         try
         {
             using var stream = File.OpenRead(emlPath);
             var msg = MimeMessage.Load(stream, persistent: true);   // attachments are decoded straight from the file
+            var n = 0;
             foreach (var part in msg.Attachments)
             {
-                Directory.CreateDirectory(targetDir);
-                if (part is MimePart mp)
-                {
-                    var name = Sanitize(mp.FileName ?? "attachment", 80, keepExtension: true);
-                    var path = UniquePath(Path.Combine(targetDir, name));
-                    using (var fs = File.Create(path))
-                        mp.Content?.DecodeTo(fs);
-                    MarkFromInternet(path);
-                }
-                else if (part is MessagePart msgPart && msgPart.Message is not null)
-                {
-                    var path = UniquePath(Path.Combine(targetDir, Sanitize(msgPart.Message.Subject ?? "message", 60) + ".eml"));
-                    using (var fs = File.Create(path))
-                        msgPart.Message.WriteTo(fs);
-                    MarkFromInternet(path);
-                }
+                n++;
+                if (part is MimePart mp) Save(n, Sanitize(mp.FileName ?? "attachment", 80, keepExtension: true), fs => mp.Content?.DecodeTo(fs));
+                else if (part is MessagePart msgPart && msgPart.Message is { } inner) Save(n, Sanitize(inner.Subject ?? "message", 60) + ".eml", fs => inner.WriteTo(fs));
             }
         }
-        catch (Exception ex) when (ex is IOException or FormatException or UnauthorizedAccessException) { }
+        catch (Exception ex) when (ex is IOException or FormatException or UnauthorizedAccessException) { Failed("attachments not read", ex); }
+        return errors;
     }
 
     private static void WriteWorkbooks(IEnumerable<CatalogRow> rows, string catalogPath, string auditPath)

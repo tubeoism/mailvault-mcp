@@ -124,9 +124,11 @@ public sealed partial class ExportViewModel : ObservableObject
                 using var jobLock = WorkspaceLock.Acquire(ws, "desktop: export");
                 return new ExportService(repo, ws).Export(options, progress, CancellationToken.None);
             });
-            ResultText = Loc.F("Export.FoldersDone", s.Threads, s.KeptEmails, s.DeletedEmails, s.PendingEmails) + $"\n{s.CatalogPath}\n{s.AuditPath}";
+            var done = Loc.F("Export.FoldersDone", s.Threads, s.KeptEmails, s.DeletedEmails, s.PendingEmails)
+                       + (s.AttachmentErrors > 0 ? " " + Loc.F("Export.AttachmentErrors", s.AttachmentErrors) : "");
+            ResultText = done + $"\n{s.CatalogPath}\n{s.AuditPath}";
             ProgressValue = 100;
-            _ui.Info("", Loc.F("Export.FoldersDone", s.Threads, s.KeptEmails, s.DeletedEmails, s.PendingEmails));
+            _ui.Info("", done);
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException)
         {

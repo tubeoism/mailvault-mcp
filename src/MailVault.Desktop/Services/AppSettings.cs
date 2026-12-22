@@ -30,6 +30,14 @@ public sealed class AppSettings
     /// <summary>Downloaded version whose banner the user hid (a newer one shows again).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? DismissedUpdateVersion { get; set; }
+    /// <summary>
+    /// The update package on disk and the channel it was downloaded from: a Beta package left there must not be installed after
+    /// the user went back to Stable (see <see cref="UpdateRules.IsFromChannel"/>).
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? DownloadedUpdateVersion { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public UpdateChannel? DownloadedUpdateChannel { get; set; }
     /// <summary>The user chose to keep the copy installed by the earlier (Inno Setup) installer: do not ask again.</summary>
     public bool KeepLegacyInstall { get; set; }
 

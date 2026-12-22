@@ -54,6 +54,32 @@ public class ExportScopeTests
     }
 
     [Fact]
+    public async Task Attachments_that_cannot_be_saved_are_counted_and_logged()
+    {
+        using var ws = await SeedAsync();
+        using (var c = ws.Repo.Db.Open())
+        {
+            var (id, eml) = Dapper.SqlMapper.QueryFirst<(long, string)>(c, "SELECT id, eml_path FROM emails ORDER BY id LIMIT 1");
+            Dapper.SqlMapper.Execute(c, "UPDATE emails SET attachment_count=2 WHERE id=@id", new { id });
+            var body = new MimeKit.BodyBuilder { TextBody = "Gửi tài liệu." };
+            body.Attachments.Add("a.txt", System.Text.Encoding.UTF8.GetBytes("một"));
+            body.Attachments.Add("b.txt", System.Text.Encoding.UTF8.GetBytes("hai"));
+            new MimeKit.MimeMessage { Subject = "Tài liệu", Body = body.ToMessageBody() }.WriteTo(ws.Workspace.Resolve(eml));
+        }
+        var export = new ExportService(ws.Repo, ws.Workspace);
+        var root = Path.Combine(ws.Workspace.OutputRoot, "thu");
+        var options = new ExportOptions(root, IncludePending: true);
+        Assert.Equal(0, export.Export(options, null, CancellationToken.None).AttachmentErrors);
+        var folder = Assert.Single(Directory.GetDirectories(root, "attachments", SearchOption.AllDirectories));
+        Assert.Equal(["a.txt", "b.txt"], Directory.GetFiles(folder, "*.txt", SearchOption.AllDirectories).Select(Path.GetFileName).Order());
+
+        Directory.Delete(folder, true);
+        File.WriteAllText(folder, "a file where the folder should be");
+        Assert.Equal(2, export.Export(options, null, CancellationToken.None).AttachmentErrors);
+        Assert.Contains("attachment 2", string.Concat(Directory.GetFiles(ws.Workspace.LogsRoot, "*.log").Select(File.ReadAllText)));
+    }
+
+    [Fact]
     public async Task Only_the_chosen_branches_are_exported_in_folders_and_reports()
     {
         using var ws = await SeedAsync();

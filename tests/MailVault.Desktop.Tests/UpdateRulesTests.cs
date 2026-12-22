@@ -45,6 +45,15 @@ public sealed class UpdateRulesTests
         Assert.Equal(state, UpdateRules.StateOf(updatable, available, ready));
 
     [Theory]
+    [InlineData("1.2.0", UpdateChannel.Beta, UpdateChannel.Beta, true)]
+    [InlineData("1.2.0", UpdateChannel.Beta, UpdateChannel.Stable, false)]      // back to Stable: the Beta package stays unused
+    [InlineData("1.2.0", UpdateChannel.Stable, UpdateChannel.Beta, false)]      // Beta may have a newer one: ask it
+    [InlineData("1.1.0", UpdateChannel.Stable, UpdateChannel.Stable, false)]    // another package than the recorded one
+    [InlineData(null, null, UpdateChannel.Stable, false)]                       // downloaded by an earlier version of the app
+    public void A_package_on_disk_is_used_only_on_the_channel_it_came_from(string? recorded, UpdateChannel? from, UpdateChannel now, bool used) =>
+        Assert.Equal(used, UpdateRules.IsFromChannel("1.2.0", recorded, from, now));
+
+    [Theory]
     [InlineData(null, null, false)]
     [InlineData("1.1.0", null, true)]
     [InlineData("1.1.0", "1.1.0", false)]

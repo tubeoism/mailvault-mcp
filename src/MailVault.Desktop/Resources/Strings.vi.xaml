@@ -301,6 +301,7 @@
     <sys:String x:Key="Export.FoldersButton">Xuất thư mục &amp; báo cáo</sys:String>
     <sys:String x:Key="Export.FoldersTitle">Xuất dữ liệu</sys:String>
     <sys:String x:Key="Export.FoldersDone">Đã xuất {0:N0} luồng · {1:N0} email GIỮ · {2:N0} email XÓA (trong nhật ký) · {3:N0} chưa phân tích.</sys:String>
+    <sys:String x:Key="Export.AttachmentErrors">{0:N0} tệp đính kèm không tách ra được (vẫn còn trong email .eml; chi tiết trong thư mục logs).</sys:String>
     <sys:String x:Key="Export.PurgeCard">Dọn email XÓA</sys:String>
     <sys:String x:Key="Export.PurgeHelp">Xóa bản sao .eml của email bị đánh dấu XÓA khỏi thư mục làm việc để ngừng giữ dung lượng. File .pst gốc không bị thay đổi. Nên xuất báo cáo trước.</sys:String>
     <sys:String x:Key="Export.PurgeButton">Dọn email XÓA…</sys:String>
@@ -781,6 +782,10 @@
     <sys:String x:Key="Lines.Saved">Đã lưu mảng "{0}" và áp lại cho mọi luồng.</sys:String>
     <sys:String x:Key="Help.ServiceLines.Title">Mảng dịch vụ</sys:String>
     <sys:String x:Key="Help.ServiceLines.Body" xml:space="preserve">Mảng dịch vụ là các lĩnh vực của công ty (thuế, kiểm toán, M&amp;A, pháp lý…). Chúng giúp lọc tiền lệ và lập hồ sơ theo mảng.&#10;&#10;Mỗi mảng có:&#10;• từ khóa — tìm trong tiêu đề và nội dung;&#10;• từ khóa thư mục — khớp tên thư mục Outlook;&#10;• ghi chú.&#10;&#10;Bấm "Dùng danh sách gợi ý" để bắt đầu nhanh rồi sửa lại. Lưu một mảng sẽ áp lại quy tắc cho mọi luồng; AI cũng gắn mảng trong lượt insight.</sys:String>
+    <sys:String x:Key="Help.Update.Title">Tự cập nhật</sys:String>
+    <sys:String x:Key="Help.Update.Body" xml:space="preserve">Bản cài bằng bộ cài tự kiểm tra phiên bản mới mỗi 6 giờ, tải về ở nền và cài khi bạn thoát app. Bấm "Khởi động lại để cập nhật" nếu muốn cài ngay.&#10;&#10;Kênh phát hành: Ổn định chỉ nhận bản chính thức; Beta nhận thêm bản thử nghiệm. Đổi kênh thì gói đã tải từ kênh cũ không được cài. App không bao giờ cài bản cũ hơn bản đang dùng.&#10;&#10;Khi Claude Desktop hoặc Claude Code đang dùng máy chủ MCP của Mail Vault, bản mới chờ tới khi bạn thoát các công cụ đó.&#10;&#10;App chỉ tải thông tin phiên bản và gói cài đặt từ GitHub, không gửi dữ liệu của bạn đi.</sys:String>
+    <sys:String x:Key="Help.Tray.Title">Khay hệ thống</sys:String>
+    <sys:String x:Key="Help.Tray.Body" xml:space="preserve">Khay hệ thống là vùng biểu tượng nhỏ cạnh đồng hồ của Windows.&#10;&#10;Bật "Đóng/thu nhỏ thì chạy nền ở khay hệ thống": bấm X hoặc thu nhỏ chỉ ẩn cửa sổ. Bấm biểu tượng để mở lại; bấm chuột phải → Thoát để tắt hẳn.&#10;&#10;Bật chạy cùng Windows: app mở ẩn ở khay khi bạn đăng nhập và chỉ đọc kho email khi bạn mở cửa sổ.&#10;&#10;Không thấy biểu tượng? Bấm mũi tên ^ cạnh đồng hồ; có thể kéo biểu tượng ra ngoài để luôn thấy.</sys:String>
     <sys:String x:Key="Profiles.ExportPdf">Xuất PDF</sys:String>
     <sys:String x:Key="Profiles.CitationTip">Mở email gốc (.eml); trích dẫn luồng thì được sao chép</sys:String>
     <sys:String x:Key="Search.SemanticSkipped">{0:N0} luồng chỉ gồm email XÓA chưa được lập chỉ mục ý nghĩa (vẫn tìm được bằng từ khóa khi bật "Gồm email XÓA").</sys:String>
