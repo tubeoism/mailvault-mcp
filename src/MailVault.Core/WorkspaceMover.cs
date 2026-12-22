@@ -51,14 +51,17 @@ public static class WorkspaceMover
         var dst = Path.GetFullPath(to);
         foreach (var s in protectedSourceFolders) WorkspaceGuard.EnsureOutsideSource(dst, s);
         if (mode == WorkspaceMoveMode.OpenOnly) return;
-        if (string.Equals(src.TrimEnd('\\', '/'), dst.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
+        // As written and once links are followed: a junction to the workspace (or to a folder in or above it) is the workspace.
+        var (realSrc, realDst) = (WorkspaceGuard.RealPath(src), WorkspaceGuard.RealPath(dst));
+        static bool Same(string a, string b) => WorkspaceGuard.IsInside(a, b) && WorkspaceGuard.IsInside(b, a);
+        if (Same(src, dst) || Same(realSrc, realDst))
             throw new WorkspaceMoveException(WorkspaceMoveError.SameFolder, "The new folder is the current workspace.");
-        if (WorkspaceGuard.IsInside(dst, src) || WorkspaceGuard.IsInside(src, dst))
+        if (WorkspaceGuard.IsInside(dst, src) || WorkspaceGuard.IsInside(src, dst) || WorkspaceGuard.IsInside(realDst, realSrc) || WorkspaceGuard.IsInside(realSrc, realDst))
             throw new WorkspaceMoveException(WorkspaceMoveError.Nested, "The new folder must not be inside the current workspace (or contain it).");
         if (Directory.Exists(dst) && Directory.EnumerateFileSystemEntries(dst).Any())
             throw new WorkspaceMoveException(WorkspaceMoveError.NotEmpty, "The new folder must be empty.");
         if (mode == WorkspaceMoveMode.Move && (sourcePaths ?? []).FirstOrDefault(p => !string.IsNullOrWhiteSpace(p)
-                && (WorkspaceGuard.IsInside(p, src) || WorkspaceGuard.IsInside(WorkspaceGuard.RealPath(p), WorkspaceGuard.RealPath(src)))) is { } inside)
+                && (WorkspaceGuard.IsInside(p, src) || WorkspaceGuard.IsInside(WorkspaceGuard.RealPath(p), realSrc))) is { } inside)
             throw new WorkspaceMoveException(WorkspaceMoveError.SourcesInside,
                 $"The source '{inside}' is inside the current workspace; moving would delete it. Copy instead, or move the source out first.");
     }

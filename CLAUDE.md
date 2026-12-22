@@ -73,7 +73,7 @@ docs/guide/               Hướng dẫn người mới: nguồn `huong-dan-nguo
   - Thiết lập người dùng ở `%LOCALAPPDATA%\mailvault-mcp\settings.json` (`UserSettingsFile`, Desktop ghi, CLI/MCP đọc thư mục
     workspace); gỡ cài đặt không xóa. File này hỏng thì không bao giờ tự mở workspace mặc định: Desktop giữ các mục còn đọc được, hỏi lại thư mục
     nếu mất (`AppSettings.Salvage`, file hỏng giữ thành `settings.damaged-*.json`), CLI/MCP báo lỗi (`Workspace.ResolveDefault`). Ngưỡng KEEP chỉ lưu trong DB (`ai.threshold`). `WorkspaceMover` chép có kiểm SHA-256 từng
-    file trước khi xóa thư mục cũ; đích phải trống và nằm ngoài nguồn; từ chối khi workspace có junction/symlink (không bao giờ đi theo liên kết); không "di chuyển" khi có nguồn nằm trong workspace cũ hoặc DB đang bị chương trình khác mở.
+    file trước khi xóa thư mục cũ; đích phải trống, nằm ngoài nguồn và ngoài workspace cũ (xét cả đường dẫn thật sau junction); từ chối khi workspace có junction/symlink (không bao giờ đi theo liên kết); không "di chuyển" khi có nguồn nằm trong workspace cũ hoặc DB đang bị chương trình khác mở.
   - Cài đặt và tự cập nhật bằng Velopack (`Program.Main` chạy `VelopackApp` trước WPF, `SetAutoApplyOnStartup(false)`): cài cho
     người dùng hiện tại vào `%LOCALAPPDATA%\MailVaultMCP\current` (đường dẫn giữ nguyên qua các bản). Hook cài thêm thư mục đó vào
     PATH người dùng; hook gỡ xóa PATH và mục Run "Mail Vault MCP" (`StartupRegistration`), không xóa dữ liệu.
@@ -124,7 +124,7 @@ docs/guide/               Hướng dẫn người mới: nguồn `huong-dan-nguo
     hướng dẫn chấm điểm; không trường nào của email giả được dấu khối: giá trị một dòng qua `UntrustedText.Line`, văn bản nhiều dòng qua `Neutralize`, kể cả tóm tắt AI được đưa lại
     vào prompt; dấu khối mới của app thì thêm vào regex `Marker`). Mọi đường dẫn agent truyền vào phải qua `WorkspaceOperations.AgentPath` TRƯỚC khi chạm đĩa: chỉ nhận
     `X:\…` (mở đường dẫn mạng là gửi thông tin đăng nhập Windows tới máy đó), không xuất ra ổ mạng; Output của workspace và nguồn đã khai báo được miễn. Xuất qua MCP chỉ ghi trong `Output\` hoặc đích mới/trống ngoài thư
-    mục hệ thống (`WorkspaceOperations.AgentOutput`); tệp đính kèm xuất ra gắn Mark of the Web; CSV bằng chứng chặn công thức.
+    mục hệ thống (`WorkspaceOperations.AgentOutput`, xét cả đường dẫn thật `WorkspaceGuard.RealPath`); tệp đính kèm xuất ra gắn Mark of the Web; CSV bằng chứng chặn công thức.
   - Bộ nhớ: tệp đính kèm đọc qua `BoundedCapture` (băm hết, chỉ giữ byte tới `attachments.max_mb`); lô nhập xả ở 200 mục hoặc
     64 MB (`IngestionPipeline.MaxBatchBytes`); `.eml` được dựng và băm TRƯỚC giao dịch lô vào file tạm riêng (`StagedEml`,
     `store\.staging`); chỉ giao dịch lô (đang giữ khóa ghi) mới đổi tên nó vào đường dẫn cuối, cho đúng email được chèn hoặc cần
