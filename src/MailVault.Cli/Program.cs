@@ -17,7 +17,8 @@ using MailVault.Ingestion;
 //   mailvault-mcp --version                        → print version
 //   mailvault-mcp [mcp] [--toolsets setup,curate] [--read-only]
 //                                             → MCP stdio server (Claude Desktop / Claude Code / Antigravity);
-//                                               --read-only offers only the tools that never write
+//                                               --read-only offers only the tools that never write; the preset
+//                                               "--toolsets research" is the small read-only set for asking questions
 //   MailVault.Cli progress                    → JSON progress
 //   mailvault-mcp claim [--count N] [--group CLIENT|PROJECT|INTERNAL]
 //   mailvault-mcp submit --thread ID [--file analysis.json]   (JSON on stdin when --file is omitted)
@@ -163,7 +164,7 @@ switch (command)
         IReadOnlySet<string> toolsets;
         try { toolsets = McpCatalog.ParseToolsets(opts.Get("toolsets")); }
         catch (ArgumentException ex) { Console.Error.WriteLine(ex.Message); return 2; }
-        var readOnly = opts.Get("read-only") == "true";
+        var readOnly = opts.Get("read-only") == "true" || toolsets.SetEquals([McpCatalog.Research]);
         var ctx = new McpContext(bridge, new MailVault.Core.Agent.WorkspaceOperations(repo, workspace) { Channel = Channel },
             new MailVault.Core.Agent.JobManager(workspace), new MailSourceFactory(), sourceFolder);
         McpContext.Upgrade = upgrade;
