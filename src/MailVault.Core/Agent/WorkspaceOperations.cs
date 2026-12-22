@@ -740,15 +740,21 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
     /// <summary>
     /// Where an agent may write an export. Inside the workspace Output folder anything goes; elsewhere the target must be a
     /// new file or a new/empty folder (an export never overwrites or mixes with the user's files) and never a system,
-    /// profile-startup or program folder — the path comes from an AI that may have read it in an email.
+    /// profile-startup or program folder — the path comes from an AI that may have read it in an email. All of it holds for
+    /// the folder the path really leads to, too: a junction must not carry an export into a folder refused by name.
     /// </summary>
     internal string AgentOutput(string? requested, string fallback, bool folder)
     {
         var target = string.IsNullOrWhiteSpace(requested) ? fallback : AgentPath(requested, output: true);
         WorkspaceGuard.EnsureOutsideSources(target, Sources.SourceList.ProtectedRoots(repo));
-        if (WorkspaceGuard.IsInside(target, workspace.OutputRoot)) return target;
-        foreach (var root in ForbiddenOutputRoots().Where(r => !WorkspaceGuard.IsInside(Path.GetTempPath(), r) || !WorkspaceGuard.IsInside(target, Path.GetTempPath())))
-            if (WorkspaceGuard.IsInside(target, root))
+        var real = WorkspaceGuard.RealPath(target);
+        if (WorkspaceGuard.IsInside(target, workspace.OutputRoot) && WorkspaceGuard.IsInside(real, WorkspaceGuard.RealPath(workspace.OutputRoot))) return target;
+        if (!string.Equals(real, target, StringComparison.OrdinalIgnoreCase)) AgentPath(real, output: true);   // e.g. a link to a network share
+        // the temporary folder lies inside a forbidden one (local application data) and is allowed
+        static bool Under(string path, string root, string temp) =>
+            WorkspaceGuard.IsInside(path, root) && !(WorkspaceGuard.IsInside(temp, root) && WorkspaceGuard.IsInside(path, temp));
+        foreach (var root in ForbiddenOutputRoots())
+            if (Under(target, root, Path.GetTempPath()) || Under(real, WorkspaceGuard.RealPath(root), WorkspaceGuard.RealPath(Path.GetTempPath())))
                 throw new ArgumentException($"Exports cannot be written under {root}. Use the workspace Output folder or a folder of your own.");
         if (folder ? Directory.Exists(target) && Directory.EnumerateFileSystemEntries(target).Any() : File.Exists(target) || Directory.Exists(target))
             throw new ArgumentException($"'{target}' already exists{(folder ? " and is not empty" : "")}: give a new {(folder ? "or empty folder" : "file name")} (exports never overwrite).");

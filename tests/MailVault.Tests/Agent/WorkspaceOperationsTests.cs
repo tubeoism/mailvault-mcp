@@ -219,6 +219,32 @@ public class WorkspaceOperationsTests
     }
 
     [Fact]
+    public async Task Agent_exports_do_not_reach_a_system_folder_through_a_junction()
+    {
+        using var env = await SeedAsync();
+        // Folders that do not exist: a mistake here could not write anything there.
+        var system = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "mailvault-test-" + Guid.NewGuid().ToString("N"));
+        var free = Path.Combine(env.Ws.Root, "free");
+        Directory.CreateDirectory(env.Ws.Workspace.OutputRoot);
+        string link = Path.Combine(env.Ws.Root, "link"), inOutput = Path.Combine(env.Ws.Workspace.OutputRoot, "link"), harmless = Path.Combine(env.Ws.Root, "harmless");
+        Assert.True(Setup.WorkspaceMoverTests.Junction(link, system));
+        Assert.True(Setup.WorkspaceMoverTests.Junction(inOutput, system));
+        Assert.True(Setup.WorkspaceMoverTests.Junction(harmless, free));
+        try
+        {
+            foreach (var target in new[] { link, Path.Combine(link, "new"), Path.Combine(inOutput, "new") })
+                Assert.Contains("cannot be written under", Assert.Throws<ArgumentException>(() => env.Ops.AgentOutput(target, "", folder: true)).Message);
+            var ok = Path.Combine(harmless, "new");
+            Assert.Equal(ok, env.Ops.AgentOutput(ok, "", folder: true));                 // a link to an ordinary folder is fine
+            Assert.False(Directory.Exists(system));
+        }
+        finally
+        {
+            foreach (var l in new[] { link, inOutput, harmless }) Directory.Delete(l);   // the links only
+        }
+    }
+
+    [Fact]
     public async Task Agent_exports_never_overwrite_or_land_in_system_folders()
     {
         using var env = await SeedAsync();

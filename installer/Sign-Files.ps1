@@ -7,6 +7,8 @@
                                 (also how a hardware token / cloud HSM certificate is usually exposed)
     MAILVAULT_SIGN_PFX          path to a .pfx file, with MAILVAULT_SIGN_PFX_PASSWORD
   Optional: MAILVAULT_SIGN_TIMESTAMP (RFC 3161 server; default http://timestamp.digicert.com). Only file hashes are sent.
+    The default is http on purpose: DigiCert does not answer on https (port 443), and signing would fail. The answer is
+    itself signed by the timestamp authority and checked by signtool, so it cannot be changed on the way.
   signtool.exe comes from the Windows SDK (found automatically) or SIGNTOOL=full\path\to\signtool.exe.
 
   -OwnOnly is how vpk calls it (build.bat, --signTemplate) for every executable file of the package: only our files and the

@@ -140,12 +140,35 @@ public sealed class WorkspaceMoverTests : IDisposable
         Assert.False(File.Exists(Path.Combine(to, WorkspaceLock.FileName)));
     }
 
-    private static bool Junction(string link, string target)
+    internal static bool Junction(string link, string target)
     {
         using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"")
             { CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true })!;
         p.WaitForExit();
         return p.ExitCode == 0;
+    }
+
+    [Fact]
+    public void The_new_folder_may_not_reach_the_current_workspace_through_a_link()
+    {
+        string inside = Path.Combine(_root, "to-workspace"), above = Path.Combine(_root, "to-parent"), child = Path.Combine(_ws.Root, "store");
+        Assert.True(Junction(inside, _ws.Root));
+        Assert.True(Junction(above, Path.GetDirectoryName(_ws.Root)!));
+        try
+        {
+            WorkspaceMoveError Refused(string to, string? from = null) => Assert.Throws<WorkspaceMoveException>(() =>
+                WorkspaceMover.Validate(from ?? _ws.Root, to, [], WorkspaceMoveMode.Move)).Reason;
+            Assert.Equal(WorkspaceMoveError.SameFolder, Refused(inside));
+            Assert.Equal(WorkspaceMoveError.Nested, Refused(Path.Combine(inside, "new")));                // really a folder of the workspace
+            Assert.Equal(WorkspaceMoveError.Nested, Refused(above));                                      // really holds the workspace
+            Assert.Equal(WorkspaceMoveError.Nested, Refused(_ws.Root, from: Path.Combine(inside, Path.GetFileName(child))));
+            WorkspaceMover.Validate(_ws.Root, Path.Combine(_root, "free"), [], WorkspaceMoveMode.Move);
+        }
+        finally
+        {
+            Directory.Delete(inside);                                                                    // the link only
+            Directory.Delete(above);
+        }
     }
 
     [Theory]
