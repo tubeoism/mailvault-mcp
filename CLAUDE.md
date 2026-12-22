@@ -40,7 +40,9 @@ src/MailVault.Desktop     `mailvault.exe`: WPF (net10.0-windows), Material Desig
 src/MailVault.Cli         `mailvault-mcp.exe`: CLI (ingest/classify/domains/tag/set-group/export/export-pst/export-mbox/verify/claim/submit/
                           release/reindex/embed/fingerprint/repair-store/restore/perf/mcp-install/skills-install…) + MCP server stdio
                           cho Claude for Teams (McpTools.cs — lớp mỏng gọi Core/Agent: WorkspaceOperations, JobManager)
-tests/MailVault.Tests     xUnit
+tests/MailVault.Tests     xUnit: Core, Ingestion, CLI/MCP, và các kiểm tra tĩnh trên file nguồn (chuỗi, màu, XAML, skill)
+tests/MailVault.Desktop.Tests  xUnit cho WPF: nạp thử view/hộp thoại (`Sta`, dispatcher không chạy) và ViewModel (`UiSession`, dispatcher chạy;
+                          `FakeDialogs`); không bao giờ đụng settings.json hay registry của người dùng (`TestSettings`, `IStartupRegistration`)
 skills/                   Bộ skill dẫn hướng (SKILL.md + references), nguồn duy nhất — nhúng vào Core (SkillCatalog), phát
                           ra MCP prompts/resources, cài vào Claude Code (SkillInstaller) và đóng gói .zip cho Claude Desktop
 docs/design/              Thiết kế "Email Knowledge Vault" (lộ trình GĐ0–5)

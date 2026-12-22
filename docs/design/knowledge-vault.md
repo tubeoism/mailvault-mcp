@@ -37,8 +37,8 @@
 >   cần trạng thái NeedsUpdate riêng. Chỉ luồng đã chấm điểm và còn ít nhất một email GIỮ.
 > - Quy tắc mảng dịch vụ dùng chỉ mục FTS (email + tóm tắt) và thư mục Outlook; chạy lại sau mỗi lần phân nhóm.
 > - Hồ sơ "Stale" tính động: có insight trong phạm vi mới hơn thời điểm lưu hồ sơ.
-> - `find_precedents` dùng truy vấn OR trên `insight_fts` (bỏ từ phổ biến) — chưa phải tìm theo ngữ nghĩa (GĐ5).
-> - Desktop hiển thị hồ sơ dạng Markdown thô; xuất Word để trợ lý AI làm khi cần.
+> - `find_precedents` dùng truy vấn OR trên `insight_fts` (bỏ từ phổ biến); từ GĐ5 gộp thêm luồng gần nghĩa khi đã có vector.
+> - Desktop hiển thị hồ sơ đã định dạng (`MarkdownView`, bấm được trích dẫn), xuất Markdown và PDF; bản Word để trợ lý AI làm khi cần.
 >
 > Ghi chú triển khai GĐ4:
 > - Migration v11: `attachment_texts` (khử trùng lặp theo SHA-256 nội dung tệp, `attachment_fts`), `attachments` (tệp của từng
