@@ -115,8 +115,9 @@ public partial class App : Application
         if (minimized || settings.MinimizeToTray) EnsureTray();
         if (!minimized) window.Show();
         splash.Close();
-        // Pages load their data in the background once visible: building the window runs no query.
-        Services.GetRequiredService<MainViewModel>().ActivateCurrent();
+        // Pages load their data in the background once visible: building the window runs no query, and a start in the
+        // notification area reads nothing until the window is opened (ShowMainWindow).
+        if (!minimized) Services.GetRequiredService<MainViewModel>().ActivateCurrent();
         _instance.ListenForShow(ShowMainWindow);
         // Rewriting the AI tools' config files can wait until the window has drawn.
         _ = Dispatcher.BeginInvoke(MigrateMcpEntries, DispatcherPriority.ApplicationIdle);
@@ -125,9 +126,9 @@ public partial class App : Application
 
     /// <summary>
     /// Self-update (installed copies only): the "start with Windows" entry follows the install folder, an older copy from the
-    /// Inno Setup installer is offered for removal once, then the update timer starts.
+    /// Inno Setup installer is offered for removal once (when the window is first seen), and the update timer starts.
     /// </summary>
-    private async void StartUpdates()
+    private void StartUpdates()
     {
         try
         {
@@ -138,9 +139,19 @@ public partial class App : Application
             {
                 if (MainWindow?.IsVisible != true) _tray?.Notify(Loc.F("Update.TrayReady", version));
             };
-            await OfferLegacyRemovalAsync();
+            // The timer first: the question below waits for an answer, and at a hidden start there is nobody to give one.
             updates.Start();
+            _offerLegacy = true;
+            if (MainWindow?.IsVisible == true) OfferLegacyOnce();
         }
+        catch (Exception ex) { LogError("update", ex); }
+    }
+
+    private async void OfferLegacyOnce()
+    {
+        if (!_offerLegacy) return;
+        _offerLegacy = false;
+        try { await OfferLegacyRemovalAsync(); }
         catch (Exception ex) { LogError("update", ex); }
     }
 
@@ -181,7 +192,8 @@ public partial class App : Application
     private SingleInstance? _instance;
     private TrayIcon? _tray;
     private AppSettings? _settings;
-    private bool _exiting, _trayHintShown;
+    private bool _exiting, _trayHintShown, _offerLegacy;
+    private string? _notice;
 
     private void EnsureTray() => _tray ??= new TrayIcon(ShowMainWindow, ExitApp);
 
@@ -202,6 +214,12 @@ public partial class App : Application
         if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal;
         w.Activate();
         Services.GetRequiredService<MainViewModel>().ActivateCurrent();
+        if (_notice is { } notice)
+        {
+            _notice = null;
+            Services.GetRequiredService<IUiDialogs>().Info("", notice);
+        }
+        OfferLegacyOnce();
     }
 
     private void ExitApp()
@@ -228,13 +246,15 @@ public partial class App : Application
     /// After the rename to Mail Vault MCP, AI tools may still start the old "mailvault" server (mailvault.exe, removed by the
     /// installer): point them at mailvault-mcp.exe once. Other MCP entries are never touched.
     /// </summary>
-    private static void MigrateMcpEntries()
+    private void MigrateMcpEntries()
     {
         try
         {
             var changed = Services.GetRequiredService<AssistantViewModel>().UpdateInstalledEntries(legacyOnly: true);
-            if (changed.Count > 0)
-                Services.GetRequiredService<IUiDialogs>().Info("", Loc.F("Mcp.Migrated", string.Join(", ", changed)));
+            if (changed.Count == 0) return;
+            var notice = Loc.F("Mcp.Migrated", string.Join(", ", changed));
+            if (MainWindow?.IsVisible == true) Services.GetRequiredService<IUiDialogs>().Info("", notice);
+            else _notice = notice;   // a snackbar in a hidden window is never seen: shown when the window opens
         }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException)
         {

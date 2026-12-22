@@ -54,6 +54,10 @@ public sealed partial class MainViewModel : ObservableObject
             if (target.Section is { } section) Settings.SelectedSection = section;
             SelectedTab = target.Tab;
         };
+        Settings.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SettingsViewModel.SelectedSection) && SelectedTab == Tabs.Settings) RefreshAdvanced();
+        };
     }
 
     partial void OnSelectedTabChanged(int value) => Activate(value);
@@ -73,8 +77,14 @@ public sealed partial class MainViewModel : ObservableObject
             case Tabs.Profiles: Profiles.Refresh(); break;
             case Tabs.Evidence: Evidence.Refresh(); break;
             case Tabs.Export: Export.Refresh(); break;
-            case Tabs.Settings: Settings.Refresh(); Settings.ServiceLines.Refresh(); Settings.Assistant.RefreshCommand.Execute(null); Search.Refresh(); break;
+            case Tabs.Settings: Settings.Refresh(); Settings.ServiceLines.Refresh(); Settings.Assistant.RefreshCommand.Execute(null); RefreshAdvanced(); break;
         }
+    }
+
+    /// <summary>Settings → Advanced shows the search index, attachments and meaning index: counted only when it is open.</summary>
+    private void RefreshAdvanced()
+    {
+        if (Settings.SelectedSection == SettingsViewModel.AdvancedSection) Search.Refresh();
     }
 
     /// <summary>Ctrl+1…9 keyboard shortcuts for the pages.</summary>

@@ -120,21 +120,31 @@ public sealed partial class BackgroundLoader(bool cancelPrevious = false) : Obse
         {
             if (--_running == 0) IsBusy = false;
             UiActivity.Instance.End();
-            if (cts is not null && Interlocked.CompareExchange(ref _cts, null, cts) == cts) cts.Dispose();
+            // Each load disposes its own source, replaced or not; a newer load cancelling it late finds it disposed (Cancel).
+            if (cts is not null)
+            {
+                Interlocked.CompareExchange(ref _cts, null, cts);
+                cts.Dispose();
+            }
         }
     }
 
     private CancellationTokenSource Replace(CancellationTokenSource next)
     {
-        var previous = Interlocked.Exchange(ref _cts, next);
-        previous?.Cancel();
+        Cancel(Interlocked.Exchange(ref _cts, next));
         return next;
+    }
+
+    private static void Cancel(CancellationTokenSource? cts)
+    {
+        try { cts?.Cancel(); }
+        catch (ObjectDisposedException) { }   // its load has just ended
     }
 
     /// <summary>Drops results of loads still running (e.g. the workspace changed) and interrupts them when cancellable.</summary>
     public void Invalidate()
     {
         Interlocked.Increment(ref _version);
-        if (cancelPrevious) Interlocked.Exchange(ref _cts, null)?.Cancel();
+        if (cancelPrevious) Cancel(Interlocked.Exchange(ref _cts, null));
     }
 }

@@ -5,7 +5,7 @@
         Title="{DynamicResource Move.Title}" Width="600" SizeToContent="Height" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
         Background="{DynamicResource MaterialDesign.Brush.Background}" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"
-        TextElement.FontSize="14">
+        FontFamily="{materialDesign:MaterialDesignFont}" TextElement.FontSize="14">
     <StackPanel Margin="28,24">
         <TextBlock Text="{DynamicResource Move.Title}" Style="{StaticResource PageTitle}" />
         <Grid Margin="0,8,0,16">
