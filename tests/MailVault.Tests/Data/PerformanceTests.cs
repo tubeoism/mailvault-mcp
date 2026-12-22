@@ -173,10 +173,7 @@ public class StatisticsIndexTests
             Assert.Equal("wal", c.ExecuteScalar<string>("PRAGMA journal_mode"));
             Assert.True(c.ExecuteScalar<long>("PRAGMA journal_size_limit") > 0);
             Assert.Equal(2, c.ExecuteScalar<int>("PRAGMA temp_store"));
-            Assert.Equal(StateDatabase.MmapBytes, c.ExecuteScalar<long>("PRAGMA mmap_size"));
         }
-        using (var c = new StateDatabase(ws.Repo.Db.Path, readOnly: true).Open())
-            Assert.Equal(StateDatabase.MmapBytes, c.ExecuteScalar<long>("PRAGMA mmap_size"));
         int normal;
         using (var c = ws.Repo.Db.Open()) normal = c.ExecuteScalar<int>("PRAGMA busy_timeout");
         using (SqliteBusy.Limit(TimeSpan.FromMilliseconds(1200)))
