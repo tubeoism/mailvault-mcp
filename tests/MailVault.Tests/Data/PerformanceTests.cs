@@ -173,7 +173,10 @@ public class StatisticsIndexTests
             Assert.Equal("wal", c.ExecuteScalar<string>("PRAGMA journal_mode"));
             Assert.True(c.ExecuteScalar<long>("PRAGMA journal_size_limit") > 0);
             Assert.Equal(2, c.ExecuteScalar<int>("PRAGMA temp_store"));
+            Assert.Equal(StateDatabase.MmapBytes, c.ExecuteScalar<long>("PRAGMA mmap_size"));
         }
+        using (var c = new StateDatabase(ws.Repo.Db.Path, readOnly: true).Open())
+            Assert.Equal(StateDatabase.MmapBytes, c.ExecuteScalar<long>("PRAGMA mmap_size"));
         int normal;
         using (var c = ws.Repo.Db.Open()) normal = c.ExecuteScalar<int>("PRAGMA busy_timeout");
         using (SqliteBusy.Limit(TimeSpan.FromMilliseconds(1200)))
@@ -205,6 +208,27 @@ public class StatisticsIndexTests
             var plan = Plan(ws, q);
             Assert.DoesNotContain(plan, p => p is "SCAN emails" or "SCAN e" or "SCAN assessments" or "SCAN a" or "SCAN attachment_texts");
         }
+    }
+
+    // The statistics shown on every page: one pass per table, and only over covering indexes (sources is a handful of rows).
+    [Fact]
+    public void The_statistics_read_each_table_once_and_count_like_separate_queries()
+    {
+        using var ws = new TempWorkspace();
+        Assert.Equal(0, ws.Repo.GetStats().Threads);                              // an empty workspace: zeros, not nulls
+        using (var c = ws.Repo.Db.Open())
+        {
+            foreach (var (grp, status) in new[] { (1, 0), (1, 2), (1, 2), (2, 5), (2, 1), (3, 2), (0, 0) })
+                c.Execute("INSERT INTO threads(subject, \"group\", analysis_status) VALUES('x', @grp, @status)", new { grp, status });
+        }
+        var s = ws.Repo.GetStats();
+        Assert.Equal((7L, 3L, 4L, 1L), (s.Threads, s.ThreadsAnalyzed, s.ThreadsPending, s.ThreadsNeedingUpdate));
+        Assert.Equal((3L, 2L, 1L), (s.Client, s.Project, s.Internal));
+
+        var plan = Plan(ws, Repository.StatsSql);
+        foreach (var table in new[] { "emails", "email_occurrences", "threads", "assessments" })
+            Assert.Contains("COVERING INDEX", Assert.Single(plan, p => p.StartsWith("SCAN " + table + " ", StringComparison.Ordinal)
+                || p.StartsWith("SEARCH " + table + " ", StringComparison.Ordinal) || p == "SCAN " + table), StringComparison.Ordinal);
     }
 
     [Fact]

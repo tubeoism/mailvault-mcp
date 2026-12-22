@@ -16,6 +16,29 @@ public sealed record SettingValue(string Key, string Value, string Default, bool
 
 public sealed record SettingChange(string Key, string From, string To);
 
+/// <summary>Settings read together by <see cref="WorkspaceSettings.Read"/>: one query instead of one per value.</summary>
+public sealed class StoredSettings(IReadOnlyCollection<string> keys, IReadOnlyDictionary<string, string> stored)
+{
+    /// <summary>The stored text, or null while the key is not set. Asking for a key that was not read is a mistake in the code.</summary>
+    public string? Stored(string key) => keys.Contains(key) ? stored.GetValueOrDefault(key)
+        : throw new InvalidOperationException($"Setting '{key}' was not read.");
+
+    /// <summary>The stored value or the default of the definition.</summary>
+    public string Get(string key)
+    {
+        var def = WorkspaceSettings.Find(key);
+        return Stored(def.Key) ?? def.Default;
+    }
+
+    public bool GetBool(string key) => Get(key) == "true";
+
+    public int GetInt(string key) => int.TryParse(Get(key), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n)
+        ? n : int.Parse(WorkspaceSettings.Find(key).Default, CultureInfo.InvariantCulture);
+
+    public IReadOnlyList<string> GetList(string key) =>
+        Get(key).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+}
+
 /// <summary>
 /// The typed catalogue of workspace settings. Only keys listed here can be changed through <c>update_settings</c>;
 /// internal keys (thread counters, setup acknowledgements) are never exposed.
@@ -79,25 +102,20 @@ public static class WorkspaceSettings
         All.FirstOrDefault(d => string.Equals(d.Key, key?.Trim(), StringComparison.OrdinalIgnoreCase))
         ?? throw new ArgumentException($"Unknown setting '{key}'. Known: {string.Join(", ", All.Select(d => d.Key))}.");
 
-    public static string Get(Repository repo, string key)
+    /// <summary>Reads several settings in one query; ask the result for each of them.</summary>
+    public static StoredSettings Read(Repository repo, params IReadOnlyCollection<string> keys) => new(keys, repo.GetSettings(keys));
+
+    public static string Get(Repository repo, string key) => Read(repo, Find(key).Key).Get(key);
+
+    public static bool GetBool(Repository repo, string key) => Read(repo, Find(key).Key).GetBool(key);
+
+    public static int GetInt(Repository repo, string key) => Read(repo, Find(key).Key).GetInt(key);
+
+    public static IReadOnlyList<SettingValue> GetAll(Repository repo)
     {
-        var def = Find(key);
-        return repo.GetSetting(def.Key) ?? def.Default;
+        var values = Read(repo, [.. All.Select(d => d.Key)]);
+        return All.Select(d => new SettingValue(d.Key, values.Get(d.Key), d.Default, values.Stored(d.Key) is not null, d.Kind, d.Description, d.Choices)).ToList();
     }
-
-    public static bool GetBool(Repository repo, string key) => Get(repo, key) == "true";
-
-    public static int GetInt(Repository repo, string key) =>
-        int.TryParse(Get(repo, key), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : int.Parse(Find(key).Default, CultureInfo.InvariantCulture);
-
-    public static IReadOnlyList<string> GetList(Repository repo, string key) =>
-        Get(repo, key).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-
-    public static IReadOnlyList<SettingValue> GetAll(Repository repo) => All.Select(d =>
-    {
-        var stored = repo.GetSetting(d.Key);
-        return new SettingValue(d.Key, stored ?? d.Default, d.Default, stored is not null, d.Kind, d.Description, d.Choices);
-    }).ToList();
 
     /// <summary>Validates <paramref name="value"/> for the setting and returns its canonical text; throws <see cref="ArgumentException"/>.</summary>
     public static string Normalize(SettingDefinition def, string? value)
@@ -151,12 +169,13 @@ public static class WorkspaceSettings
     public static IReadOnlyList<SettingChange> Diff(Repository repo, IReadOnlyDictionary<string, string?> requested)
     {
         if (requested.Count == 0) throw new ArgumentException("No settings given.");
+        var current = Read(repo, [.. requested.Keys.Select(k => Find(k).Key)]);
         var changes = new List<SettingChange>();
         foreach (var (key, value) in requested)
         {
             var def = Find(key);
             var to = Normalize(def, value);
-            var from = Get(repo, def.Key);
+            var from = current.Get(def.Key);
             if (changes.Any(c => c.Key == def.Key)) throw new ArgumentException($"{def.Key} is given twice.");
             if (from != to) changes.Add(new SettingChange(def.Key, from, to));
         }

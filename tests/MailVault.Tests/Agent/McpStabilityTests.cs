@@ -99,9 +99,10 @@ public class McpStabilityTests
         f.Sources[path].Folders["Inbox"].Add(Mail.Msg("0-2", "RE: Quyết toán thuế 0", "ketoan@abc.com.vn", "an@acmefirm.com", T.AddHours(5), "Bổ sung.", "<m0-2@x>", "<m0-1@x>"));
         await RescanAsync(p, path, 1);
 
-        var (emailIds, incremental) = new AnalysisService(ws.Repo).Expected(id)!.Value;
+        var (emailIds, incremental, threadEmailIds) = new AnalysisService(ws.Repo).Expected(id)!.Value;
         Assert.True(incremental);
         Assert.Single(emailIds);
+        Assert.Equal(ws.Repo.GetThreadEmailIds(id), threadEmailIds);
         Assert.Equal(new AnalysisService(ws.Repo).BuildPrompt(id)!.Value.EmailIds, emailIds);
     }
 

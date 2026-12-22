@@ -32,7 +32,10 @@ public sealed record AnalysisRubric(IReadOnlyList<string?> Levels, string? Extra
         }
     }
 
-    public static AnalysisRubric Load(Repository repo) => new(
-        [.. Enumerable.Range(1, 5).Select(i => repo.GetSetting(WorkspaceSettings.RubricLevel(i)))],
-        repo.GetSetting(WorkspaceSettings.RubricExtra));
+    public static AnalysisRubric Load(Repository repo)
+    {
+        var levels = Enumerable.Range(1, 5).Select(WorkspaceSettings.RubricLevel).ToList();
+        var s = WorkspaceSettings.Read(repo, [.. levels, WorkspaceSettings.RubricExtra]);
+        return new([.. levels.Select(s.Stored)], s.Stored(WorkspaceSettings.RubricExtra));
+    }
 }

@@ -49,17 +49,17 @@ public sealed class AnalysisService(Repository repo)
 
     /// <summary>
     /// The emails a submission must assess (the same set <see cref="BuildPrompt"/> sends) and whether that is an incremental
-    /// update, read from ids only — no bodies, no prompt. Null when the thread does not exist.
+    /// update, read from ids only — no bodies, no prompt — with every live email of the thread. Null when the thread does not exist.
     /// </summary>
-    public (IReadOnlyList<long> EmailIds, bool Incremental)? Expected(long threadId)
+    public (IReadOnlyList<long> EmailIds, bool Incremental, IReadOnlyList<long> ThreadEmailIds)? Expected(long threadId)
     {
         using var c = repo.Db.Open();
         var thread = repo.GetThread(threadId, c);
         if (thread is null) return null;
         var ids = repo.GetThreadEmailIds(threadId, c);
-        if (ids.Count == 0) return (ids, false);
+        if (ids.Count == 0) return (ids, false, ids);
         var (part, _) = Targets(thread, ids, c);
-        return (part, thread.ProblemContext is not null && part.Count > 0 && part.Count < ids.Count);
+        return (part, thread.ProblemContext is not null && part.Count > 0 && part.Count < ids.Count, ids);
     }
 
     /// <summary>
@@ -70,9 +70,9 @@ public sealed class AnalysisService(Repository repo)
     public IReadOnlyList<long> Submit(long threadId, ThreadAnalysis analysis, string modelLabel, long? inTok = null, long? outTok = null,
         bool? truncated = null)
     {
-        var (emailIds, incremental) = Expected(threadId) ?? throw new AnalysisValidationException($"Thread {threadId} not found.");
+        var (emailIds, incremental, threadEmailIds) = Expected(threadId) ?? throw new AnalysisValidationException($"Thread {threadId} not found.");
         if (emailIds.Count == 0) { repo.MarkAnalysisDone(threadId); return []; }
-        var v = AnalysisValidator.Validate(analysis, emailIds, Threshold, allowMissing: true, repo.GetThreadEmailIds(threadId));
+        var v = AnalysisValidator.Validate(analysis, emailIds, Threshold, allowMissing: true, threadEmailIds);
         var cut = truncated ?? BuildPrompt(threadId)?.Prompt.Truncated ?? false;
         repo.SaveAnalysis(threadId, v.ProblemContext, v.ProfessionalExchangeJson, v.Assessments,
             new Repository.AnalysisMeta(modelLabel, AnalysisPrompt.EffectiveVersion(AnalysisRubric.Load(repo)), cut, incremental, inTok, outTok));

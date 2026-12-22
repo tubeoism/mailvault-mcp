@@ -115,29 +115,33 @@ public sealed partial class Repository
             disposition?.ToString().ToUpperInvariant() ?? "cleared (AI decision)");
     }
 
+    /// <summary>
+    /// One statement (one snapshot of the database), one pass per table, each over a covering index. The threads are counted
+    /// per (group, status) in index order first: SUM(CASE …) over every row was slower than the counts it replaced.
+    /// </summary>
+    internal const string StatsSql = $"""
+        SELECT s.*, e.*, o.*, t.*, a.* FROM
+          (SELECT COUNT(*) AS sources, COUNT(*) FILTER (WHERE status='done') AS sources_done,
+                  COALESCE(SUM(duplicate_items),0) AS duplicates, COALESCE(SUM(skipped_items),0) AS skipped,
+                  COALESCE(SUM(error_items),0) AS errors FROM sources) s,
+          (SELECT COUNT(*) AS emails FROM emails WHERE purged=0) e,
+          (SELECT COUNT(*) AS occurrences FROM email_occurrences) o,
+          (SELECT COALESCE(SUM(n),0) AS threads,
+                  COALESCE(SUM(n) FILTER (WHERE status=2),0) AS threads_analyzed,
+                  COALESCE(SUM(n) FILTER (WHERE status IN (0,1,5)),0) AS threads_pending,
+                  COALESCE(SUM(n) FILTER (WHERE status=5),0) AS threads_needing_update,
+                  COALESCE(SUM(n) FILTER (WHERE grp=1),0) AS client,
+                  COALESCE(SUM(n) FILTER (WHERE grp=2),0) AS project,
+                  COALESCE(SUM(n) FILTER (WHERE grp=3),0) AS internal
+           FROM (SELECT "group" AS grp, analysis_status AS status, COUNT(*) AS n FROM threads GROUP BY "group", analysis_status)) t,
+          (SELECT COUNT(*) FILTER (WHERE {SqlText.Final}=0) AS keep, COUNT(*) FILTER (WHERE {SqlText.Final}=1) AS "delete" FROM assessments) a
+        """;
+
     public PipelineStats GetStats()
     {
         using var perfScope = Diagnostics.Perf.Measure("Repository.GetStats");
         using var c = Db.Open();
-        return c.QuerySingle<PipelineStats>($"""
-            SELECT
-              (SELECT COUNT(*) FROM sources) AS sources,
-              (SELECT COUNT(*) FROM sources WHERE status='done') AS sources_done,
-              (SELECT COUNT(*) FROM emails WHERE purged=0) AS emails,
-              (SELECT COUNT(*) FROM email_occurrences) AS occurrences,
-              (SELECT COALESCE(SUM(duplicate_items),0) FROM sources) AS duplicates,
-              (SELECT COALESCE(SUM(skipped_items),0) FROM sources) AS skipped,
-              (SELECT COALESCE(SUM(error_items),0) FROM sources) AS errors,
-              (SELECT COUNT(*) FROM threads) AS threads,
-              (SELECT COUNT(*) FROM threads WHERE analysis_status=2) AS threads_analyzed,
-              (SELECT COUNT(*) FROM threads WHERE analysis_status IN (0,1,5)) AS threads_pending,
-              (SELECT COUNT(*) FROM threads WHERE analysis_status=5) AS threads_needing_update,
-              (SELECT COUNT(*) FROM assessments WHERE {SqlText.Final}=0) AS keep,
-              (SELECT COUNT(*) FROM assessments WHERE {SqlText.Final}=1) AS "delete",
-              (SELECT COUNT(*) FROM threads WHERE "group"=1) AS client,
-              (SELECT COUNT(*) FROM threads WHERE "group"=2) AS project,
-              (SELECT COUNT(*) FROM threads WHERE "group"=3) AS internal
-            """);
+        return c.QuerySingle<PipelineStats>(StatsSql);
     }
 
     /// <summary>
