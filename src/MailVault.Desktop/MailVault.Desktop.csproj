@@ -15,6 +15,9 @@
     <StartupObject>MailVault.Desktop.Program</StartupObject>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="MailVault.Desktop.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\MailVault.Core\MailVault.Core.csproj" />
     <ProjectReference Include="..\MailVault.Ingestion\MailVault.Ingestion.csproj" />
   </ItemGroup>
