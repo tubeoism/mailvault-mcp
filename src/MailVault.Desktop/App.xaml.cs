@@ -80,6 +80,7 @@ public partial class App : Application
         services.AddSingleton(theme);
         services.AddSingleton(new SnackbarMessageQueue(TimeSpan.FromSeconds(5)));
         services.AddSingleton<IUiDialogs, UiDialogs>();
+        services.AddSingleton<IStartupRegistration, WindowsStartup>();
         services.AddSingleton<UpdateService>();
         services.AddSingleton<OverviewViewModel>();
         services.AddSingleton<AssistantViewModel>();

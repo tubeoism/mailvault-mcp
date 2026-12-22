@@ -40,6 +40,19 @@ public static class StartupRegistration
     }
 }
 
+/// <summary>The "start with Windows" switch as the settings page uses it (tests replace it, so they never touch the registry).</summary>
+public interface IStartupRegistration
+{
+    bool IsEnabled();
+    void Set(bool enabled);
+}
+
+public sealed class WindowsStartup : IStartupRegistration
+{
+    public bool IsEnabled() => StartupRegistration.IsEnabled();
+    public void Set(bool enabled) => StartupRegistration.Set(enabled);
+}
+
 /// <summary>One running copy per user: a second start brings the first window back and exits.</summary>
 public sealed class SingleInstance : IDisposable
 {
