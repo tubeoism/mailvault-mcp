@@ -2,6 +2,18 @@
 
 All notable changes to Mail Vault MCP. Versions follow SemVer; this file is updated by release.bat.
 
+## v0.12.0 — 2026-12-23
+
+### Fixes
+- check where a path really leads before exporting or moving a workspace (a10b588)
+- never wait for the UI when Windows reports a setting change (ea6e659)
+
+### Other changes
+- leave the database memory map off (1079c10)
+- read settings, statistics and threads in fewer queries (52b0944)
+- write attachment texts in batches and read thread documents together (de67f87)
+- shrink the MCP tool list by 27% and add a research preset (edae812)
+
 ## v0.11.0 — 2026-12-22
 
 ### Features
