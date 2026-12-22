@@ -31,6 +31,19 @@ public sealed record OverviewSnapshot(string Workspace, PipelineStats Stats, IRe
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { return null; }
     }
 
+    /// <summary>The workspace those figures belong to, if it still holds a database: suggested when settings.json lost the folder.</summary>
+    public static string? LastWorkspace(string? folder = null)
+    {
+        try
+        {
+            var file = FileIn(folder);
+            if (!File.Exists(file)) return null;
+            var last = JsonSerializer.Deserialize<OverviewSnapshot>(File.ReadAllText(file))?.Workspace;
+            return !string.IsNullOrWhiteSpace(last) && File.Exists(Path.Combine(last, StateDatabase.FileName)) ? last : null;
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { return null; }
+    }
+
     /// <summary>Best effort: without it the page only starts empty.</summary>
     public void Write(string? folder = null)
     {

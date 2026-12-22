@@ -26,6 +26,10 @@
     <sys:String x:Key="Welcome.Existing">This folder already holds Mail Vault data — the app will keep using it.</sys:String>
     <sys:String x:Key="Welcome.Later">You can change this folder later in the settings.</sys:String>
     <sys:String x:Key="Welcome.Start">Get started</sys:String>
+    <sys:String x:Key="Welcome.AgainTitle">Choose the workspace folder again</sys:String>
+    <sys:String x:Key="Welcome.AgainBody">The settings file (settings.json) is damaged, so the app does not know where your email archive is. Choose the workspace folder you were using; the data in it is not affected. The damaged file is kept beside the new one.</sys:String>
+    <sys:String x:Key="Settings.Damaged">Some settings in settings.json could not be read and are back to their defaults; the workspace folder is unchanged. The old file is kept beside the new one.</sys:String>
+    <sys:String x:Key="Settings.CannotOpen" xml:space="preserve">Cannot read the settings file {0}:&#10;{1}&#10;&#10;The app will close so that it does not open the wrong workspace. Close the program that is using this file, then start the app again.</sys:String>
     <sys:String x:Key="Move.Title">Change the working folder</sys:String>
     <sys:String x:Key="Move.From">Current</sys:String>
     <sys:String x:Key="Move.To">New folder</sys:String>

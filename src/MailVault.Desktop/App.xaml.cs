@@ -45,6 +45,28 @@ public partial class App : Application
         var theme = new ThemeService();
         theme.Apply(settings.Theme);
 
+        if (settings.CannotOpen is { } reason)
+        {
+            MessageBox.Show(Loc.F("Settings.CannotOpen", UserSettingsFile.Current().Path, reason), "Mail Vault MCP", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Shutdown();
+            return;
+        }
+        // Damaged settings.json: the user names the workspace again. Opening the default one would look like an empty archive.
+        if (settings.WorkspaceLost)
+        {
+            if (Views.WelcomeWindow.AskAgain(OverviewSnapshot.LastWorkspace()) is not { } folder)
+            {
+                Shutdown();
+                return;
+            }
+            settings.WorkspaceFolder = folder;
+            settings.Save();
+        }
+        else if (settings.WasDamaged)
+        {
+            settings.Save();
+            _notice = Loc.T("Settings.Damaged");
+        }
         // First start on this computer: ask where the workspace should live (default Documents\mailvault-mcp).
         if (settings.IsFirstRun)
         {
@@ -118,7 +140,11 @@ public partial class App : Application
         splash.Close();
         // Pages load their data in the background once visible: building the window runs no query, and a start in the
         // notification area reads nothing until the window is opened (ShowMainWindow).
-        if (!minimized) Services.GetRequiredService<MainViewModel>().ActivateCurrent();
+        if (!minimized)
+        {
+            Services.GetRequiredService<MainViewModel>().ActivateCurrent();
+            ShowNotice();
+        }
         _instance.ListenForShow(ShowMainWindow);
         // Rewriting the AI tools' config files can wait until the window has drawn.
         _ = Dispatcher.BeginInvoke(MigrateMcpEntries, DispatcherPriority.ApplicationIdle);
@@ -215,12 +241,16 @@ public partial class App : Application
         if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal;
         w.Activate();
         Services.GetRequiredService<MainViewModel>().ActivateCurrent();
-        if (_notice is { } notice)
-        {
-            _notice = null;
-            Services.GetRequiredService<IUiDialogs>().Info("", notice);
-        }
+        ShowNotice();
         OfferLegacyOnce();
+    }
+
+    /// <summary>Something to tell the user that happened before a window was there.</summary>
+    private void ShowNotice()
+    {
+        if (_notice is not { } notice) return;
+        _notice = null;
+        Services.GetRequiredService<IUiDialogs>().Info("", notice);
     }
 
     private void ExitApp()
@@ -255,7 +285,7 @@ public partial class App : Application
             if (changed.Count == 0) return;
             var notice = Loc.F("Mcp.Migrated", string.Join(", ", changed));
             if (MainWindow?.IsVisible == true) Services.GetRequiredService<IUiDialogs>().Info("", notice);
-            else _notice = notice;   // a snackbar in a hidden window is never seen: shown when the window opens
+            else _notice = _notice is null ? notice : _notice + "\n" + notice;   // a snackbar in a hidden window is never seen: shown when the window opens
         }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException)
         {

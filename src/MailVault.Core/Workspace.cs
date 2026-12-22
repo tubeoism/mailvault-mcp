@@ -9,14 +9,20 @@ public sealed class Workspace
 
     /// <summary>
     /// Workspace used when none is given: <c>--workspace</c> is handled by the caller, then <c>MAILVAULT_WORKSPACE</c>, the
-    /// folder the desktop app saved, and finally <see cref="DefaultRoot"/>.
+    /// folder the desktop app saved, and finally <see cref="DefaultRoot"/> — but only when nothing was saved: a settings file
+    /// that cannot be read is an error, never a silent switch to an empty workspace.
     /// </summary>
+    /// <exception cref="InvalidOperationException">The settings file exists but the folder cannot be read from it.</exception>
     public static string ResolveDefault(UserSettingsFile? settings = null)
     {
         var env = Environment.GetEnvironmentVariable("MAILVAULT_WORKSPACE");
         if (!string.IsNullOrWhiteSpace(env)) return env.Trim();
         var file = settings ?? UserSettingsFile.Current();
-        return file.ReadWorkspaceFolder() ?? DefaultRoot;
+        if (file.ReadWorkspaceFolder() is { } saved) return saved;
+        if (file.Problem() is { } problem)
+            throw new InvalidOperationException($"Cannot read the workspace folder from {file.Path}: {problem}. " +
+                "Open the Mail Vault app to choose the workspace again, or pass --workspace <folder>.");
+        return DefaultRoot;
     }
 
     public string Root { get; }

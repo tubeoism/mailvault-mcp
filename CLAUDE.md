@@ -71,7 +71,8 @@ docs/guide/               Hướng dẫn người mới: nguồn `huong-dan-nguo
   - `McpClientInstaller` chỉ thêm/thay mục `mailvault-mcp` trong file cấu hình của công cụ AI: giữ các mục khác, không ghi nếu đã đúng, sao lưu trước khi ghi, không đụng file JSON lỗi.
     Mục cũ `mailvault` (trước khi đổi tên) chỉ bị gỡ khi `McpServerSpec.IsLegacyEntry` nhận ra (`…\mailvault.exe mcp …`).
   - Thiết lập người dùng ở `%LOCALAPPDATA%\mailvault-mcp\settings.json` (`UserSettingsFile`, Desktop ghi, CLI/MCP đọc thư mục
-    workspace); gỡ cài đặt không xóa. Ngưỡng KEEP chỉ lưu trong DB (`ai.threshold`). `WorkspaceMover` chép có kiểm SHA-256 từng
+    workspace); gỡ cài đặt không xóa. File này hỏng thì không bao giờ tự mở workspace mặc định: Desktop giữ các mục còn đọc được, hỏi lại thư mục
+    nếu mất (`AppSettings.Salvage`, file hỏng giữ thành `settings.damaged-*.json`), CLI/MCP báo lỗi (`Workspace.ResolveDefault`). Ngưỡng KEEP chỉ lưu trong DB (`ai.threshold`). `WorkspaceMover` chép có kiểm SHA-256 từng
     file trước khi xóa thư mục cũ; đích phải trống và nằm ngoài nguồn; từ chối khi workspace có junction/symlink (không bao giờ đi theo liên kết); không "di chuyển" khi có nguồn nằm trong workspace cũ hoặc DB đang bị chương trình khác mở.
   - Cài đặt và tự cập nhật bằng Velopack (`Program.Main` chạy `VelopackApp` trước WPF, `SetAutoApplyOnStartup(false)`): cài cho
     người dùng hiện tại vào `%LOCALAPPDATA%\MailVaultMCP\current` (đường dẫn giữ nguyên qua các bản). Hook cài thêm thư mục đó vào

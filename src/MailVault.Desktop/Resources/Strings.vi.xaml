@@ -26,6 +26,10 @@
     <sys:String x:Key="Welcome.Existing">Thư mục này đã có dữ liệu Mail Vault — ứng dụng sẽ dùng tiếp dữ liệu đó.</sys:String>
     <sys:String x:Key="Welcome.Later">Bạn có thể đổi thư mục này sau trong phần cài đặt.</sys:String>
     <sys:String x:Key="Welcome.Start">Bắt đầu</sys:String>
+    <sys:String x:Key="Welcome.AgainTitle">Chọn lại thư mục làm việc</sys:String>
+    <sys:String x:Key="Welcome.AgainBody">Tệp thiết lập (settings.json) bị hỏng nên app không biết kho email của bạn nằm ở đâu. Hãy chọn đúng thư mục làm việc đang dùng; dữ liệu trong đó không bị ảnh hưởng. Tệp hỏng được giữ lại bên cạnh tệp mới.</sys:String>
+    <sys:String x:Key="Settings.Damaged">Một số thiết lập trong settings.json không đọc được nên đã trở về mặc định; thư mục làm việc giữ nguyên. Tệp cũ được giữ lại bên cạnh tệp mới.</sys:String>
+    <sys:String x:Key="Settings.CannotOpen" xml:space="preserve">Không đọc được tệp thiết lập {0}:&#10;{1}&#10;&#10;App sẽ đóng để không mở nhầm kho khác. Hãy đóng chương trình đang giữ tệp này rồi mở lại app.</sys:String>
     <sys:String x:Key="Move.Title">Đổi thư mục làm việc</sys:String>
     <sys:String x:Key="Move.From">Hiện tại</sys:String>
     <sys:String x:Key="Move.To">Thư mục mới</sys:String>

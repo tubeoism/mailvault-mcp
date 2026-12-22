@@ -10,9 +10,9 @@
         <DockPanel Margin="0,0,0,16">
             <materialDesign:PackIcon Kind="ArchiveLockOutline" Width="40" Height="40" Margin="0,0,16,0" VerticalAlignment="Center"
                                      Foreground="{DynamicResource MaterialDesign.Brush.Primary}" />
-            <TextBlock Text="{DynamicResource Welcome.Title}" Style="{StaticResource PageTitle}" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <TextBlock x:Name="Heading" Text="{DynamicResource Welcome.Title}" Style="{StaticResource PageTitle}" VerticalAlignment="Center" TextWrapping="Wrap" />
         </DockPanel>
-        <TextBlock Text="{DynamicResource Welcome.Body}" TextWrapping="Wrap" Margin="0,0,0,20" />
+        <TextBlock x:Name="Body" Text="{DynamicResource Welcome.Body}" TextWrapping="Wrap" Margin="0,0,0,20" />
 
         <DockPanel>
             <Button x:Name="BrowseButton" DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Margin="12,0,0,0"

@@ -60,6 +60,7 @@ public sealed class XamlSmokeTests
         ["NewHold"] = () => new NewHoldWindow(),
         ["WorkspaceMove"] = () => new WorkspaceMoveWindow(new Workspace(Path.Combine(Path.GetTempPath(), "mv-a")), @"D:\Vault", [], []),
         ["Welcome"] = () => new WelcomeWindow(Path.Combine(Path.GetTempPath(), "mv-none")),
+        ["WelcomeAgain"] = () => new WelcomeWindow(Path.Combine(Path.GetTempPath(), "mv-none"), again: true),
         ["Splash"] = () => new SplashWindow("Đang mở kho…"),
     };
 
