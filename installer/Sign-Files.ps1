@@ -8,8 +8,14 @@
     MAILVAULT_SIGN_PFX          path to a .pfx file, with MAILVAULT_SIGN_PFX_PASSWORD
   Optional: MAILVAULT_SIGN_TIMESTAMP (RFC 3161 server; default http://timestamp.digicert.com). Only file hashes are sent.
   signtool.exe comes from the Windows SDK (found automatically) or SIGNTOOL=full\path\to\signtool.exe.
+
+  -OwnOnly is how vpk calls it (build.bat, --signTemplate) for every executable file of the package: only our files and the
+  ones Velopack makes (setup, updater, launcher stub) are signed, once. Libraries of others ship exactly as published.
 #>
-param([Parameter(Mandatory = $true)][string[]] $Files)
+param(
+    [Parameter(Mandatory = $true)][string[]] $Files,
+    [switch] $OwnOnly
+)
 
 $ErrorActionPreference = 'Stop'
 $thumb = $env:MAILVAULT_SIGN_THUMBPRINT
@@ -17,6 +23,15 @@ $pfx = $env:MAILVAULT_SIGN_PFX
 if (-not $thumb -and -not $pfx) {
     Write-Host "    not signed (set MAILVAULT_SIGN_THUMBPRINT or MAILVAULT_SIGN_PFX to sign)"
     exit 0
+}
+
+# "powershell -File" passes "a","b" as the single string a,b
+$Files = @($Files | ForEach-Object { if (Test-Path -LiteralPath $_) { $_ } else { $_ -split ',' } })
+if ($OwnOnly) {
+    $Files = @($Files | Where-Object {
+        [IO.Path]::GetFileName($_) -match '^(mailvault.*|Update|Squirrel|Setup|.*-Setup|.*ExecutionStub)\.(exe|dll)$' -and
+        (Get-AuthenticodeSignature -LiteralPath $_).Status -eq 'NotSigned' })
+    if ($Files.Count -eq 0) { exit 0 }
 }
 
 $signtool = $env:SIGNTOOL
