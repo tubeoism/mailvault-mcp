@@ -55,8 +55,8 @@ internal static class PerfCommand
         Console.WriteLine();
         Console.WriteLine($"{"Operation",-34} {"first ms",10} {"best ms",10} {"last ms",10} {"read MB",10}");
         // The thread with the most emails: reading one page of it must not read all of it.
-        long longest;
-        using (var c = db.Open()) longest = c.ExecuteScalar<long?>("SELECT id FROM threads ORDER BY email_count DESC, id LIMIT 1") ?? 0;
+        long? longest;
+        using (var c = db.Open()) longest = c.ExecuteScalar<long?>("SELECT id FROM threads ORDER BY email_count DESC, id LIMIT 1");
 
         var cases = new (string Name, Action Work)[]
         {
@@ -74,8 +74,8 @@ internal static class PerfCommand
             ("ProfileService.Candidates", () => new MailVault.Core.Knowledge.ProfileService(repo).Candidates()),
             ("HoldService.List", () => new MailVault.Core.Evidence.HoldService(repo).List()),
             ("WorkspaceOperations.Overview", () => ops.Overview()),
-            ("GetThread (longest, 30 emails)", () => ops.GetThread(longest)),
         };
+        if (longest is { } id) cases = [.. cases, ("GetThread (longest, 30 emails)", () => ops.GetThread(id))];   // none in an empty workspace
         // Search cases: --query "term1;term2" (default: one common and one rare generic word). Terms are not printed with results
         // beyond what the user typed.
         var search = new MailVault.Core.Search.SearchService(repo);
