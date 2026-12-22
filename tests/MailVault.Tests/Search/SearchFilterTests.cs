@@ -40,6 +40,43 @@ public class SearchFilterTests
     }
 
     [Fact]
+    public async Task An_underscore_in_an_address_is_a_letter_not_a_wildcard()
+    {
+        using var ws = await SeedAsync();
+        using (var c = ws.Repo.Db.Open())
+        {
+            Dapper.SqlMapper.Execute(c, "UPDATE emails SET sender_address='a_b@abc.com.vn' WHERE sender_address='ketoan@abc.com.vn'");
+            Dapper.SqlMapper.Execute(c, "UPDATE emails SET sender_address='axb@delta.vn' WHERE sender_address='cfo@delta.vn'");
+        }
+        var svc = new SearchService(ws.Repo);
+        Assert.Equal("Quyết toán thuế ABC", Assert.Single(svc.BrowseEmails(new SearchFilters(Sender: "a_b@")).Items).Subject);
+        Assert.Equal(1, svc.SearchEmails("thuế", new SearchFilters(Sender: "a_b")).Total);
+        var ops = new MailVault.Core.Agent.WorkspaceOperations(ws.Repo, ws.Workspace);
+        Assert.Equal(1, ops.SearchEmails(sender: "a_b@").Total);
+        Assert.Equal(1, ops.SearchEmails(sender: "@abc.com.vn").Total);
+        Assert.Equal(1, ops.SearchThreads(domain: "abc.com.vn").Total);
+    }
+
+    [Fact]
+    public async Task Every_page_knows_the_number_of_matches_even_past_the_end()
+    {
+        using var ws = await SeedAsync();
+        var svc = new SearchService(ws.Repo);
+        foreach (var offset in new[] { 0, 1, 99 })
+        {
+            var emails = svc.SearchEmails("thuế", limit: 1, offset: offset);
+            Assert.Equal((3, offset > 9 ? 0 : 1), (emails.Total, emails.Items.Count));
+            var threads = svc.SearchThreads("thuế", limit: 1, offset: offset);
+            Assert.Equal((2, offset > 9 ? 0 : 1), (threads.Total, threads.Items.Count));
+            var browse = svc.BrowseEmails(new SearchFilters(Recipient: "an@acmefirm.com"), limit: 1, offset: offset);
+            Assert.Equal((2, offset > 9 ? 0 : 1), (browse.Total, browse.Items.Count));
+        }
+        Assert.Equal(0, svc.SearchEmails("khongcotunay").Total);
+        var newest = svc.SearchEmails("thuế", sort: SearchSort.Newest).Items.Select(i => i.EmailId).ToList();
+        Assert.Equal(newest.AsEnumerable().Reverse(), svc.SearchEmails("thuế", sort: SearchSort.Oldest).Items.Select(i => i.EmailId));
+    }
+
+    [Fact]
     public async Task Emails_are_listed_by_sender_or_recipient_without_words()
     {
         using var ws = await SeedAsync();

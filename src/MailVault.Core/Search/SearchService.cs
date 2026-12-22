@@ -104,9 +104,9 @@ public sealed class SearchService(Repository repo)
         p.Add("offset", Math.Max(0, offset));
         var order = sort switch
         {
-            SearchSort.Newest => "e.sent_utc DESC, e.id DESC",
-            SearchSort.Oldest => "e.sent_utc, e.id",
-            _ => "rank, e.sent_utc DESC",
+            SearchSort.Newest => "m.sent_utc DESC, m.id DESC",
+            SearchSort.Oldest => "m.sent_utc, m.id",
+            _ => "m.rank, m.sent_utc DESC",
         };
         const string from = """
             FROM email_fts JOIN emails e ON e.id = email_fts.rowid
@@ -117,10 +117,8 @@ public sealed class SearchService(Repository repo)
                    + (UsesThread(f) ? " LEFT JOIN threads t ON t.id = e.thread_id" : "")
                    + $" LEFT JOIN {AssessFast} ON a.email_id = e.id";
         using var c = repo.Db.Open();
-        var total = c.ExecuteScalar<int>($"SELECT COUNT(*) {fast} WHERE email_fts MATCH @q AND {where}", p);
         // Page first (ids and rank only), snippets for that page only: snippets of every match would be slow on common words.
-        var page = c.Query<long>($"SELECT e.id, {EmailRank} AS rank {fast} WHERE email_fts MATCH @q AND {where} ORDER BY {order} LIMIT @limit OFFSET @offset", p)
-            .ToList();
+        var (page, total) = PageOfMatches(c, $"SELECT e.id, {EmailRank} AS rank, e.sent_utc {fast} WHERE email_fts MATCH @q AND {where}", order, p, offset);
         if (page.Count == 0) return new SearchPage<EmailSearchHit>(fts, total, Math.Max(0, offset), [], IndexComplete);
         // The page is selected on the FTS rowid (pushed into the MATCH), not e.id: otherwise every match is joined to its full
         // email row before the IN filter applies.
@@ -150,7 +148,7 @@ public sealed class SearchService(Repository repo)
         {
             SearchSort.Newest => "t.last_sent_utc DESC, t.id DESC",
             SearchSort.Oldest => "t.first_sent_utc, t.id",
-            _ => "best.rank, t.last_sent_utc DESC",
+            _ => "m.rank, t.last_sent_utc DESC",
         };
         var hits = $"""
             WITH hits AS (
@@ -163,18 +161,19 @@ public sealed class SearchService(Repository repo)
                 SELECT e.thread_id, {AttachmentRank} FROM attachment_fts JOIN {AttachFast} ON x.text_id = attachment_fts.rowid
                 JOIN {EmailsFast} ON e.id = x.email_id LEFT JOIN {AssessFast} ON a.email_id = e.id
                 WHERE attachment_fts MATCH @q AND e.thread_id IS NOT NULL AND {emailWhere}
-            ), best AS (SELECT tid, MIN(rank) AS rank, COUNT(*) AS n FROM hits GROUP BY tid)
+            ), best AS (SELECT tid, MIN(rank) AS rank, COUNT(*) AS n FROM hits GROUP BY tid),
+            m AS MATERIALIZED (SELECT best.tid, best.rank, best.n FROM best JOIN threads t ON t.id = best.tid WHERE {threadWhere})
             """;
         using var c = repo.Db.Open();
-        var total = c.ExecuteScalar<int>($"{hits} SELECT COUNT(*) FROM best JOIN threads t ON t.id = best.tid WHERE {threadWhere}", p);
         var page = c.Query<ThreadRow>($"""
             {hits}
             SELECT t.id, t.subject, t."group" AS grp, t.client_name AS client, t.project_name AS project, t.internal_topic AS topic,
-                   t.first_sent_utc AS first, t.last_sent_utc AS last, t.email_count AS emails, best.n AS matches,
-                   (t.problem_context IS NOT NULL) AS analysed
-            FROM best JOIN threads t ON t.id = best.tid WHERE {threadWhere}
+                   t.first_sent_utc AS first, t.last_sent_utc AS last, t.email_count AS emails, m.n AS matches,
+                   (t.problem_context IS NOT NULL) AS analysed, (SELECT COUNT(*) FROM m) AS total
+            FROM m JOIN threads t ON t.id = m.tid
             ORDER BY {order} LIMIT @limit OFFSET @offset
             """, p).ToList();
+        var total = page.Count > 0 ? page[0].Total : offset <= 0 ? 0 : c.ExecuteScalar<int>($"{hits} SELECT COUNT(*) FROM m", p);
         if (page.Count == 0) return new SearchPage<ThreadSearchHit>(fts, total, Math.Max(0, offset), [], IndexComplete);
 
         var ids = page.Select(r => r.Id).ToList();
@@ -210,13 +209,12 @@ public sealed class SearchService(Repository repo)
         var (where, p) = BrowseEmailWhere(filters);
         p.Add("limit", Math.Clamp(limit, 1, MaxPage));
         p.Add("offset", Math.Max(0, offset));
-        var order = sort == SearchSort.Oldest ? "e.sent_utc, e.id" : "e.sent_utc DESC, e.id DESC";
+        var order = sort == SearchSort.Oldest ? "m.sent_utc, m.id" : "m.sent_utc DESC, m.id DESC";
         var from = "FROM emails e INDEXED BY ix_emails_people"
                    + (UsesThread(filters) ? " LEFT JOIN threads t ON t.id = e.thread_id" : "")
                    + $" LEFT JOIN {AssessFast} ON a.email_id = e.id";
         using var c = repo.Db.Open();
-        var total = c.ExecuteScalar<int>($"SELECT COUNT(*) {from} WHERE {where}", p);
-        var page = c.Query<long>($"SELECT e.id {from} WHERE {where} ORDER BY {order} LIMIT @limit OFFSET @offset", p).ToList();
+        var (page, total) = PageOfMatches(c, $"SELECT e.id, e.sent_utc {from} WHERE {where}", order, p, offset);
         if (page.Count == 0) return new SearchPage<EmailSearchHit>("", total, Math.Max(0, offset), [], IndexComplete);
         var rows = c.Query<EmailRow>($"""
             SELECT e.id, e.thread_id, e.sent_utc AS sent, e.sender_name, e.sender_address, e.subject, e.attachment_count,
@@ -275,9 +273,9 @@ public sealed class SearchService(Repository repo)
         p.Add("offset", Math.Max(0, offset));
         var order = sort switch
         {
-            SearchSort.Newest => "e.sent_utc DESC, x.id DESC",
-            SearchSort.Oldest => "e.sent_utc, x.id",
-            _ => "rank, e.sent_utc DESC",
+            SearchSort.Newest => "m.sent_utc DESC, m.id DESC",
+            SearchSort.Oldest => "m.sent_utc, m.id",
+            _ => "m.rank, m.sent_utc DESC",
         };
         const string from = """
             FROM attachment_fts JOIN attachments x ON x.text_id = attachment_fts.rowid JOIN emails e ON e.id = x.email_id
@@ -287,9 +285,7 @@ public sealed class SearchService(Repository repo)
                    + (UsesThread(f) ? " LEFT JOIN threads t ON t.id = e.thread_id" : "")
                    + $" LEFT JOIN {AssessFast} ON a.email_id = e.id";
         using var c = repo.Db.Open();
-        var total = c.ExecuteScalar<int>($"SELECT COUNT(*) {fast} WHERE attachment_fts MATCH @q AND {where}", p);
-        var page = c.Query<(long Id, double Rank)>($"SELECT x.id, bm25(attachment_fts) AS rank {fast} WHERE attachment_fts MATCH @q AND {where} ORDER BY {order} LIMIT @limit OFFSET @offset", p)
-            .Select(r => r.Id).ToList();
+        var (page, total) = PageOfMatches(c, $"SELECT x.id, bm25(attachment_fts) AS rank, e.sent_utc {fast} WHERE attachment_fts MATCH @q AND {where}", order, p, offset);
         if (page.Count == 0) return new SearchPage<AttachmentSearchHit>(fts, total, Math.Max(0, offset), [], IndexComplete);
         var rows = c.Query<AttachmentRow>($"""
             SELECT x.id, x.email_id, x.ordinal, x.file_name, e.thread_id, e.sent_utc AS sent, e.sender_name, e.sender_address, e.subject,
@@ -298,6 +294,18 @@ public sealed class SearchService(Repository repo)
             """, new { q = fts, ids = page }).ToDictionary(r => r.Id);
         var items = page.Where(rows.ContainsKey).Select(id => rows[id].ToHit()).ToList();
         return new SearchPage<AttachmentSearchHit>(fts, total, Math.Max(0, offset), items, IndexComplete);
+    }
+
+    /// <summary>
+    /// One page of ids and the number of all matches, matching once: <paramref name="matches"/> (id and the sort columns) is
+    /// kept while it is counted and sorted. A page past the end has no row to carry the count, so it is then asked for.
+    /// </summary>
+    private static (List<long> Page, int Total) PageOfMatches(System.Data.IDbConnection c, string matches, string order, DynamicParameters p, int offset)
+    {
+        var with = $"WITH m AS MATERIALIZED ({matches})";
+        var rows = c.Query<(long Id, int Total)>($"{with} SELECT m.id, (SELECT COUNT(*) FROM m) FROM m ORDER BY {order} LIMIT @limit OFFSET @offset", p).ToList();
+        var total = rows.Count > 0 ? rows[0].Total : offset <= 0 ? 0 : c.ExecuteScalar<int>($"{with} SELECT COUNT(*) FROM m", p);
+        return (rows.Select(r => r.Id).ToList(), total);
     }
 
     private sealed class AttachmentRow
@@ -350,17 +358,17 @@ public sealed class SearchService(Repository repo)
         var w = new List<string>();
         if (!string.IsNullOrWhiteSpace(f.Sender))
         {
-            w.Add($"({a}.sender_address LIKE @sender OR {a}.sender_name LIKE @sender)");
+            w.Add($"({a}.sender_address LIKE @sender ESCAPE '!' OR {a}.sender_name LIKE @sender ESCAPE '!')");
             p.Add("sender", Like(f.Sender.Trim().TrimStart('@')));
         }
         if (!string.IsNullOrWhiteSpace(f.Recipient))
         {
-            w.Add($"({a}.to_list LIKE @rcpt OR {a}.cc_list LIKE @rcpt OR {a}.bcc_list LIKE @rcpt)");
+            w.Add($"({a}.to_list LIKE @rcpt ESCAPE '!' OR {a}.cc_list LIKE @rcpt ESCAPE '!' OR {a}.bcc_list LIKE @rcpt ESCAPE '!')");
             p.Add("rcpt", Like(f.Recipient.Trim().TrimStart('@')));
         }
         if (!string.IsNullOrWhiteSpace(f.Domain))
         {
-            w.Add($"({a}.sender_address LIKE @dom OR {a}.to_list LIKE @dom OR {a}.cc_list LIKE @dom)");
+            w.Add($"({a}.sender_address LIKE @dom ESCAPE '!' OR {a}.to_list LIKE @dom ESCAPE '!' OR {a}.cc_list LIKE @dom ESCAPE '!')");
             p.Add("dom", Like(f.Domain.Trim().TrimStart('@')));
         }
         return w.Count == 0 ? "1 = 1" : string.Join(" AND ", w);
@@ -452,6 +460,8 @@ public sealed class SearchService(Repository repo)
         public int Emails { get; set; }
         public int Matches { get; set; }
         public bool Analysed { get; set; }
+        /// <summary>All matches, on every row of a page (see SearchThreads).</summary>
+        public int Total { get; set; }
     }
 
 }

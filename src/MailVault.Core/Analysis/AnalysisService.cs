@@ -23,7 +23,7 @@ public sealed class AnalysisService(Repository repo)
         using var c = repo.Db.Open();
         var thread = repo.GetThread(threadId, c);
         if (thread is null) return null;
-        var emails = repo.GetThreadEmails(threadId, c);
+        var emails = repo.GetThreadEmailsForPrompt(threadId, c);
         if (emails.Count == 0) return new ThreadPrompt(thread, emails, new PromptBuild("", [], false, false));
         var (part, byRule) = Targets(thread, emails.Select(e => e.Id).ToList(), c);
         if (part.Count == 0) return new ThreadPrompt(thread, emails, new PromptBuild("", [], thread.ProblemContext is not null, false));
@@ -84,9 +84,15 @@ public sealed class AnalysisService(Repository repo)
     public CostEstimate Estimate(ThreadGroup? group = null) => Estimate(new ClaimFilter(group));
 
     /// <inheritdoc cref="Estimate(ThreadGroup?)"/>
-    public CostEstimate Estimate(ClaimFilter filter)
+    public CostEstimate Estimate(ClaimFilter filter) => Estimate(repo.GetPendingVolume(filter));
+
+    /// <summary><see cref="Estimate(ThreadGroup?)"/> of every group, read in one pass.</summary>
+    public IReadOnlyDictionary<ThreadGroup, CostEstimate> EstimateByGroup() =>
+        repo.GetPendingVolumeByGroup(new ClaimFilter()).ToDictionary(g => g.Key, g => Estimate(g.Value));
+
+    private static CostEstimate Estimate((long Threads, long Emails, long Chars) volume)
     {
-        var (threads, emails, chars) = repo.GetPendingVolume(filter);
+        var (threads, emails, chars) = volume;
         var systemTokens = AnalysisPrompt.EstimateTokens(AnalysisPrompt.SystemPrompt.Length) * threads;
         return new CostEstimate(threads, emails, AnalysisPrompt.EstimateTokens(chars) + systemTokens, threads * 250 + emails * 60);
     }

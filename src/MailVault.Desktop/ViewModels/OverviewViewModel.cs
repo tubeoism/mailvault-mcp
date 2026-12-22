@@ -58,6 +58,7 @@ public sealed partial class OverviewViewModel : ObservableObject
     private readonly IUiDialogs _ui;
     private readonly IngestViewModel _ingest;
     private readonly BackgroundLoader _loader = new();
+    private bool _shown;
 
     /// <summary>Set by the shell: opens a page (and a section of the settings page).</summary>
     public Action<StepTarget>? Navigate { get; set; }
@@ -85,7 +86,7 @@ public sealed partial class OverviewViewModel : ObservableObject
         _state = state;
         _ui = ui;
         _ingest = ingest;
-        state.WorkspaceChanged += Refresh;
+        state.WorkspaceChanged += () => { _shown = false; Refresh(); };
         // The first load runs when the page is shown (MainWindow selects it), never while the window is being built.
     }
 
@@ -103,26 +104,39 @@ public sealed partial class OverviewViewModel : ObservableObject
 
     /// <summary>Reloads the page in the background (setup status and statistics scan a large database).</summary>
     [RelayCommand]
-    public void Refresh() => _loader.Start("Overview.Refresh", Load, Apply);
+    public void Refresh()
+    {
+        ShowLast();
+        _loader.Start("Overview.Refresh", Load, Apply);
+    }
 
     public Task RefreshAsync() => _loader.RunAsync("Overview.Refresh", Load, Apply);
 
-    private (SetupStatusReport Report, PipelineStats Stats) Load()
+    /// <summary>First time a workspace is shown: the figures of the last visit at once, until the fresh ones are counted.</summary>
+    private void ShowLast()
     {
-        var repo = _state.Repo;
-        var stats = repo.GetStats();
-        return (SetupStatus.Compute(repo, stats), stats);
+        if (_shown) return;
+        _shown = true;
+        if (OverviewSnapshot.Read(_state.Workspace.Root) is { } last) Apply(last);
     }
 
-    private void Apply((SetupStatusReport Report, PipelineStats Stats) loaded)
+    private OverviewSnapshot Load()
     {
-        var report = loaded.Report;
-        var rows = report.Steps.ToDictionary(s => s.Id, s => new SetupStepRow
+        var (repo, root) = (_state.Repo, _state.Workspace.Root);
+        var stats = repo.GetStats();
+        var fresh = OverviewSnapshot.Of(root, SetupStatus.Compute(repo, stats), stats);
+        fresh.Write();
+        return fresh;
+    }
+
+    private void Apply(OverviewSnapshot loaded)
+    {
+        var rows = loaded.Steps.ToDictionary(s => s.Id, s => new SetupStepRow
         {
             Id = s.Id, State = s.State, Required = s.Required, CanAcknowledge = s.CanAcknowledge, Target = TargetOf(s.Id),
         });
-        Next = report.Next is { } n && rows.TryGetValue(n.Id, out var next) ? next : null;
-        Complete = report.Complete;
+        Next = loaded.NextId is { } n && rows.TryGetValue(n, out var next) ? next : null;
+        Complete = loaded.Complete;
 
         Stages.Clear();
         var number = 1;

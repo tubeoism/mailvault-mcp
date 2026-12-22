@@ -40,7 +40,7 @@ internal sealed record McpContext(AgentBridge Bridge, WorkspaceOperations Ops, J
         try
         {
             // Never touch a database whose upgrade is still running in the background ("retry later" instead).
-            Upgrade.EnsureReady(UpgradeWait);
+            Upgrade.EnsureReady(UpgradeWait, ct);
             return body();
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException)
@@ -71,7 +71,7 @@ internal sealed record McpContext(AgentBridge Bridge, WorkspaceOperations Ops, J
         "(legal hold and verifiable evidence packs for a dispute), mailvault-profile (profile of a client, project or service line from " +
         "the insight pass: claim_insights/submit_insights, claim_profile/submit_profile) and mailvault-cleanup (controlled purge of DELETE " +
         "emails). For 'how did we handle X before' questions use find_precedents, then read the threads. claim_threads / claim_insights " +
-        "batches fit maxChars (default 50000); pass instructions=false to claim_threads after the first claim. Agree the scope first " +
+        "batches fit maxChars (default 50000); pass instructions=false after the first claim. Agree the scope first " +
         "(get_progress with client/project/group gives its size and token estimate), then claim with the same client/project/group filter. " +
         "submit_analysis answers PARTIAL when emails were skipped (they return to the queue) and ERROR for an EmailId outside the thread " +
         "(nothing saved: fix and resubmit); release_threads makes a thread wait before it is offered again. Emails an 'always delete' " +
@@ -334,8 +334,12 @@ internal sealed class MailVaultTools(McpContext ctx)
         => McpContext.Run(() =>
         {
             if (ctx.Jobs.Get(jobId) is null) throw new ArgumentException($"Job {jobId} not found.");
-            return waitSeconds <= 0 ? ctx.Jobs.Get(jobId) : ctx.Jobs.Wait(jobId, TimeSpan.FromSeconds(Math.Min(waitSeconds, 50)), ct);
-        });
+            if (waitSeconds <= 0) return ctx.Jobs.Get(jobId);
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
+            var job = ctx.Jobs.Wait(jobId, TimeSpan.FromSeconds(Math.Min(waitSeconds, 50)), ct);
+            MailVault.Core.Diagnostics.Perf.Active?.Exclude(System.Diagnostics.Stopwatch.GetElapsedTime(started));
+            return job;
+        }, ct);
 
     [McpServerTool(Name = "list_jobs", ReadOnly = true), Description("Recent jobs of this server session.")]
     public string ListJobs() => McpContext.Run(() => ctx.Jobs.List());
@@ -464,11 +468,13 @@ internal sealed class KnowledgeTools(McpContext ctx)
 
     // ------------------------------------------------------------------ insight pass
     [McpServerTool(Name = "claim_insights"),
-     Description("Lease up to `count` (1-10) analysed threads that keep at least one email and need a knowledge insight (none yet, older prompt, or re-analysed). Returns the Instructions (JSON shape and rules) and each thread's Prompt with its EmailIds. The batch fits in `maxChars` (default 50000): fewer threads come back when they are long. Optional filters: group, client.")]
+     Description("Lease up to `count` (1-10) analysed threads that keep at least one email and need a knowledge insight (none yet, older prompt, or re-analysed). Returns plain text: the instructions (JSON shape and rules) and each thread's prompt with its EmailIds. The batch fits in `maxChars` (default 50000): fewer threads come back when they are long. Optional filters: group, client, project.")]
     public string ClaimInsights([Description("Threads to claim (1-10).")] int count = 3,
         [Description("CLIENT, PROJECT or INTERNAL.")] string? group = null, [Description("Client name contains.")] string? client = null,
-        [Description("Size limit of the whole result in characters (10000-3000000, default 50000).")] int? maxChars = null)
-        => McpContext.Run(() => Ops.ClaimInsights(count, group, client, ctx.Owner, maxChars));
+        [Description("Size limit of the whole result in characters (10000-3000000, default 50000).")] int? maxChars = null,
+        [Description("Project name contains.")] string? project = null,
+        [Description("false = leave the instructions out (you already have them from an earlier claim).")] bool instructions = true)
+        => McpContext.RunText(() => Ops.ClaimInsights(count, group, client, ctx.Owner, maxChars, project, instructions));
 
     [McpServerTool(Name = "submit_insights"),
      Description("Save the insight of one claimed thread: Issue, Approach, Outcome, ServiceLines (defined names only), Topics (3-8), Facts [{Kind, Text, Date yyyy-MM-dd|null, Actor, EmailId}] — every fact must cite an EmailId of that thread.")]
@@ -485,8 +491,8 @@ internal sealed class KnowledgeTools(McpContext ctx)
         });
     }
 
-    [McpServerTool(Name = "release_insights"), Description("Return claimed insight threads you could not finish to the queue.")]
-    public string ReleaseInsights(long[] threadIds) => McpContext.Run(() => { Ops.Insights.Release(threadIds); return new { Released = threadIds.Length }; });
+    [McpServerTool(Name = "release_insights"), Description("Return claimed insight threads you could not finish to the queue; they wait (2 h, longer each time) before they are offered ahead of others.")]
+    public string ReleaseInsights(long[] threadIds) => McpContext.Run(() => new { Released = Ops.Insights.Defer(threadIds) });
 
     [McpServerTool(Name = "get_insight", ReadOnly = true),
      Description("The knowledge insight of a thread: issue, approach, outcome, topics, service lines and its cited facts.")]

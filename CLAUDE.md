@@ -60,7 +60,7 @@ docs/guide/               Hướng dẫn người mới: nguồn `huong-dan-nguo
   - Chấm lại (`reanalyze_threads`) đánh dấu điểm AI cũ `source='stale'`: vẫn quyết định cho tới khi bị thay, nhưng tính là chưa
     chấm — luồng dài được chấm lại đủ mọi phần. `submit_analysis` từ chối luồng đang bị phiên khác giữ lease.
   - Ngày do người dùng/AI nhập (yyyy, yyyy-MM, yyyy-MM-dd) chỉ đọc qua `Search.Period` (`to=2024` = cả năm 2024; sai định dạng → lỗi).
-    Lọc tên khách hàng/dự án dùng `SqlText.Contains` + `ESCAPE '!'`. Mọi bộ lọc danh sách luồng dựng bằng `Data.ThreadWhere`.
+    Mọi `LIKE` với chữ người dùng/AI nhập dùng `SqlText.Contains` + `ESCAPE '!'` (`LikeSqlTests`). Mọi bộ lọc danh sách luồng dựng bằng `Data.ThreadWhere`.
   - Kênh agent (`AgentChannel`: claude-code / claude-desktop / antigravity) lấy từ `--client` rồi tới MCP clientInfo; ghi vào
     cột `model`, lease owner và audit actor. Không dùng nhãn cố định.
   - Nguồn: danh sách `sources.paths` trong DB workspace (`SourceList`); mọi thư mục nguồn và thư mục chứa file nguồn là
@@ -93,11 +93,12 @@ docs/guide/               Hướng dẫn người mới: nguồn `huong-dan-nguo
   - Mọi tool MCP đi qua `McpContext.Run`/`RunText` (đo `mcp.<tool>` vào perf log; tool tra cứu nhận `CancellationToken` →
     `SqliteCancel.Scope`, client hủy thì truy vấn dừng). Kết quả claim phải vừa giới hạn tool-result của agent:
     `claim_threads`/`claim_insights` có ngân sách `maxChars` (mặc định 50 000; luồng đầu luôn trả, cắt đều mỗi email, ghi
-    `truncated`; luồng sau không vừa thì trả lại hàng đợi ngay). `claim_threads` trả văn bản nhiều dòng (`AgentBridge.FormatText`),
-    CLI `claim` vẫn JSON đủ luồng. `submit_analysis` không dựng lại prompt (`AnalysisService.Expected`).
+    `truncated`; luồng sau không vừa thì trả lại hàng đợi ngay). `claim_threads` và `claim_insights` trả văn bản nhiều dòng (`AgentBridge.FormatText`,
+    `InsightService.FormatText`), CLI `claim` vẫn JSON đủ luồng. `submit_analysis` không dựng lại prompt (`AnalysisService.Expected`).
   - Hàng đợi chấm điểm: claim lọc theo `ClaimFilter` (group/client/project/threadIds); `RemainingPending` chỉ đếm luồng claim
     được (kèm `Deferred`, `LeasedByOthers`). `release_threads` hoãn cấp lại (v19 `claim_deferred_until_utc`, 2 h nhân đôi
-    mỗi lần, tối đa 24 h; vẫn cấp khi chỉ còn nó) — trả lại nội bộ khi lô không vừa thì không hoãn. Luồng dài chấm theo phần
+    mỗi lần, tối đa 24 h; vẫn cấp khi chỉ còn nó) — trả lại nội bộ khi lô không vừa thì không hoãn;
+    `release_insights` hoãn cùng cách (v21, `InsightService.Defer`), claim insight lỗi giữa chừng thì trả lease ngay. Luồng dài chấm theo phần
     `AnalysisService.MaxEmailsPerPart` (150), không bỏ luồng nào. Nộp: EmailId ngoài luồng → lỗi, không lưu, lease giữ nguyên;
     thiếu email → lưu phần đã chấm, luồng `NeedsUpdate` và chỉ hỏi lại email thiếu — không bao giờ bịa điểm mặc định.
   - Gỡ quy tắc không làm mất lựa chọn tay: dòng `source='rule'` có `override_disposition` chuyển thành `stale` thay vì bị xóa.
@@ -155,6 +156,10 @@ docs/guide/               Hướng dẫn người mới: nguồn `huong-dan-nguo
     `StatisticsIndexTests`) — không đọc cả dòng của `emails`/`attachment_texts`/`assessments` (nội dung lớn).
     Tra cứu theo người gửi/nhận (`list_domains`, lọc domain, `search_emails` không có từ khóa, id email của luồng) đọc
     chỉ mục bao phủ `ix_emails_people` (v17) bằng `INDEXED BY`; `search_emails` có từ khóa dùng FTS.
+    Tiến độ insight đếm qua `ix_threads_insight` + `ix_insights_version` (v21). Đọc luồng chỉ lấy thân của trang cần
+    (`GetThreadPage`), prompt lấy `GetThreadEmailsForPrompt` (`body_text` chỉ cho email đầu khi thân ngắn). PRAGMA của kết nối đặt
+    một lần mỗi kết nối vật lý (`StateDatabase.Open`), riêng `busy_timeout` đặt mỗi lần mở.
+    Trang Tổng quan hiện số liệu lần trước (`overview.json` cạnh settings.json, chỉ số đếm) rồi làm mới ở nền.
     Tìm kiếm cũng vậy: đếm/xếp hạng JOIN qua chỉ mục bao phủ v15/v16 bằng `INDEXED BY` (`SearchService.EmailsFast`…),
     trang kết quả lọc theo `*_fts.rowid` (không theo `e.id`). Tìm kiếm trên Desktop hủy lượt cũ qua `SqliteCancel`
     (`BackgroundLoader(cancelPrevious: true)`, chỉ cho việc đọc). `mailvault-mcp perf` đo các truy vấn này trên DB mở chỉ

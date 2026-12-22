@@ -45,6 +45,10 @@ public class OverviewTests
         using var _ = ws;
         var r = ops.Overview();
         var d = Json(r.Data);
+        var analysisService = new MailVault.Core.Analysis.AnalysisService(ws.Repo);
+        foreach (var (g, e) in analysisService.EstimateByGroup()) Assert.Equal(analysisService.Estimate(g), e);
+        Assert.Equal(analysisService.Estimate().Emails, analysisService.EstimateByGroup().Values.Sum(e => e.Emails));
+        Assert.DoesNotContain("Queues", JsonSerializer.Serialize(SetupStatus.Compute(ws.Repo)));     // for callers, not for the AI
         var stats = ws.Repo.GetStats();
         Assert.Equal(stats.Emails, d.GetProperty("Vault").GetProperty("Emails").GetInt64());
         Assert.Equal(stats.Threads, d.GetProperty("Vault").GetProperty("Threads").GetInt64());

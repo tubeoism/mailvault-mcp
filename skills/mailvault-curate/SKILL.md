@@ -54,10 +54,10 @@ Lượt này rút ra từ mỗi luồng còn email GIỮ: vấn đề, cách x�
   với luồng toàn XÓA, cập nhật tăng dần (INCREMENTAL UPDATE) hoặc prompt bị cắt (TRUNCATED). Insight sai không làm mất điểm:
   phản hồi báo `Insight NOT saved` và luồng chờ lượt insight riêng bên dưới. Lượt riêng vẫn cần cho luồng chấm trước đây.
 - Nên có danh sách mảng dịch vụ trước (`list_service_lines`; nếu trống, đề nghị thiết lập — skill onboarding bước service_lines).
-- `claim_insights` (`count` 3–5; lọc `client` hoặc `group` để ưu tiên; lô vừa `maxChars`, mặc định 50 000 ký tự) → đọc
-  `Instructions` → với mỗi luồng gọi `submit_insights`.
+- `claim_insights` (`count` 3–5; lọc `client`, `project` hoặc `group` để ưu tiên; lô vừa `maxChars`, mặc định 50 000 ký tự; từ lô thứ hai
+  truyền `instructions: false`) → đọc `INSTRUCTIONS` → với mỗi luồng gọi `submit_insights`.
   Mọi sự kiện phải dẫn đúng `EmailId` của luồng; chỉ ghi điều email nói rõ.
-- Không làm được luồng nào → `release_insights`. Tiến độ: bước `insights` trong `get_setup_status`.
+- Không làm được luồng nào → `release_insights` (luồng chờ 2 giờ, lâu dần, rồi mới được cấp lại trước luồng khác). Tiến độ: bước `insights` trong `get_setup_status`.
 
 ## Rà soát
 - **Luồng xếp sai nhóm**: `search_threads` với `group: INTERNAL` và `group: UNCLASSIFIED`, tìm luồng có người ngoài hoặc từ

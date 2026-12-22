@@ -46,6 +46,17 @@ public class WorkspaceUpgradeTests
     }
 
     [Fact]
+    public async Task EnsureReady_StopsWaitingWhenTheClientCancels()
+    {
+        using var release = new ManualResetEventSlim();
+        var upgrade = WorkspaceUpgrade.Start(_ => release.Wait(Long));
+        using var cts = new CancellationTokenSource(50);
+        Assert.ThrowsAny<OperationCanceledException>(() => upgrade.EnsureReady(Long, cts.Token));
+        release.Set();
+        await upgrade.Completion.WaitAsync(Long);
+    }
+
+    [Fact]
     public void EnsureReady_WaitsForAShortUpgrade()
     {
         var upgrade = WorkspaceUpgrade.Start(_ => Thread.Sleep(200));

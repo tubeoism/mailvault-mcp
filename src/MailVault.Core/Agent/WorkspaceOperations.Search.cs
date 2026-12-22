@@ -76,8 +76,9 @@ public sealed partial class WorkspaceOperations
         var warnings = new List<string>();
         if (!complete) warnings.Add("The search index is still incomplete: emails stored before it existed are not searchable yet. Run start_reindex (a background job) once.");
         if (!includeCold) warnings.Add("Emails marked DELETE (cold tier) are hidden; pass include_cold=true to search them too.");
-        var att = new Attachments.AttachmentService(repo, workspace).Progress();
-        if (att.Pending > 0 && scope?.Trim().ToLowerInvariant() is "attachments" or "attachment" or "files" or "threads" or "thread")
+        // counted only for the scopes that search attachments (a search of emails need not wait for it)
+        if (scope?.Trim().ToLowerInvariant() is "attachments" or "attachment" or "files" or "threads" or "thread"
+            && new Attachments.AttachmentService(repo, workspace).Progress() is { Pending: > 0 } att)
             warnings.Add($"{att.Pending:N0} email(s) with attachments have not been read yet: their attachment text is not searchable (start_extract_attachments).");
         var next = new List<string>();
         if (total == 0) next.Add("No match: try fewer or other words, the other scope, include_cold=true, or a wider period.");

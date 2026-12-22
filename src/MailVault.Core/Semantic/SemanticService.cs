@@ -219,8 +219,14 @@ public sealed class SemanticService(Repository repo, IEmbeddingProvider? provide
             foreach (var b in AnalysisValidator.ParseExchange(t.ProfessionalExchangeJson)) sb.AppendLine(b);
             return TextNormalizer.Truncate(sb.ToString(), DocumentChars);
         }
-        foreach (var e in repo.GetThreadEmails(threadId).Take(3))
-            sb.AppendLine(TextNormalizer.Truncate(e.BodyDelta ?? "", 600));
+        // one character more than is used, so a cut text ends the same way as before and keeps its hash (no new vector)
+        using (var c = repo.Db.Open())
+            foreach (var body in c.Query<string?>("""
+                         SELECT substr(body_delta, 1, 601) FROM emails WHERE id IN
+                           (SELECT id FROM emails INDEXED BY ix_emails_people WHERE purged=0 AND thread_id=@threadId ORDER BY sent_utc, id LIMIT 3)
+                         ORDER BY sent_utc, id
+                         """, new { threadId }))
+                sb.AppendLine(TextNormalizer.Truncate(body, 600));
         return TextNormalizer.Truncate(sb.ToString(), DocumentChars);
     }
 
@@ -314,9 +320,17 @@ internal sealed class VectorIndex
         foreach (var key in Loaded.Keys.Where(k => k.StartsWith(dbPath + "|", StringComparison.OrdinalIgnoreCase))) Loaded.TryRemove(key, out _);
     }
 
+    private static readonly Lock Loading = new();
+
     public static VectorIndex For(Repository repo, string model)
     {
         var key = repo.Db.Path + "|" + model;
+        // one at a time: two searches at once would each load every vector
+        lock (Loading) return Load(repo, model, key);
+    }
+
+    private static VectorIndex Load(Repository repo, string model, string key)
+    {
         using var c = repo.Db.Open();
         var stamp = c.QuerySingle<(int, string?)>("SELECT COUNT(*), MAX(created_utc) FROM embeddings WHERE kind=@kind AND model=@model",
             new { kind = SemanticService.Kind, model });

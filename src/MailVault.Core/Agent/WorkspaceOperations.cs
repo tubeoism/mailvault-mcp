@@ -168,11 +168,9 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
     {
         var t = SearchThreadById(threadId) ?? throw new ArgumentException($"Thread {threadId} not found.");
         var record = repo.GetThread(threadId)!;
-        var all = repo.GetThreadEmailsWithAssessments(threadId);
-        var participants = all.SelectMany(x => x.Email.ParticipantAddresses()).Select(a => a.ToLowerInvariant())
-            .Distinct().Order(StringComparer.Ordinal).ToList();
         maxChars = Math.Clamp(maxChars, 200, 50_000);
-        var emails = all.Skip(Math.Max(0, emailOffset)).Take(Math.Clamp(emailLimit, 1, 100)).Select(x =>
+        var (participants, page) = repo.GetThreadPage(threadId, Math.Max(0, emailOffset), Math.Clamp(emailLimit, 1, 100), maxChars);
+        var emails = page.Select(x =>
         {
             var e = x.Email;
             var body = e.BodyDelta ?? "";
@@ -221,17 +219,17 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
         var p = new DynamicParameters();
         var where = new List<string> { "e.purged=0" };
         var bodies = !string.IsNullOrWhiteSpace(text);
-        if (bodies) { where.Add("(e.subject LIKE @t OR e.body_delta LIKE @t)"); p.Add("t", "%" + text!.Trim() + "%"); }
-        if (!string.IsNullOrWhiteSpace(sender)) { where.Add("(e.sender_address LIKE @s OR e.sender_name LIKE @s)"); p.Add("s", "%" + sender.Trim() + "%"); }
+        if (bodies) { where.Add("(e.subject LIKE @t ESCAPE '!' OR e.body_delta LIKE @t ESCAPE '!')"); p.Add("t", SqlText.Contains(text!)); }
+        if (!string.IsNullOrWhiteSpace(sender)) { where.Add("(e.sender_address LIKE @s ESCAPE '!' OR e.sender_name LIKE @s ESCAPE '!')"); p.Add("s", SqlText.Contains(sender.Trim().TrimStart('@'))); }
         if (!string.IsNullOrWhiteSpace(recipient))
         {
-            where.Add("(e.to_list LIKE @r OR e.cc_list LIKE @r OR e.bcc_list LIKE @r)");
-            p.Add("r", "%" + recipient.Trim().TrimStart('@') + "%");
+            where.Add("(e.to_list LIKE @r ESCAPE '!' OR e.cc_list LIKE @r ESCAPE '!' OR e.bcc_list LIKE @r ESCAPE '!')");
+            p.Add("r", SqlText.Contains(recipient.Trim().TrimStart('@')));
         }
         if (!string.IsNullOrWhiteSpace(domain))
         {
-            where.Add("(e.sender_address LIKE @d OR e.to_list LIKE @d OR e.cc_list LIKE @d)");
-            p.Add("d", "%" + domain.Trim().TrimStart('@') + "%");
+            where.Add("(e.sender_address LIKE @d ESCAPE '!' OR e.to_list LIKE @d ESCAPE '!' OR e.cc_list LIKE @d ESCAPE '!')");
+            p.Add("d", SqlText.Contains(domain.Trim().TrimStart('@')));
         }
         if (MailVault.Core.Search.Period.Start(from) is { } f) { where.Add("e.sent_utc >= @from"); p.Add("from", f); }
         if (MailVault.Core.Search.Period.LastDay(to) is { } tt) { where.Add("e.sent_utc < @to"); p.Add("to", tt.AddDays(1)); }

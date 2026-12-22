@@ -19,7 +19,7 @@ bản mới; phiên bản cũ được giữ.
 - `claim_profile` (`kind`, `name`) và đọc `Warnings`. (Khi `ai.combine_insights` bật, luồng chấm sau này đã có insight ngay
   lúc chấm điểm.) Nếu còn luồng đã phân tích mà **chưa có insight**, đề nghị chạy lượt
   insight cho riêng đối tượng này trước (nhanh hơn cả kho):
-  `claim_insights` (`client: <tên>` hoặc `group`) → với mỗi luồng viết theo `Instructions` → `submit_insights`; lặp đến khi hết.
+  `claim_insights` (`client: <tên>` hoặc `group`) → với mỗi luồng viết theo `INSTRUCTIONS` → `submit_insights`; lặp đến khi hết.
   Báo tiến độ ngắn gọn sau mỗi lô.
 - Gọi lại `claim_profile` sau khi bổ sung.
 

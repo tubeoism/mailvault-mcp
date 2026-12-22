@@ -201,14 +201,18 @@ public static class AnalysisPrompt
         return new PromptBuild(sb.ToString(), toAssess.Select(e => e.Id).ToList(), incremental, truncated);
     }
 
+    /// <summary>A first email shorter than this may be a mere forward: its forwarded part is shown too.</summary>
+    internal const int ShortBodyChars = 400;
+
     /// <summary>
     /// The quote-stripped delta; for the first email of a thread that is mostly a forward, the forwarded content is
     /// included (truncated) because it is not present anywhere else in the thread.
     /// </summary>
     internal static string BodyFor(EmailRecord e, bool isFirst)
     {
+        // Repository.GetThreadEmailsForPrompt loads BodyText only under this condition
         var delta = UntrustedText.Neutralize(e.BodyDelta ?? "");
-        if (isFirst && delta.Length < 400 && SubjectNormalizer.IsReplyOrForward(e.Subject))
+        if (isFirst && delta.Length < ShortBodyChars && SubjectNormalizer.IsReplyOrForward(e.Subject))
         {
             var tail = QuoteStripper.Strip(e.BodyText).QuotedTail;
             if (tail.Length > 0)

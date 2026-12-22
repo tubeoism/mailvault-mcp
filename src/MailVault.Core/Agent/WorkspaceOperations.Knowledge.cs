@@ -27,14 +27,15 @@ public sealed partial class WorkspaceOperations
     public ToolResult SetThreadServiceLines(IReadOnlyCollection<long> threadIds, IReadOnlyCollection<string> lines, string? mode) =>
         new(new { Changed = ServiceLines.SetManual(threadIds, lines, mode ?? "add") });
 
-    public ToolResult ClaimInsights(int count, string? group, string? client, string owner, int? maxChars = null)
+    /// <summary>A claim of the insight pass as text (<see cref="InsightService.FormatText"/>).</summary>
+    public string ClaimInsights(int count, string? group, string? client, string owner, int? maxChars = null, string? project = null,
+        bool withInstructions = true)
     {
-        var claim = Insights.Claim(count, group, client, owner, maxChars);
-        var p = Insights.Progress();
-        return new ToolResult(claim, null,
-            claim.Threads.Count == 0
-                ? [p.Pending == 0 ? "Every eligible thread has an insight." : $"{p.Pending} thread(s) still need an insight but are leased or failed; try later."]
-                : [$"Submit each thread with submit_insights; {claim.Remaining} more after this batch."]);
+        var claim = Insights.Claim(count, group, client, owner, maxChars, project, withInstructions);
+        return InsightService.FormatText(claim,
+            claim.Threads.Count > 0 ? $"Submit each thread with submit_insights; {claim.Remaining} more after this batch."
+            : claim.Remaining == 0 ? "Every eligible thread has an insight."
+            : $"Nothing to claim: {claim.Remaining} thread(s) still need an insight but are leased or outside this filter.");
     }
 
     public ToolResult FindPrecedents(string question, string? client, string? serviceLine, int limit)

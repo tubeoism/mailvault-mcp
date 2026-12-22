@@ -42,17 +42,15 @@ public sealed partial class WorkspaceOperations
         using var perfScope = Diagnostics.Perf.Measure("WorkspaceOperations.Overview");
         var stats = repo.GetStats();
         var setup = Setup.SetupStatus.Compute(repo, stats);
-        var analysis = new AnalysisService(repo);
+        var pending = new AnalysisService(repo).EstimateByGroup();
         var groups = new[] { ThreadGroup.Client, ThreadGroup.Project, ThreadGroup.Internal }
-            .Select(g => (Group: g, Est: analysis.Estimate(g)))
+            .Select(g => (Group: g, Est: pending.GetValueOrDefault(g) ?? new CostEstimate(0, 0, 0, 0)))
             .Select(x => new
             {
                 Group = x.Group.ToString().ToUpperInvariant(), x.Est.Threads, x.Est.Emails,
                 EstimatedTokens = x.Est.InputTokens + x.Est.OutputTokens,
             }).ToList();
-        var insights = Insights.Progress();
-        var attachments = Attachments.Progress();
-        var semantic = Semantic.SemanticService.Status(repo);
+        var (insights, attachments, semantic) = setup.Queues;
         var searchComplete = SearchIndex.IndexComplete;
         var profiles = Profiles.Candidates();
         var openHolds = Holds.List(includeReleased: false).Count;
