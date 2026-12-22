@@ -51,6 +51,10 @@ internal sealed class ThreadRowRaw
     public int? MaxScore { get; set; }
     public int Keep { get; set; }
     public int Delete { get; set; }
+    // read for one thread only (GetThread)
+    public string? ProblemContext { get; set; }
+    public string? ProfessionalExchangeJson { get; set; }
+    public string? ClassOverrideNote { get; set; }
 
     public ThreadRow ToRow() => new()
     {
@@ -167,7 +171,6 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
     public ThreadView GetThread(long threadId, int emailOffset = 0, int emailLimit = 30, int maxChars = 3000)
     {
         var t = SearchThreadById(threadId) ?? throw new ArgumentException($"Thread {threadId} not found.");
-        var record = repo.GetThread(threadId)!;
         maxChars = Math.Clamp(maxChars, 200, 50_000);
         var (participants, page) = repo.GetThreadPage(threadId, Math.Max(0, emailOffset), Math.Clamp(emailLimit, 1, 100), maxChars);
         var emails = page.Select(x =>
@@ -183,19 +186,20 @@ public sealed partial class WorkspaceOperations(Repository repo, Workspace works
                 a is null ? null : a.EffectiveDisposition == Disposition.Keep ? "KEEP" : "DELETE",
                 a?.OverrideDisposition is not null, a?.Rationale, a?.Source);
         }).ToList();
-        return new ThreadView(t, participants, record.ProblemContext, AnalysisValidator.ParseExchange(record.ProfessionalExchangeJson),
-            record.ClassOverrideNote, Math.Max(0, emailOffset), emails);
+        return new ThreadView(t.ToRow(), participants, t.ProblemContext, AnalysisValidator.ParseExchange(t.ProfessionalExchangeJson),
+            t.ClassOverrideNote, Math.Max(0, emailOffset), emails);
     }
 
-    private ThreadRow? SearchThreadById(long id)
+    private ThreadRowRaw? SearchThreadById(long id)
     {
         using var c = repo.Db.Open();
         return c.QuerySingleOrDefault<ThreadRowRaw>("""
             SELECT t.id, t.subject, t."group" AS grp, t.client_name AS client, t.project_name AS project, t.project_kind AS project_kind,
                    t.internal_topic AS topic, (t.class_override_group IS NOT NULL) AS manual, t.first_sent_utc AS first,
-                   t.last_sent_utc AS last, t.email_count AS emails, t.analysis_status AS st
+                   t.last_sent_utc AS last, t.email_count AS emails, t.analysis_status AS st,
+                   t.problem_context, t.professional_exchange_json, t.class_override_note
             FROM threads t WHERE t.id=@id
-            """, new { id })?.ToRow();
+            """, new { id });
     }
 
     /// <summary>

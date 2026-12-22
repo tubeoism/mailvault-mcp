@@ -66,6 +66,7 @@ public sealed class StateDatabase
         // journal_size_limit: after a checkpoint SQLite truncates the -wal file to at most 64 MB instead of keeping it at
         // its high-water mark (a one-off bulk update otherwise left a ~1 GB WAL that every later open had to scan).
         // cache_size: the 2 MB default made every statistics query re-read the same index pages from disk.
+        // mmap_size stays off: measured without gain, and a disk read error in the mapped part would end the process.
         if (c.Handle is { } handle && Prepared.TryGetValue(handle, out _)) return c;
         c.Execute(_readOnly
             ? $"PRAGMA cache_size=-{CacheKiB}; PRAGMA temp_store=MEMORY;"

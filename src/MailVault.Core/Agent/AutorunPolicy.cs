@@ -7,13 +7,14 @@ namespace MailVault.Core.Agent;
 public sealed record AutorunSettings(bool Enabled, IReadOnlyList<string> Tasks, int MaxWindowPercent, int WeeklyReservePercent,
     int MaxMinutes, int MaxAgents)
 {
-    public static AutorunSettings Load(Repository repo) => new(
-        WorkspaceSettings.GetBool(repo, WorkspaceSettings.AutorunEnabled),
-        WorkspaceSettings.GetList(repo, WorkspaceSettings.AutorunTasks),
-        WorkspaceSettings.GetInt(repo, WorkspaceSettings.AutorunMaxWindowPercent),
-        WorkspaceSettings.GetInt(repo, WorkspaceSettings.AutorunWeeklyReservePercent),
-        WorkspaceSettings.GetInt(repo, WorkspaceSettings.AutorunMaxMinutes),
-        WorkspaceSettings.GetInt(repo, WorkspaceSettings.AutorunMaxAgents));
+    public static AutorunSettings Load(Repository repo)
+    {
+        var s = WorkspaceSettings.Read(repo, WorkspaceSettings.AutorunEnabled, WorkspaceSettings.AutorunTasks, WorkspaceSettings.AutorunMaxWindowPercent,
+            WorkspaceSettings.AutorunWeeklyReservePercent, WorkspaceSettings.AutorunMaxMinutes, WorkspaceSettings.AutorunMaxAgents);
+        return new(s.GetBool(WorkspaceSettings.AutorunEnabled), s.GetList(WorkspaceSettings.AutorunTasks),
+            s.GetInt(WorkspaceSettings.AutorunMaxWindowPercent), s.GetInt(WorkspaceSettings.AutorunWeeklyReservePercent),
+            s.GetInt(WorkspaceSettings.AutorunMaxMinutes), s.GetInt(WorkspaceSettings.AutorunMaxAgents));
+    }
 }
 
 /// <summary>

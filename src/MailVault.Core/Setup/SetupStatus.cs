@@ -54,14 +54,15 @@ public static class SetupStatus
         int openIssues;
         using (var c = repo.Db.Open())
             openIssues = c.ExecuteScalar<int>("SELECT COUNT(*) FROM ingest_issues WHERE resolved_utc IS NULL");
-        var acks = repo.GetSettings(Acknowledgeable.Select(AckKey).ToList());
-        string? Ack(string step) => acks.GetValueOrDefault(AckKey(step))?.Split('|')[0];
+        var settings = WorkspaceSettings.Read(repo, [.. Acknowledgeable.Select(AckKey), WorkspaceSettings.FirmName, WorkspaceSettings.Language,
+            WorkspaceSettings.Threshold, WorkspaceSettings.PurgeEnabled, Search.SearchService.IndexSetting]);
+        string? Ack(string step) => settings.Stored(AckKey(step))?.Split('|')[0];
 
         var steps = new List<SetupStep>();
-        var firm = WorkspaceSettings.Get(repo, WorkspaceSettings.FirmName);
+        var firm = settings.Get(WorkspaceSettings.FirmName);
         steps.Add(new(Firm, "Firm name and language",
             firm.Length > 0 ? SetupStepState.Done : SetupStepState.Pending,
-            firm.Length > 0 ? $"{firm} · language {WorkspaceSettings.Get(repo, WorkspaceSettings.Language)}" : "Not set.",
+            firm.Length > 0 ? $"{firm} · language {settings.Get(WorkspaceSettings.Language)}" : "Not set.",
             true, false, OnboardingSkill, ["update_settings"]));
 
         steps.Add(new(InternalDomains, "Internal (own firm) email domains",
@@ -81,7 +82,7 @@ public static class SetupStatus
               (running > 0 ? $"; {running} not finished" : ""),
             true, false, OnboardingSkill, ["start_scan", "list_sources", "get_job"]));
 
-        var indexed = repo.GetSetting(Search.SearchService.IndexSetting) == Search.SearchService.IndexVersion;
+        var indexed = settings.Stored(Search.SearchService.IndexSetting) == Search.SearchService.IndexVersion;
         steps.Add(new(SearchIndex, "Full-text search index",
             indexed ? SetupStepState.Done : SetupStepState.Pending,
             indexed ? "Every stored email and thread is searchable; new mail is indexed as it is stored."
@@ -115,10 +116,10 @@ public static class SetupStatus
 
         steps.Add(new(Threshold, "KEEP threshold",
             Ack(Threshold) == "done" ? SetupStepState.Done : SetupStepState.Pending,
-            $"Score >= {WorkspaceSettings.Get(repo, WorkspaceSettings.Threshold)} is kept" + (Ack(Threshold) == "done" ? "." : " (default, not confirmed yet)."),
+            $"Score >= {settings.Get(WorkspaceSettings.Threshold)} is kept" + (Ack(Threshold) == "done" ? "." : " (default, not confirmed yet)."),
             true, true, OnboardingSkill, ["update_settings"]));
 
-        var purge = WorkspaceSettings.GetBool(repo, WorkspaceSettings.PurgeEnabled);
+        var purge = settings.GetBool(WorkspaceSettings.PurgeEnabled);
         steps.Add(new(Retention, "Retention policy for DELETE emails",
             Ack(Retention) == "done" ? SetupStepState.Done : SetupStepState.Pending,
             (purge ? "Purge allowed after confirmation" : "Cold tier: DELETE emails are kept, purge disabled") +

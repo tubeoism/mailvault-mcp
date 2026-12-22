@@ -110,6 +110,41 @@ public class SemanticTests
         }
     }
 
+    [Fact]
+    public async Task Documents_read_together_are_the_same_as_one_by_one_and_leave_out_missing_threads()
+    {
+        using var env = await SeedAsync();
+        long tp = env.Thread("Hồ sơ xác định giá giao dịch liên kết"), refund = env.Thread("Hoàn thuế GTGT"), meeting = env.Thread("Lịch họp tuần");
+        env.Sql("UPDATE threads SET problem_context='Hoàn thuế quý 2.', professional_exchange_json='[\"Đã nộp hồ sơ\"]' WHERE id=@refund", new { refund });
+        env.Sql("INSERT INTO thread_insights(thread_id, version, issue, approach, topics, insight_utc) VALUES(@tp, '1', 'Giá giao dịch liên kết', 'So sánh độc lập', 'chuyển giá', '2024-05-01')", new { tp });
+        var together = env.Svc.Documents([meeting, tp, 9999, refund]);
+        Assert.Equal(new[] { tp, refund, meeting }.Order(), together.Keys.Order());
+        Assert.All(together, d => Assert.Equal(env.Svc.Document(d.Key), d.Value));
+        var nl = Environment.NewLine;
+        Assert.Contains($"Giá giao dịch liên kết{nl}So sánh độc lập{nl}chuyển giá", together[tp]);
+        Assert.Contains($"Hoàn thuế quý 2.{nl}Đã nộp hồ sơ", together[refund]);
+        Assert.Contains("Họp 9h.", together[meeting]);
+        Assert.Null(env.Svc.Document(9999));
+    }
+
+    [Fact]
+    public async Task Progress_counts_each_kind_of_thread_once()
+    {
+        using var env = await SeedAsync();
+        env.Svc.Run(max: 1);
+        env.Sql("INSERT INTO assessments(email_id, thread_id, retention_score, ai_disposition) SELECT id, thread_id, 1, 1 FROM emails WHERE thread_id=@id", new { id = env.Thread("Lịch họp tuần") });
+        var embeddedCold = env.Svc.Progress();
+        env.Sql("DELETE FROM embeddings");
+        var p = env.Svc.Progress();
+        Assert.Equal((2, 0, 2, 3, 1), (p.Eligible, p.Embedded, p.Pending, p.TotalThreads, p.ColdPending));
+        Assert.Equal(1, embeddedCold.Embedded + (1 - embeddedCold.ColdPending));          // its one vector, whichever thread got it
+        env.Sql("UPDATE emails SET purged=1 WHERE thread_id=@id", new { id = env.Thread("Hoàn thuế GTGT") });
+        p = env.Svc.Progress();
+        Assert.Equal((1, 3, 1), (p.Eligible, p.TotalThreads, p.ColdPending));
+        var none = new SemanticService(env.Ws.Repo, null).Progress();
+        Assert.Equal((1, 0, 1, 0), (none.Eligible, none.Embedded, none.Pending, none.ColdPending));
+    }
+
     [Theory]
     [InlineData(3)]
     [InlineData(32)]

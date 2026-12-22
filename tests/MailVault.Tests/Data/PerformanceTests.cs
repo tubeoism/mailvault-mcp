@@ -207,6 +207,27 @@ public class StatisticsIndexTests
         }
     }
 
+    // The statistics shown on every page: one pass per table, and only over covering indexes (sources is a handful of rows).
+    [Fact]
+    public void The_statistics_read_each_table_once_and_count_like_separate_queries()
+    {
+        using var ws = new TempWorkspace();
+        Assert.Equal(0, ws.Repo.GetStats().Threads);                              // an empty workspace: zeros, not nulls
+        using (var c = ws.Repo.Db.Open())
+        {
+            foreach (var (grp, status) in new[] { (1, 0), (1, 2), (1, 2), (2, 5), (2, 1), (3, 2), (0, 0) })
+                c.Execute("INSERT INTO threads(subject, \"group\", analysis_status) VALUES('x', @grp, @status)", new { grp, status });
+        }
+        var s = ws.Repo.GetStats();
+        Assert.Equal((7L, 3L, 4L, 1L), (s.Threads, s.ThreadsAnalyzed, s.ThreadsPending, s.ThreadsNeedingUpdate));
+        Assert.Equal((3L, 2L, 1L), (s.Client, s.Project, s.Internal));
+
+        var plan = Plan(ws, Repository.StatsSql);
+        foreach (var table in new[] { "emails", "email_occurrences", "threads", "assessments" })
+            Assert.Contains("COVERING INDEX", Assert.Single(plan, p => p.StartsWith("SCAN " + table + " ", StringComparison.Ordinal)
+                || p.StartsWith("SEARCH " + table + " ", StringComparison.Ordinal) || p == "SCAN " + table), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Overrides_saved_together_count_like_the_final_decision()
     {

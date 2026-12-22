@@ -137,16 +137,15 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         var repo = _state.Repo;
         var scores = Levels.Select(l => l.Score).ToList();
-        return _loader.RunAsync("Settings.Refresh", () => new SettingsData(
-            WorkspaceSettings.Get(repo, WorkspaceSettings.FirmName),
-            WorkspaceSettings.Get(repo, WorkspaceSettings.Language),
-            repo.GetSetting("ai.threshold"),
-            WorkspaceSettings.GetBool(repo, WorkspaceSettings.PurgeEnabled),
-            scores.ToDictionary(s => s, s => repo.GetSetting(WorkspaceSettings.RubricLevel(s))),
-            repo.GetSetting(WorkspaceSettings.RubricExtra),
-            Core.Analysis.RetentionRules.List(repo).ToList(),
-            WorkspaceSettings.Get(repo, WorkspaceSettings.HoldThreadScope) == "keep",
-            WorkspaceSettings.GetBool(repo, WorkspaceSettings.CombineInsights)), Apply);
+        return _loader.RunAsync("Settings.Refresh", () =>
+        {
+            var s = WorkspaceSettings.Read(repo, [WorkspaceSettings.FirmName, WorkspaceSettings.Language, WorkspaceSettings.Threshold, WorkspaceSettings.PurgeEnabled,
+                WorkspaceSettings.RubricExtra, WorkspaceSettings.HoldThreadScope, WorkspaceSettings.CombineInsights, .. scores.Select(WorkspaceSettings.RubricLevel)]);
+            return new SettingsData(s.Get(WorkspaceSettings.FirmName), s.Get(WorkspaceSettings.Language), s.Stored(WorkspaceSettings.Threshold),
+                s.GetBool(WorkspaceSettings.PurgeEnabled), scores.ToDictionary(x => x, x => s.Stored(WorkspaceSettings.RubricLevel(x))),
+                s.Stored(WorkspaceSettings.RubricExtra), Core.Analysis.RetentionRules.List(repo).ToList(),
+                s.Get(WorkspaceSettings.HoldThreadScope) == "keep", s.GetBool(WorkspaceSettings.CombineInsights));
+        }, Apply);
     }
 
     private void Apply(SettingsData d)

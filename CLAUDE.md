@@ -152,6 +152,8 @@ docs/guide/               Hướng dẫn người mới: nguồn `huong-dan-nguo
   - Tệp đính kèm: chỉ đọc từ `.eml` trong kho, trong bộ nhớ (không ghi file tạm). Nội dung khử trùng lặp theo SHA-256
     (`attachment_texts`), mỗi email quét một lần cho mỗi `AttachmentTextExtractor.Version` — đổi cách trích thì nâng nó. Không
     bỏ qua im lặng: mọi tệp có trạng thái (ok/empty/unsupported/too_large/failed). Purge xóa cả nội dung đã trích không còn dùng.
+    Trích ngoài giao dịch, ghi theo lô (`AttachmentService.BatchEmails`); lô chỉ giữ văn bản, không giữ byte của tệp; email bị purge
+    trong lúc đọc thì không được ghi lại nội dung.
   - Tìm theo ý nghĩa: mô hình nhúng chạy cục bộ (ONNX Runtime) từ thư mục người dùng tự cấu hình (`semantic.model_dir`) —
     app không tự tải mô hình, không gửi văn bản ra ngoài. Vector theo `model` (không so vector khác mô hình), tính lại khi
     `content_hash` đổi. Không có mô hình thì mọi tìm kiếm vẫn chạy bằng từ khóa. Test dùng bộ nhúng giả; test với mô hình thật
@@ -165,7 +167,9 @@ docs/guide/               Hướng dẫn người mới: nguồn `huong-dan-nguo
     chỉ mục bao phủ `ix_emails_people` (v17) bằng `INDEXED BY`; `search_emails` có từ khóa dùng FTS.
     Tiến độ insight đếm qua `ix_threads_insight` + `ix_insights_version` (v21). Đọc luồng chỉ lấy thân của trang cần
     (`GetThreadPage`), prompt lấy `GetThreadEmailsForPrompt` (`body_text` chỉ cho email đầu khi thân ngắn). PRAGMA của kết nối đặt
-    một lần mỗi kết nối vật lý (`StateDatabase.Open`), riêng `busy_timeout` đặt mỗi lần mở.
+    một lần mỗi kết nối vật lý (`StateDatabase.Open`), riêng `busy_timeout` đặt mỗi lần mở. Đọc nhiều thiết lập thì dùng
+    `WorkspaceSettings.Read` (một truy vấn). Gộp nhiều số đếm thành một lượt phải đo lại: `SUM(CASE …)` trên cả bảng có thể chậm hơn
+    các `COUNT` đi theo chỉ mục (`Repository.StatsSql`). Văn bản đại diện luồng (`SemanticService.Documents`) đổi là tính lại vector.
     Trang Tổng quan hiện số liệu lần trước (`overview.json` cạnh settings.json, chỉ số đếm) rồi làm mới ở nền.
     Tìm kiếm cũng vậy: đếm/xếp hạng JOIN qua chỉ mục bao phủ v15/v16 bằng `INDEXED BY` (`SearchService.EmailsFast`…),
     trang kết quả lọc theo `*_fts.rowid` (không theo `e.id`). Tìm kiếm trên Desktop hủy lượt cũ qua `SqliteCancel`
