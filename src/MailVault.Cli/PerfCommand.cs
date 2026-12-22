@@ -7,7 +7,6 @@ using MailVault.Core.Data;
 /// <summary>
 /// <c>mailvault-mcp perf</c>: times the statistics and list queries the desktop app runs on every page, against a workspace
 /// database opened READ-ONLY (never migrated, never written). Used to get a baseline and to compare before/after a change.
-/// <c>--no-mmap</c> turns the memory map off, to see its effect and every byte read.
 /// <c>--copy-to file.db</c> first writes a consistent snapshot (<c>VACUUM INTO</c>) to measure a schema upgrade on a copy.
 /// </summary>
 internal static class PerfCommand
@@ -17,7 +16,7 @@ internal static class PerfCommand
         var dbPath = opts.Get("db") ?? Path.Combine(Path.GetFullPath(workspacePath), StateDatabase.FileName);
         if (!File.Exists(dbPath)) { Console.Error.WriteLine($"No database at {dbPath}"); return 2; }
         var repeat = int.TryParse(opts.Get("repeat"), out var r) && r > 0 ? r : 3;
-        var db = new StateDatabase(dbPath, busyTimeoutSeconds: 5, readOnly: true, mmapBytes: opts.Get("no-mmap") is null ? StateDatabase.MmapBytes : 0);
+        var db = new StateDatabase(dbPath, busyTimeoutSeconds: 5, readOnly: true);
 
         if (opts.Get("copy-to") is { } copy)
         {
@@ -52,8 +51,7 @@ internal static class PerfCommand
         long version;
         using (var c = db.Open()) version = c.ExecuteScalar<long?>("SELECT MAX(version) FROM schema_version") ?? 0;
         Console.WriteLine($"Database: {dbPath} ({new FileInfo(dbPath).Length / 1024.0 / 1024:N0} MB, schema v{version}), repeat {repeat}");
-        Console.WriteLine("First run starts with an empty SQLite cache (the OS file cache may still be warm); read MB = what it read from the file"
-            + (opts.Get("no-mmap") is null ? ", without what the memory map covers (--no-mmap counts everything)." : " (no memory map)."));
+        Console.WriteLine("First run starts with an empty SQLite cache (the OS file cache may still be warm); read MB = what it read from the file.");
         Console.WriteLine();
         Console.WriteLine($"{"Operation",-34} {"first ms",10} {"best ms",10} {"last ms",10} {"read MB",10}");
         // The thread with the most emails: reading one page of it must not read all of it.
@@ -124,7 +122,7 @@ internal static class PerfCommand
         return failed == 0 ? 0 : 1;
     }
 
-    /// <summary>Bytes this process has read from files so far (pages read through the memory map are not counted).</summary>
+    /// <summary>Bytes this process has read from files so far (SQLite reads page by page: no memory mapping).</summary>
     private static ulong BytesRead()
     {
         using var p = Process.GetCurrentProcess();

@@ -12,11 +12,9 @@ public sealed class StateDatabase
     private readonly int _busyTimeoutMs;
 
     private readonly bool _readOnly;
-    private readonly long _mmapBytes;
 
-    public StateDatabase(string path, int busyTimeoutSeconds = 60, bool readOnly = false, long mmapBytes = MmapBytes)
+    public StateDatabase(string path, int busyTimeoutSeconds = 60, bool readOnly = false)
     {
-        _mmapBytes = mmapBytes;
         Path = path;
         _busyTimeoutMs = busyTimeoutSeconds * 1000;
         _readOnly = readOnly;
@@ -35,12 +33,6 @@ public sealed class StateDatabase
 
     /// <summary>Page cache per connection (KiB, negative = size): connections are pooled, so it survives between calls.</summary>
     public const int CacheKiB = 32 * 1024;
-
-    /// <summary>
-    /// How much of the database file is read through a memory map (256 MB): a page there needs no system call and no copy.
-    /// It is address space, not memory taken: the pages are the operating system's file cache. Writes still go through the WAL.
-    /// </summary>
-    public const long MmapBytes = 256L * 1024 * 1024;
 
     public SqliteConnection Open()
     {
@@ -70,14 +62,15 @@ public sealed class StateDatabase
         c.Execute($"PRAGMA busy_timeout={busy};");
         // The rest is set once per physical connection: a pooled one keeps it, and a tool call opens dozens. Keyed by the
         // native handle, so a connection the pool replaces is set up again.
-        // foreign_keys, journal_size_limit, cache_size, temp_store and mmap_size belong to the connection, not to the database file.
+        // foreign_keys, journal_size_limit, cache_size and temp_store belong to the connection, not to the database file.
         // journal_size_limit: after a checkpoint SQLite truncates the -wal file to at most 64 MB instead of keeping it at
         // its high-water mark (a one-off bulk update otherwise left a ~1 GB WAL that every later open had to scan).
         // cache_size: the 2 MB default made every statistics query re-read the same index pages from disk.
+        // mmap_size stays off: measured without gain, and a disk read error in the mapped part would end the process.
         if (c.Handle is { } handle && Prepared.TryGetValue(handle, out _)) return c;
         c.Execute(_readOnly
-            ? $"PRAGMA cache_size=-{CacheKiB}; PRAGMA temp_store=MEMORY; PRAGMA mmap_size={_mmapBytes};"
-            : $"PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON; PRAGMA journal_size_limit=67108864; PRAGMA cache_size=-{CacheKiB}; PRAGMA temp_store=MEMORY; PRAGMA mmap_size={_mmapBytes};");
+            ? $"PRAGMA cache_size=-{CacheKiB}; PRAGMA temp_store=MEMORY;"
+            : $"PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON; PRAGMA journal_size_limit=67108864; PRAGMA cache_size=-{CacheKiB}; PRAGMA temp_store=MEMORY;");
         if (c.Handle is { } ready) Prepared.AddOrUpdate(ready, true);
         return c;
     }
