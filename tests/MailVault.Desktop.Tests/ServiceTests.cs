@@ -165,3 +165,21 @@ public class TextControlTests
         Assert.Equal(["E1", "E2/T4", "T3"], opened);
     });
 }
+
+public class ThemeServiceTests
+{
+    /// <summary>
+    /// Windows reports a setting change (theme, wallpaper, unlock, an installer) at any moment. The handler used to wait for the
+    /// application's dispatcher, which never runs in these tests: the thread that got the event, and every later test on it, hung.
+    /// </summary>
+    [Fact]
+    public async Task A_windows_setting_change_never_waits_for_the_ui()
+    {
+        Sta.Run(() => { });
+        using var theme = new ThemeService();   // follows Windows
+        var handled = Task.Run(() => theme.OnSystemPreferenceChanged(this,
+            new Microsoft.Win32.UserPreferenceChangedEventArgs(Microsoft.Win32.UserPreferenceCategory.General)));
+        Assert.Same(handled, await Task.WhenAny(handled, Task.Delay(TimeSpan.FromSeconds(10))));
+        await handled;
+    }
+}

@@ -88,12 +88,14 @@ public sealed class ThemeService : IDisposable
         _ => ThemeMode.System,
     };
 
-    private void OnSystemPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
+    internal void OnSystemPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
     {
         // Windows reports the light/dark app setting under General on some builds and under Color on others.
         if (Mode != ThemeMode.System || e.Category is not (UserPreferenceCategory.General or UserPreferenceCategory.Color)) return;
         // Raised by Windows for many unrelated changes (wallpaper, unlock, display): a failure here must never reach the user.
-        Application.Current?.Dispatcher.Invoke(() =>
+        // Queued, never waited for: Windows' event thread (and, when this service was created on another UI thread, that thread)
+        // would stand still until the application's dispatcher answers — for ever when it is not running.
+        Application.Current?.Dispatcher.BeginInvoke(() =>
         {
             try { Apply(ThemeMode.System); }
             catch (Exception ex) { App.LogError("theme", ex); }
