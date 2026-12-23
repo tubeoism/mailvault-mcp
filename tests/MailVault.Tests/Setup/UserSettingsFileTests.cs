@@ -48,6 +48,35 @@ public sealed class UserSettingsFileTests : IDisposable
         Assert.True(File.Exists(Path.Combine(OldFolder, "keep.txt")));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Setup_removes_an_empty_old_folder(bool hasNewSettings)
+    {
+        Directory.CreateDirectory(OldFolder);
+        if (hasNewSettings) WriteSettings(NewFolder, @"E:\New");
+        var file = new UserSettingsFile(NewFolder, OldFolder);
+
+        file.RemoveEmptyLegacyFolder();
+        Assert.False(Directory.Exists(OldFolder));
+        Assert.Equal(hasNewSettings, file.Exists);
+        Assert.Equal(hasNewSettings ? @"E:\New" : null, file.ReadWorkspaceFolder());
+        file.RemoveEmptyLegacyFolder();   // nothing there: no error
+        new UserSettingsFile(NewFolder).RemoveEmptyLegacyFolder();   // redirected settings have no old folder
+    }
+
+    [Fact]
+    public void Setup_keeps_an_old_folder_whose_settings_are_not_migrated_yet()
+    {
+        WriteSettings(OldFolder, @"E:\Old");
+        var file = new UserSettingsFile(NewFolder, OldFolder);
+
+        file.RemoveEmptyLegacyFolder();
+        Assert.Equal(@"E:\Old", file.ReadWorkspaceFolder());
+        Assert.True(file.MigrateLegacy());
+        Assert.False(Directory.Exists(OldFolder));
+    }
+
     [Fact]
     public void Missing_or_broken_settings_give_no_workspace()
     {

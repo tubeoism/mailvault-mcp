@@ -42,14 +42,26 @@ public sealed class UserSettingsFile(string folder, string? legacyFolder = null)
             Directory.CreateDirectory(Folder);
             File.Copy(old, Path);
             File.Delete(old);
-            var dir = System.IO.Path.GetDirectoryName(old)!;
-            if (Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir);
+            RemoveEmptyLegacyFolder();
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return false;
         }
+    }
+
+    /// <summary>
+    /// Removes the pre-rename folder if it is empty; a folder with anything in it is kept. Setup and updates call it, for a
+    /// folder that could not be removed when its file was migrated.
+    /// </summary>
+    public void RemoveEmptyLegacyFolder()
+    {
+        try
+        {
+            if (Directory.Exists(legacyFolder) && !Directory.EnumerateFileSystemEntries(legacyFolder).Any()) Directory.Delete(legacyFolder);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }   // tried again at the next update
     }
 
     /// <summary>

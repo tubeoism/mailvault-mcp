@@ -76,7 +76,7 @@ docs/guide/               Hướng dẫn người mới: nguồn `huong-dan-nguo
     file trước khi xóa thư mục cũ; đích phải trống, nằm ngoài nguồn và ngoài workspace cũ (xét cả đường dẫn thật sau junction); từ chối khi workspace có junction/symlink (không bao giờ đi theo liên kết); không "di chuyển" khi có nguồn nằm trong workspace cũ hoặc DB đang bị chương trình khác mở.
   - Cài đặt và tự cập nhật bằng Velopack (`Program.Main` chạy `VelopackApp` trước WPF, `SetAutoApplyOnStartup(false)`): cài cho
     người dùng hiện tại vào `%LOCALAPPDATA%\MailVaultMCP\current` (đường dẫn giữ nguyên qua các bản). Hook cài thêm thư mục đó vào
-    PATH người dùng; hook gỡ xóa PATH và mục Run "Mail Vault MCP" (`StartupRegistration`), không xóa dữ liệu.
+    PATH người dùng; hook cài và cập nhật xóa thư mục thiết lập cũ `%LOCALAPPDATA%\MailVault` nếu rỗng; hook gỡ xóa PATH và mục Run "Mail Vault MCP" (`StartupRegistration`), không xóa dữ liệu.
     `UpdateService` lấy bản từ GitHub Releases (`GithubSource`; Beta = có pre-release), không hạ cấp, chỉ cài gói tải từ đúng kênh đang chọn (`UpdateRules.IsFromChannel`, lưu trong `AppSettings`), chỉ cài khi thoát app hoặc
     khi người dùng bấm khởi động lại, và **không bao giờ cài khi `mailvault-mcp.exe` chạy từ thư mục cài đặt** (Claude đang dùng
     máy chủ MCP). Quy tắc thuần ở `UpdateRules` (test trong `MailVault.Desktop.Tests`). Bản cài bằng bộ cài Inno cũ (AppId
