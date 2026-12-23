@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using MailVault.Core;
 using MailVault.Desktop.Services;
 using Microsoft.Win32;
 using Velopack;
@@ -18,6 +19,7 @@ public static class Program
         VelopackApp.Build()
             .SetAutoApplyOnStartup(false)
             .OnAfterInstallFastCallback(_ => InstallHooks.AfterInstall())
+            .OnAfterUpdateFastCallback(_ => InstallHooks.AfterUpdate())
             .OnBeforeUninstallFastCallback(_ => InstallHooks.BeforeUninstall())
             .Run();
 
@@ -28,7 +30,7 @@ public static class Program
 }
 
 /// <summary>
-/// Work done at Velopack's install / uninstall steps (no window, 30-second limit; a failure must never break the step).
+/// Work done at Velopack's install / update / uninstall steps (no window, 30-second limit; a failure must never break the step).
 /// The install folder (<c>…\current</c>) keeps its path across updates, so PATH and the Run entry stay valid.
 /// </summary>
 internal static class InstallHooks
@@ -40,6 +42,17 @@ internal static class InstallHooks
     {
         try { UserPath.Add(AppFolder); }
         catch (Exception) { /* PATH is a convenience: the app and the MCP server work without it */ }
+        RemoveLeftovers();
+    }
+
+    /// <summary>Update: runs in the new version, for copies installed before a clean-up was added.</summary>
+    public static void AfterUpdate() => RemoveLeftovers();
+
+    /// <summary>The empty settings folder of the app before its rename (one with settings in it is migrated by the app).</summary>
+    private static void RemoveLeftovers()
+    {
+        try { UserSettingsFile.Current().RemoveEmptyLegacyFolder(); }
+        catch (Exception) { }
     }
 
     /// <summary>Uninstall: removes the PATH entry and the "start with Windows" entry. User data and settings are kept.</summary>
